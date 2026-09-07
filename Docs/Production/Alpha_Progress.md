@@ -1,8 +1,8 @@
 # Alpha progress
 
 Updated: 2026-09-07. Repository evidence overrides this compact continuation record.
-Current slice: bounded Q5 water geometry synchronization and read-only corridor inventory.
-Previous completed slice: bounded A1 Continue restoration and checkpoint protection.
+Current slice: transport death ownership handoff and emergency disembarkation.
+Previous source slice: bounded Q5 water geometry synchronization and read-only corridor inventory.
 Status: **Code-complete; quick Editor/PIE validation remains**. Full A1/G2/Q5/alpha acceptance remains open.
 Continue commit: `23ce431bee47cf9bf5b26b6d3592c30fd2520c68`; pushed and remote SHA verified.
 Recovery commit: `71dd1ac875eac6015a47d4aa59cf03a598982180`; pushed and remote SHA verified.
@@ -34,6 +34,50 @@ A0 and all candidate decisions remain unaccepted.
 
 ## Windows manual testing and transport death finding - 2026-09-07
 
+### Delivered transport death ownership fix
+
+- User authorized coordinator implementation/testing with the existing architect
+  providing independent review after named-agent creation exhausted its runtime
+  capacity. The coordinator remained the sole writer and engine execution owner.
+- Authority returns possession from the transport to the exact driver before
+  casualty/death presentation and repeats cleanup before active-operation respawn.
+  Emergency disembarkation cannot be held up by ordinary blocked-exit policy.
+  Driver visibility/collision, occupancy, owner, and cached transport inputs are
+  restored/cleared consistently. Character input toggles use the engine-supported
+  pawn-local form. Ordinary disembarkation and reflected APIs are unchanged.
+- Passenger damage is applied before driver damage because lethal driver callbacks
+  can synchronously disembark the squad and clear the occupant pointer. The same hit
+  still damages surviving passengers and retains them in the squad roster.
+- Changed production files: `Source/BrokenHorizon/BHCharacter.cpp` and
+  `Source/BrokenHorizon/Private/BHFieldTransport.cpp`. Five real-possession tests in
+  `Source/BrokenHorizon/Private/Tests/BHTransportDeathAutomationTests.cpp` cover
+  direct driver death, transport damage callbacks, blocked emergency exit,
+  passenger damage, and on-foot death. They include a second controller to catch
+  incorrect player-zero handoffs and make no expected-error exemptions.
+- Build passed: `Saved/Logs/Codex/BuildEditor-20260907-065304.log`.
+  Final `Tools/Validate.ps1 -RequireTests -SkipReview` passed with an up-to-date
+  build and 155 tests: 146 successes, nine prior-test warning-successes, zero
+  failed/not-run/in-process. All five new tests passed without warnings:
+  `Saved/Logs/Codex/AutomationReport-20260907-065319/index.json`.
+  Earlier fixture failures and their corrections are retained in reports 064601
+  and 065206; the final test uses a real game mode for pawn damage and opposing
+  collision slabs to establish blocked exits. Final independent architect review
+  found no blocking issue in the three source/test files.
+- Windows retest used isolated UserDir and checkpoint suffix, normal visible
+  Editor game PID 24312, and the same diagnostic boarding command. Native log
+  confirms boarding at 13:55:16.528 UTC, grenade damage, death presentation at
+  13:55:24.238, and standalone reload at 13:55:26.237. The previous pawn-controller
+  input error is absent. A real mouse click after respawn fired (29/90 ammunition).
+  Evidence: `Saved/ManualTesting/TransportDeathFix-20260907/Game.log`,
+  `01-boarded.png`, `02-damage.png` (post-reload view), and
+  `03-post-respawn-fire.png`. The diagnostic bypasses natural boarding; no natural
+  crossing or delivery pass is claimed. Alt+F4 closed the owned session cleanly.
+- **Remaining quick runtime acceptance:** remote-driver casualty/death presentation
+  and possession convergence, plus active-operation death/redeployment. The
+  transient tests prove authoritative handoff, and the visible run proves local
+  standalone reload/firing; neither proves remote RPC ordering. Existing lighting,
+  widget-root warnings, natural corridor, and broader A1/G2/Q5 gates remain open.
+
 - Current Editor target passed, up to date:
   `Saved/Logs/Codex/BuildEditor-20260907-062646.log`.
 - First Light ran with isolated `-UserDir=Saved/ManualTesting/Slice-20260907/User`
@@ -62,13 +106,15 @@ A0 and all candidate decisions remain unaccepted.
   two-second standalone respawn timer subsequently reloaded First Light; the log
   error is not established as the cause of that reload. `06-boat-view.png` is
   actually the post-reload startup view and must not be cited as a boat capture.
-- Next bounded source slice: return exact driver possession before death/casualty
+- Original bounded source handoff: return exact driver possession before death/casualty
   presentation; make emergency transport exit independent of ordinary safe-exit
   failure; preserve same-hit passenger damage across synchronous driver cleanup;
   use pawn-local input toggles and retain grounded active-operation respawn.
-  Expected production scope is `BHCharacter.cpp` and `BHFieldTransport.cpp`, plus
-  a real-possession regression test. Implementation has not started: the required
-  writer spawn returned `agent thread limit reached` after read-only handoffs.
+  The planned production scope was `BHCharacter.cpp` and `BHFieldTransport.cpp`, plus
+  a real-possession regression test. The required writer spawn initially returned
+  `agent thread limit reached` after read-only
+  handoffs. The authorized coordinator implementation above now supersedes this
+  earlier pending-work record.
 - Manual run log and detailed evidence: `Saved/ManualTesting/Slice-20260907/VisibleGame.log`
   and `Evidence.md`. Alt+F4 closed the owned visible game cleanly at 13:33:56 UTC;
   both owned game PIDs were verified absent. No unrelated interactive process or

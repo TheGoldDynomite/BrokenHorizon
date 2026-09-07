@@ -15084,7 +15084,7 @@ void ABHCharacter::ClientPresentDeath_Implementation(
         return;
     }
 
-    DisableInput(PlayerController);
+    DisableInput(nullptr);
     PlayerController->SetIgnoreMoveInput(true);
     PlayerController->SetIgnoreLookInput(true);
 
@@ -15165,7 +15165,7 @@ void ABHCharacter::ClientCompleteFieldRespawn_Implementation()
     if (IsValid(PlayerController) &&
         PlayerController->GetLocalPlayer() != nullptr)
     {
-        EnableInput(PlayerController);
+        EnableInput(nullptr);
         PlayerController->SetIgnoreMoveInput(false);
         PlayerController->SetIgnoreLookInput(false);
         PlayerController->SetInputMode(FInputModeGameOnly());
@@ -16668,6 +16668,17 @@ void ABHCharacter::CompletePlayerRevive(ABHCharacter* Reviver)
 
 void ABHCharacter::HandleDeath(AActor* DamageCauser)
 {
+    if (HasAuthority() && !bIsHandlingMissionComplete)
+    {
+        ABHFieldTransport* Transport = Cast<ABHFieldTransport>(GetAttachParentActor());
+        if (IsValid(Transport) && Transport->GetOccupant() == this)
+        {
+            // Restore the exact driver's possession and owning-client RPC route
+            // before either incapacitation or terminal death presentation.
+            Transport->ForceExitOccupantForRespawn(this);
+        }
+    }
+
     if (HasAuthority() && bPlayerIncapacitated)
     {
         FinalizePlayerCasualtyDeath(DamageCauser);
@@ -16746,7 +16757,7 @@ void ABHCharacter::HandleDeath(AActor* DamageCauser)
 
     if (IsValid(PlayerController))
     {
-        DisableInput(PlayerController);
+        DisableInput(nullptr);
         PlayerController->SetIgnoreMoveInput(true);
         PlayerController->SetIgnoreLookInput(true);
     }
@@ -17013,7 +17024,7 @@ void ABHCharacter::ClientSetPlayerCasualtyPresentation_Implementation(
         GetCharacterMovement()->DisableMovement();
         if (IsValid(PlayerController))
         {
-            DisableInput(PlayerController);
+            DisableInput(nullptr);
             PlayerController->SetIgnoreMoveInput(true);
             PlayerController->SetIgnoreLookInput(false);
         }
@@ -17047,7 +17058,7 @@ void ABHCharacter::ClientSetPlayerCasualtyPresentation_Implementation(
     ApplyMovementSpeed();
     if (IsValid(PlayerController))
     {
-        EnableInput(PlayerController);
+        EnableInput(nullptr);
         PlayerController->SetIgnoreMoveInput(false);
         PlayerController->SetIgnoreLookInput(false);
     }
@@ -17445,6 +17456,15 @@ void ABHCharacter::NotifyArmoredThreatContact(
 
 void ABHCharacter::RespawnAfterDeath()
 {
+    if (HasAuthority())
+    {
+        ABHFieldTransport* Transport = Cast<ABHFieldTransport>(GetAttachParentActor());
+        if (IsValid(Transport) && Transport->GetOccupant() == this)
+        {
+            Transport->ForceExitOccupantForRespawn(this);
+        }
+    }
+
     GetWorldTimerManager().ClearTimer(PlayerBleedOutTimerHandle);
     bPlayerIncapacitated = false;
     bPlayerCasualtyStabilized = false;
@@ -17489,7 +17509,7 @@ void ABHCharacter::RespawnAfterDeath()
         ApplyMovementSpeed();
         if (IsValid(PlayerController))
         {
-            EnableInput(PlayerController);
+            EnableInput(nullptr);
             PlayerController->SetIgnoreMoveInput(false);
             PlayerController->SetIgnoreLookInput(false);
         }

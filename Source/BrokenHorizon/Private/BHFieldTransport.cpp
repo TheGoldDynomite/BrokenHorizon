@@ -761,13 +761,10 @@ float ABHFieldTransport::TakeDamage(
 
     if (IsValid(Occupant) && CrewDamage > 0.0f)
     {
-        Occupant->TakeDamage(
-            CrewDamage,
-            DamageEvent,
-            EventInstigator,
-            DamageCauser
-        );
-        Occupant->ApplyFieldSquadTransportDamage(
+        ABHCharacter* Driver = Occupant;
+        // Driver death can synchronously disembark the squad and clear Occupant.
+        // Passengers must receive this hit while they are still aboard.
+        Driver->ApplyFieldSquadTransportDamage(
             CalculatePassengerDamage(
                 DamageAmount,
                 CrewDamageFraction,
@@ -777,6 +774,15 @@ float ABHFieldTransport::TakeDamage(
             EventInstigator,
             DamageCauser
         );
+        if (IsValid(Driver))
+        {
+            Driver->TakeDamage(
+                CrewDamage,
+                DamageEvent,
+                EventInstigator,
+                DamageCauser
+            );
+        }
     }
 
     return DamageAmount;
@@ -815,12 +821,38 @@ void ABHFieldTransport::ForceExitOccupantForRespawn(
     ABHCharacter* Character
 )
 {
-    if (HasAuthority() &&
-        IsValid(Character) &&
-        Occupant == Character)
+    if (!HasAuthority() || !IsValid(Character) || Occupant != Character)
     {
-        ExitVehicle();
+        return;
     }
+
+    APlayerController* PlayerController = Cast<APlayerController>(GetController());
+    FVector ExitLocation = GetActorLocation() + FVector(0.0f, 0.0f, 150.0f);
+    FRotator ExitRotation(0.0f, GetActorRotation().Yaw, 0.0f);
+    Character->SetActorEnableCollision(true);
+    // A casualty must regain ownership even when ordinary disembarkation is
+    // obstructed. Keep the existing travel handoff position as the fallback.
+    FindSafeExitLocation(Character, ExitLocation, ExitRotation);
+    Character->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+    Character->SetActorLocation(ExitLocation, false, nullptr, ETeleportType::TeleportPhysics);
+    Character->SetActorRotation(ExitRotation);
+    Character->SetActorHiddenInGame(false);
+    Character->DisembarkFieldSquadTransport(this);
+    Occupant = nullptr;
+    SetOwner(nullptr);
+    CurrentSpeed = 0.0f;
+    ThrottleInput = 0.0f;
+    SteeringInput = 0.0f;
+    bBrakeInput = false;
+    bBoostInput = false;
+    bExitInputArmed = false;
+    DriverInputStaleSeconds = 0.0f;
+    if (IsValid(PlayerController))
+    {
+        PlayerController->Possess(Character);
+    }
+    Character->ForceNetUpdate();
+    ForceNetUpdate();
 }
 
 void ABHFieldTransport::PrepareOccupantForServerTravel(
