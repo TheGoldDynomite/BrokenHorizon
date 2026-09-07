@@ -1,6 +1,6 @@
 # Alpha progress
 
-Updated: 2026-09-06. Repository evidence overrides this compact continuation record.
+Updated: 2026-09-07. Repository evidence overrides this compact continuation record.
 Current slice: bounded Q5 water geometry synchronization and read-only corridor inventory.
 Previous completed slice: bounded A1 Continue restoration and checkpoint protection.
 Status: **Code-complete; quick Editor/PIE validation remains**. Full A1/G2/Q5/alpha acceptance remains open.
@@ -22,15 +22,58 @@ separate from the completed bounded session-recovery proof.
 Q1 lighting remains approval-blocked: automatic approval review rejected the normal
 escalated map-save launch after resumption, before any process started. Explicit
 map-edit approval has been requested; the map is unchanged and script unexecuted.
-Computer Use initialization, retry, and clean-reset third attempt all failed before
+Earlier Computer Use initialization, retry, and clean-reset third attempt all failed before
 game input with `windows sandbox failed: helper_unknown_error: apply deny-read ACLs`.
-No custom input workaround was used. Actual controls/human feel remain open;
+No custom input workaround was used. Windows capture and discrete input now work as recorded below; full actual controls/human feel remain open;
 automated source, rendered, and packaged checks can proceed. Current Q2 proof and remaining gates are below.
 
 Draft scope artifact: [Alpha Manifest](Alpha_Manifest.md) combines content candidates
 and proposed support coverage. Draft commit `4470616664ee517c117c0d7d5c6671ac80ab8715`
 was pushed and its remote SHA verified. The working-scope question is unanswered;
 A0 and all candidate decisions remain unaccepted.
+
+## Windows manual testing and transport death finding - 2026-09-07
+
+- Current Editor target passed, up to date:
+  `Saved/Logs/Codex/BuildEditor-20260907-062646.log`.
+- First Light ran with isolated `-UserDir=Saved/ManualTesting/Slice-20260907/User`
+  (absolute path supplied at launch) and `-BHTestSaveSlotSuffix=ManualSlice20260907`.
+  Hidden launch PID 13328 reached gameplay but exposed no targetable window.
+  Relaunching the same fixture with normal window visibility as PID 29340 resolved
+  capture/control; no engine or project source change was needed.
+- Windows Computer Use physically opened/closed the strategic map with M, fired
+  with a mouse click (30/90 -> 29/90 ammunition), and reloaded with R (30/89).
+  Screenshots `01-map-key.png`, `02-fire.png`, and `03-reload.png` are under
+  `Saved/ManualTesting/Slice-20260907`. Black sky and overbright surfaces remain
+  visible. The strategic map footer also clips at the right edge in this 1280x720
+  capture; this is a recorded presentation finding, not a completed repair.
+- A W tap and 30 repeated W taps produced no visible approach. The documented
+  Windows API exposes discrete key presses but no sustained key-hold option.
+  This observation does not isolate a gameplay movement defect. Natural traversal,
+  boarding, crossing, delivery, and multiplayer acceptance remain open.
+- A separately identified diagnostic `BHTestBoardFirstLightWatercraft` command
+  succeeded and showed the driver HUD with 15 supply for Eastern Logistics Depot.
+  `05-boat-inspection.png` records that view. It bypasses approach/boarding and is
+  not natural corridor proof. No synthetic delivery command was used.
+- AI grenades killed the occupied character. `VisibleGame.log:2013` records
+  `DisableInput can only be specified on a Pawn for its Controller` at
+  13:33:11.885 UTC. Read-only explorer/architect traced native death handling
+  passing the transport controller to the unpossessed character. The ordinary
+  two-second standalone respawn timer subsequently reloaded First Light; the log
+  error is not established as the cause of that reload. `06-boat-view.png` is
+  actually the post-reload startup view and must not be cited as a boat capture.
+- Next bounded source slice: return exact driver possession before death/casualty
+  presentation; make emergency transport exit independent of ordinary safe-exit
+  failure; preserve same-hit passenger damage across synchronous driver cleanup;
+  use pawn-local input toggles and retain grounded active-operation respawn.
+  Expected production scope is `BHCharacter.cpp` and `BHFieldTransport.cpp`, plus
+  a real-possession regression test. Implementation has not started: the required
+  writer spawn returned `agent thread limit reached` after read-only handoffs.
+- Manual run log and detailed evidence: `Saved/ManualTesting/Slice-20260907/VisibleGame.log`
+  and `Evidence.md`. Alt+F4 closed the owned visible game cleanly at 13:33:56 UTC;
+  both owned game PIDs were verified absent. No unrelated interactive process or
+  binary asset was changed. No new full-suite, network, persistence, or Q5 pass
+  is claimed from these checks.
 
 ## Current Q5 water geometry correction
 
