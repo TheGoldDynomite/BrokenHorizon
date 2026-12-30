@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [string]$ProjectRoot,
-    [string]$EngineRoot
+    [string]$EngineRoot,
+    [ValidateSet('Dedicated','Listen')][string]$Topology = 'Dedicated'
 )
 
 Set-StrictMode -Version Latest
@@ -16,7 +17,11 @@ $logs = Get-BHLogRoot -ProjectRoot $root
 $run = 'Coop_' + [Guid]::NewGuid().ToString('N')
 $roles = [ordered]@{}
 $processes = @{}
-$summary = [ordered]@{ run=$run; result='Failed'; roles=$roles; failure=''; cleanupErrors=@() }
+$serverRole = if ($Topology -eq 'Listen') { 'A' } else { 'Host' }
+$summary = [ordered]@{
+    run=$run; topology=$Topology; serverRole=$serverRole
+    result='Failed'; roles=$roles; failure=''; cleanupErrors=@()
+}
 
 # Pick an unused local game port. Do not join, advertise or contact an external session.
 $socket = [Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new([Net.IPAddress]::Loopback, 0))
@@ -29,7 +34,10 @@ function Start-BHCoopRole {
     $directory = Join-Path $root "Saved\TestUsers\$id"
     $log = Join-Path $logs "$id.log"
     New-Item -ItemType Directory -Path $directory | Out-Null
-    $address = if ($Role -eq 'Host') { '/Game/BrokenHorizon/Maps/L_FirstLight_Graybox' } else { "127.0.0.1:$port" }
+    $map = '/Game/BrokenHorizon/Maps/L_FirstLight_Graybox'
+    $address = if ($Role -ne $serverRole) { "127.0.0.1:$port" }
+               elseif ($Topology -eq 'Listen') { "$($map)?listen" }
+               else { $map }
     $arguments = @(
         $project.FullName, $address, "-abslog=$log", "-UserDir=$directory", "-BHTestSaveSlotSuffix=$id",
         '-unattended', '-NoSound', '-NoSplash', '-NoP4', '-NoSteam', '-NoLiveCoding', '-DisablePython',
@@ -39,7 +47,8 @@ function Start-BHCoopRole {
     if ($Role -eq 'Host') {
         $arguments += @('-server', '-NullRHI', "-port=$port")
     } else {
-        # Both clients share one GPU. These process-only limits leave project and user settings intact.
+        # The two game views share one GPU. These overrides apply only to these processes.
+        if ($Role -eq $serverRole) { $arguments += @('-BHFirstLightListen', "-port=$port") }
         $overrides = '-ini:Engine:[SystemSettings]:r.Nanite.Streaming.StreamingPoolSize=128,[SystemSettings]:r.RayTracing=0'
         if ($Role -eq 'B') { $overrides += ',[/Script/Engine.UserInterfaceSettings]:ApplicationScale=1.5' }
         $arguments += @('-game', '-RenderOffscreen', '-windowed', '-ForceRes', '-ResX=1280', '-ResY=720',
@@ -71,16 +80,18 @@ function Wait-BHCoopMarker {
 }
 
 try {
-    Start-BHCoopRole Host
-    Wait-BHCoopMarker Host 'BH_WAR_GAME_STATE_READY' 120
-    Start-BHCoopRole A
-    Wait-BHCoopMarker A 'BH_WAR_SNAPSHOT_APPLIED' 120
+    Start-BHCoopRole $serverRole
+    Wait-BHCoopMarker $serverRole 'BH_WAR_GAME_STATE_READY' 120
+    if ($Topology -eq 'Dedicated') {
+        Start-BHCoopRole A
+        Wait-BHCoopMarker A 'BH_WAR_SNAPSHOT_APPLIED' 120
+    }
     Start-BHCoopRole B
     Wait-BHCoopMarker B 'BH_WAR_SNAPSHOT_APPLIED' 120
     foreach ($role in 'A','B') {
         Wait-BHCoopMarker $role "BH_TEST_FIRST_LIGHT_COOP role=$role result=success\b" 270
     }
-    $server = Get-Content -Raw -LiteralPath $roles.Host.log
+    $server = Get-Content -Raw -LiteralPath $roles[$serverRole].log
     if ($server -match 'BH_TEST_FIRST_LIGHT_PLAYABLE_ROUTE|BH_WAR_OPERATION_COMMITTED|BH_OPERATION_RESULT_CONTINUE_BLOCKED') {
         throw 'Expected the unmodified four-objective First Light route.'
     }
@@ -113,6 +124,13 @@ try {
     $reportHash = $null
     foreach ($role in 'A','B') {
         $client = Get-Content -Raw -LiteralPath $roles[$role].log
+        $mode = if ($role -eq $serverRole) { 'listen authority=1' } else { 'client authority=0' }
+        if ($client -notmatch "BH_TEST_FIRST_LIGHT_COOP role=$role phase=network mode=$mode local=1 loopback=1 peers=1\b") {
+            throw "Unexpected network role for $role in $Topology"
+        }
+        if ($client -notmatch "BH_TEST_FIRST_LIGHT_COOP role=$role phase=recovery losses=3 recovered=4\.5 events=1 ledger=1 report=1\b") {
+            throw "The ledger, event and report must agree on 4.5 supply for $role"
+        }
         $reportLine = [regex]::Match($client, "BH_TEST_FIRST_LIGHT_COOP role=$role phase=debrief turn=1 hash=([0-9A-F]{8}) completed=4\b")
         if (!$reportLine.Success -or ($reportHash -and $reportLine.Groups[1].Value -cne $reportHash)) {
             throw "The report for $role is missing or differs between players."
@@ -167,6 +185,6 @@ try {
     }
     $report = Join-Path $logs "$run.json"
     $summary | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $report -Encoding UTF8
-    Write-Host "First Light co-op $($summary.result). See $report"
+    Write-Host "First Light co-op $Topology $($summary.result). See $report"
     if ($summary.cleanupErrors.Count) { throw ($summary.cleanupErrors -join ', ') }
 }

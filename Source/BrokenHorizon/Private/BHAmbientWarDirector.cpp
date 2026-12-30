@@ -4265,11 +4265,7 @@ void ABHAmbientWarDirector::ReportAmbientCasualties(
                             "BATTLEFIELD SALVAGE SECURED\n\n"
                             "+{0} supply recovered for {1}."
                         ),
-                        FText::AsNumber(
-                            FMath::RoundToInt(
-                                RecoveredMateriel
-                            )
-                        ),
+                        FText::AsNumber(RecoveredMateriel),
                         RecoverySector.DisplayName.IsEmpty()
                             ? FText::FromName(
                                 ActivePatrolSectorID

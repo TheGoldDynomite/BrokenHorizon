@@ -2,9 +2,11 @@
 
 ## First Light with two players
 
-Run `Tools/TestFirstLightCoop.ps1 -EngineRoot <engine>`. It creates
-a local dedicated server and two offscreen Editor game processes.
-The default resolution is 1280 × 720. B uses 150% application scale.
+Run `Tools/TestFirstLightCoop.ps1 -EngineRoot <engine>` and repeat with
+`-Topology Listen`. In the first run both players join a local dedicated
+server. In the second, A must be the local authority with B as the only
+remote. Both runs require loopback. Each uses two offscreen Editor
+game views at 1280 × 720. B uses 150% application scale.
 The probe in `BHFirstLightCoopSmokeTest.cpp` sends simulated inputs to
 the game and the focused report. It does not award objectives, change
 health or complete the route on the server. Retain both profiles in
@@ -15,7 +17,11 @@ health or complete the route on the server. Retain both profiles in
   below the aiming point and all four objective texts fit their panels.
 - Require one pickup for two players and exactly four ordered shared
   completions. Check one Korona turn, one result save, both returns,
-  one acknowledgement per player and matching report text.
+  one acknowledgement per player and matching report text. Three guard
+  losses should credit 4.5 supply. Check both ledgers, the recovery event
+  and the on-screen report. The automation case
+  `BrokenHorizon.PersistentWar.Logistics.BattlefieldRecovery` also
+  measures the direct supply delta on a friendly sector.
 - B scrolls to the end and back with the Continue hint pinned. A uses
   Enter and B uses M. Compare both players' health, equipment and the
   new defense priority after five seconds in command. Check retained

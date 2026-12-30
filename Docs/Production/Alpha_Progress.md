@@ -12,8 +12,8 @@ agreement and A1 proof of the two-player First Light mission.
 | --- | --- |
 | Start Solo and Continue Solo use a separate save pair. A squad can take and defend Korona, South Bridge and Eastern Depot, then transmit at North Pass and return to the shelter. | The seven-operation path exercises Attack and Defense in a solo campaign. Regional development ran ahead of A1. A connected co-op campaign, Raid and Resupply still need player acceptance. |
 | The squad can withdraw, reopen a failed report and pay for one replacement order. On restart the same soldiers, ammunition and spent supplies carry forward. Wave checks counted five, four, two and zero actual enemies at distinct checkpoints. | This is scripted, rendered Q4 evidence. The opening mission and a deployed Attack A use separate enemies and progression. |
-| Two game clients on one local dedicated server used different roles to get through the door, fight and extract. Both received the same report, opened Strategic Command and kept their individual health and remaining kit. A separate fresh connection received the completed mission and pending report. | A1 Q3 still needs two people to check actual controls, sound and feel. These runs used Unreal input events and isolated test profiles on one machine. No WAN, account identity or full inventory recovery on reconnect is implied. |
-| The UE 5.9.0 Editor override passed `Validate.ps1 -RequireTests` in `AutomationReport-20261230-140821` with 178 successes including nine with warnings. Five gameplay and UI checks passed. | The project still targets 5.8. Performance, packaged multiplayer and remote reliability remain open. The lighting map edit was not performed. |
+| Two rendered players on a dedicated server and on a player host took the card, opened the door, fought and extracted. Both received the same report, opened Strategic Command and kept their individual health and remaining kit. A separate fresh connection received the pending report. | A1 Q3 still needs two people to check actual controls, sound and feel. These runs used Unreal input events and isolated test profiles on one machine. No WAN, account identity or full inventory recovery on reconnect is implied. |
+| The UE 5.9.0 Editor override passed `Validate.ps1 -RequireTests` in `AutomationReport-20261230-142454` with 178 successes including nine with warnings. Five gameplay and UI checks passed. | The project still targets 5.8. Performance, packaged multiplayer and remote reliability remain open. The lighting map edit was not performed. |
 
 See [Project State](../PROJECT_STATE.md) for per-run results and
 [Active Playable Slice](ActivePlayableSlice.md) for the player steps.
@@ -30,8 +30,11 @@ guards were inactive until the operation started.
 victory, one turn and one result checkpoint for two players. The
 150% application scale client scrolled the report to the end and back.
 `FirstLightOneResult-20261230-141037-d951e472` checked a new connection
-before acknowledgement. The next network check is the same rendered
-route with a player hosting. Keep A0 and A1 open.
+before acknowledgement. In the player-hosted run
+`Coop_433eac75f1af40e8980da4e6859f4ed9` and the dedicated repeat
+`Coop_568c9021e62c4e23a8ec407fe77f1c75`, both players saw the same
+4.5 recovery in the event and the report. Host restart before and
+after Continue is the next recovery check.
 
 ## Earlier record on 2026-09-07
 

@@ -3783,10 +3783,10 @@ float UBHWarSubsystem::RecoverBattlefieldMateriel(
         Sector.SectorID,
         FString::Printf(
             TEXT(
-                "Resistance teams recovered %.0f supply from "
+                "Resistance teams recovered %s supply from "
                 "the battlefield at %s"
             ),
-            RecoveredSupply,
+            *FText::AsNumber(RecoveredSupply).ToString(),
             *Sector.DisplayName.ToString()
         )
     );

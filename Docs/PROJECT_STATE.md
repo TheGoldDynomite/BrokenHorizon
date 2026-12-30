@@ -3,6 +3,34 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Player-hosted First Light on 2026-12-30
+
+`Tools/TestFirstLightCoop.ps1 -Topology Listen` ran two rendered
+Editor games on loopback. `Coop_433eac75f1af40e8980da4e6859f4ed9`
+confirmed one local authority and one connected remote. The guest
+initiated extraction. Both reports matched and each player opened
+Strategic Command independently. After five seconds the host had
+82 HP, 30/78 rounds, two dressings and one medkit. The guest had
+28 HP, 30/81 rounds, three dressings and two medkits. Both saw
+Defend Korona Crossroads on turn one. The dedicated run
+`Coop_568c9021e62c4e23a8ec407fe77f1c75` produced the same report
+and campaign reward with independent player inventories.
+
+For three guard losses, `UBHWarSubsystem::RecoverBattlefieldMateriel`
+credited 4.5 supply. Earlier captures showed 4 on the map and 5 on
+the report. The event, `ABHCharacter` debrief and
+`ABHAmbientWarDirector` notice now format the actual recovered
+amount. Both roles saw 4.5 in the event and report. The accounting
+and score are unchanged. This is local offscreen gameplay evidence.
+The ambient notification was compiled but its appearance was not
+tested in the field.
+
+The incremental Editor build and `Tools/Validate.ps1 -RequireTests`
+passed on UE 5.9.0. `AutomationReport-20261230-142454` recorded 169
+clean passes and the same nine warning cases. BattlefieldRecovery and
+AmmoPrediction both passed cleanly. All five `FirstLightListen_validate_*`
+checks in `Saved/AttackPlayerQA` passed.
+
 ## First Light co-op extraction on 2026-12-30
 
 **Pre-alpha.** See the [alpha roadmap](Production/Alpha_Roadmap.md)

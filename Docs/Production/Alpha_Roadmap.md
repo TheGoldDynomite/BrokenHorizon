@@ -3,8 +3,9 @@
 Updated 2026-12-30. **Pre-alpha.** The target is **G5 Alpha**, a complete
 playable limited-region resistance campaign (M6). A0 scope agreement
 and A1 First Light acceptance remain open. Q2 health and stamina passed
-at 150% HUD scale. Two rendered Editor clients completed the scripted
-Q3 route. See [Alpha Progress](Alpha_Progress.md) for evidence and limits.
+at 150% HUD scale. Two rendered Editor players completed the scripted
+Q3 route on both a dedicated server and a player host. See
+[Alpha Progress](Alpha_Progress.md) for evidence and limits.
 The lighting map edit remains blocked. All three earlier package captures
 missed at least one provisional performance budget. G2 is still open.
 
@@ -176,7 +177,7 @@ content; the following bounded tasks provide the nearest player-facing proof.
 | --- | --- | --- |
 | Q1 First Light lighting | Review the prepared narrow repair for black sky/overbright world. Map remains unchanged; automatic approval review rejected the normal escalated map-save launch again after A1 resumed, before any process started. Explicit map-edit approval has been requested; the script remains unexecuted. Author only once applicable approval is resolved. | Approved in-Editor authoring preserves gameplay actors/IDs; before/after rendered comparison accepts sky, surfaces, enemies, and HUD at the recorded settings. |
 | Q2 HUD scale edge | Verified bounded delivery: final source/rendered/package evidence confirms four actual vitals bindings grouped, 150% edge overflow fixed, 80% safe bounds initialized before Slate, and strategic/field/transport text clear of vitals. Long field context wraps with its background. Independent of Q1 approval. | Actual bars remain within the safe area at supported scales/resolutions; existing medical/ammo readability remains intact. |
-| Q3 Actual First Light controls | Open. Two rendered Editor clients on a local dedicated server passed the scripted keycard, door, combat, reload, extraction, report scroll and Enter/M sequence. A fresh connection received the shared result in a separate check. | Two people play from spawn through Strategic Command, check visual and audio cues, compare their reports and record any control or presentation problems. See the [Editor handoff](../EDITOR_HANDOFF.md). |
+| Q3 Actual First Light controls | Open. Two rendered Editor players passed the scripted keycard, door, combat, reload, extraction, report scroll and Enter/M sequence with both local hosting modes. A fresh connection received the shared result in a separate check. | Two people play from spawn through Strategic Command, check visual and audio cues, compare their reports and record any control or presentation problems. See the [Editor handoff](../EDITOR_HANDOFF.md). |
 | Q4 Natural Attack A | FirstLightAttackA has five guards and eight cover points. The strategic North Pass and physical marker are distinct concepts; inspect the actual deployment route. | Players deploy, navigate, fight naturally, secure, and debrief with correct world-state consequence; the older deterministic completion hook does not count as natural combat proof. |
 | Q5 Logistics corridor | Western FOB -> Eastern Depot, including FirstLightWaterRoute01 and FirstLightWatercraft01; use existing transport/logistics paths. | Boarding, crossing, delivery, casualty recovery, and subsequent save/reload work through actual play without supply/progression dead ends. |
 | Q6 Natural Raid A | Depot patrol, sabotage, and exfiltration through the authored route. | Natural patrol/combat or avoidance, sabotage result, extraction/debrief, and campaign persistence are demonstrated with readable facility/interaction cues. |

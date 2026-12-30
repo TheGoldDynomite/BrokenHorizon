@@ -54,14 +54,14 @@
 
 namespace
 {
-// Independent clients coordinate through replicated objectives and their teammate's position.
+// The two participants coordinate through shared objectives and their teammate's position.
 struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
 {
     enum class EStep { Ready, Start, Card, Collect, Rally, Door, Open, Cross, Fight,
         Reload, Regroup, Extract, Pad, Report, Command, Done, Safe, Complete };
     EStep Step = EStep::Ready;
     FString Role, Folder, Shot;
-    bool bA = false, bFiring = false, bSpent = false, bReloadRequested = false;
+    bool bA = false, bListen = false, bFiring = false, bSpent = false, bReloadRequested = false;
     bool bReloadedSinceShot = false, bRetriedEmpty = false;
     int32 InitialAmmo = 0, ReloadAmmo = 0, Reserve = 0, Hits = 0, Kills = 0, Completed = -1, Leg = 0;
     double Start = FPlatformTime::Seconds(), Since = Start, NextLog = 0, NextHeal = 0;
@@ -108,13 +108,23 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
             !Suffix.StartsWith(TEXT("Coop_")) || !Suffix.EndsWith(TEXT("_") + Role) ||
             !FGuid::ParseExact(Suffix.Mid(5, 32), EGuidFormats::Digits, ID) || !ID.IsValid() ||
             !FParse::Value(Args, TEXT("UserDir="), Folder) || FPaths::IsRelative(Folder)) { return false; }
+        bA = Role == TEXT("A");
+        const bool bListenRequested = FParse::Param(Args, TEXT("BHFirstLightListen"));
+        bool bListenMap = false, bLocalBind = false;
         FString Token;
         while (FParse::Token(Args, Token, false))
         {
+            if (Token == TEXT("/Game/BrokenHorizon/Maps/L_FirstLight_Graybox?listen")) { bListenMap = true; }
+            if (Token == TEXT("-BHFirstLightListen")) { bListen = true; }
+            if (bListenRequested && (Token.StartsWith(TEXT("-multihome=")) || Token.StartsWith(TEXT("/multihome="))))
+            {
+                if (bLocalBind || Token != TEXT("-multihome=127.0.0.1")) { return false; }
+                bLocalBind = true;
+            }
             if ((Token.StartsWith(TEXT("-BHTest")) || Token.StartsWith(TEXT("/BHTest")) || Token.StartsWith(TEXT("BHTest"))) &&
                 Token != TEXT("-BHTestSaveSlotSuffix=") + Suffix) { return false; }
         }
-        bA = Role == TEXT("A");
+        if (bListenRequested != bListen || bListenMap != bListen || (bListen && (!bA || !bLocalBind))) { return false; }
         FPaths::NormalizeDirectoryName(Folder);
         const FString Profile = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Saved/TestUsers") / Suffix);
         FString Saved = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir());
@@ -124,13 +134,15 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
         return FPaths::IsSamePath(Profile, Folder) && FPaths::IsSamePath(Saved, Profile / TEXT("Saved")) && Frames.IsEmpty();
     }
 
-    static bool Loopback(UWorld* W)
+    bool Loopback(UWorld* W) const
     {
-        if (!IsValid(W) || W->WorldType != EWorldType::Game || W->GetNetMode() != NM_Client ||
+        if (!IsValid(W) || W->WorldType != EWorldType::Game || W->GetNetMode() != (bListen ? NM_ListenServer : NM_Client) ||
             W->GetOutermost()->GetName() != TEXT("/Game/BrokenHorizon/Maps/L_FirstLight_Graybox")) { return false; }
         auto* Driver = W->GetNetDriver();
-        auto* Server = IsValid(Driver) ? Driver->ServerConnection.Get() : nullptr;
-        return IsValid(Server) && Server->LowLevelGetRemoteAddress(false) == TEXT("127.0.0.1");
+        if (!IsValid(Driver) || (bListen && Driver->ClientConnections.Num() != 1)) { return false; }
+        auto* Connection = bListen ? Driver->ClientConnections[0].Get() : Driver->ServerConnection.Get();
+        return IsValid(Connection) && Connection->GetConnectionState() == USOCK_Open &&
+            Connection->LowLevelGetRemoteAddress(false) == TEXT("127.0.0.1");
     }
 
     void Key(FKey Input, bool bDown) const
@@ -312,7 +324,9 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
             if (Loopback(Context.World())) { World = Context.World(); break; }
         }
         if (!Loopback(World.Get()) || !World->HasBegunPlay() || !World->GetGameViewport() || !World->GetGameViewport()->Viewport) { return true; }
-        PC = World->GetFirstPlayerController();
+        if (!IsValid(World->GetGameInstance())) { return true; }
+        PC = World->GetGameInstance()->GetFirstLocalPlayerController();
+        if (!PC.IsValid() || !PC->IsLocalController() || PC->HasAuthority() != bListen) { return true; }
         Me = PC.IsValid() ? Cast<ABHCharacter>(PC->GetPawn()) : nullptr;
         const auto* State = World->GetGameState<ABHWarGameState>();
         const bool bSample = World->GetTimeSeconds() >= NextLog;
@@ -331,7 +345,13 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
         {
             if (*It != Me.Get() && It->GetPlayerState()) { Peer = *It; }
         }
-        if (!Peer.IsValid() || !ObserveObjective() || Completed != 0) { return true; }
+        if (!Peer.IsValid() || Me->HasAuthority() != bListen || Peer->IsLocallyControlled()) { return true; }
+        if (bListen)
+        {
+            const APlayerController* Remote = World->GetNetDriver()->ClientConnections[0]->PlayerController;
+            if (!IsValid(Remote) || Remote->IsLocalController() || Remote->GetPawn() != Peer.Get()) { return true; }
+        }
+        if (!ObserveObjective() || Completed != 0) { return true; }
         for (TActorIterator<ABHKeycard> It(World.Get()); It; ++It)
         {
             if (It->GetPersistenceID() == TEXT("FirstLightRedKeycard")) { Card = *It; }
@@ -374,6 +394,8 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
         Lane = Opening.GetCenter().Y;
         Aperture = Opening.GetExtent().Y;
         Marker->OnHitPresentedForTest.AddSP(AsShared(), &FFirstLightCoopProbe::HitPresented);
+        UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=network mode=%s authority=%d local=1 loopback=1 peers=1"),
+            *Role, bListen ? TEXT("listen") : TEXT("client"), Me->HasAuthority());
         UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=ready players=2 guards=%d inactive=%d id=%d position=%s lane=%.1f"),
             *Role, Guards.Num(), Inactive, Me->GetPlayerState()->GetPlayerId(), *Me->GetActorLocation().ToCompactString(), Lane);
         return Go(EStep::Start, TEXT("Start.png"));
@@ -565,14 +587,28 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
         const auto& Last = Progress.LastAfterAction;
         if (!FirstTurn() || Progress.CompletedOperations != 1 || Progress.SuccessfulOperations != 1 ||
             Last.OperationID.IsNone() || Last.SectorID != TEXT("KoronaCrossroads") || Last.OperationType != EBHWarPriorityType::Attack ||
-            !Last.bSucceeded || Last.EnemyCasualties != 3 || Last.TotalScore <= 0 || Progress.CampaignMerit != Last.TotalScore) { return false; }
+            !Last.bSucceeded || Last.EnemyCasualties != 3 || Last.FriendlyCasualties != 0 || Last.RecoveredMateriel != 4.5f ||
+            Last.TotalScore <= 0 || Progress.CampaignMerit != Last.TotalScore) { return false; }
         if (!ReportText) { return Last.OperationID == ResultID && Last.TotalScore == Earned; }
+        const FString Amount = FText::AsNumber(Last.RecoveredMateriel).ToString();
+        int32 Events = 0;
+        for (const auto& Event : War.GetRecentWarEvents())
+        {
+            if (Event.EventType != TEXT("BattlefieldMaterielRecovered") || Event.SectorID != Last.SectorID) { continue; }
+            if (Event.TurnNumber != War.GetTurnNumber() ||
+                !Event.Summary.Contains(FString::Printf(TEXT("recovered %s supply"), *Amount))) { return false; }
+            ++Events;
+        }
         TArray<FString> Words;
         ReportText->ParseIntoArrayWS(Words);
         const FString Body = FString::Join(Words, TEXT(" "));
-        return Body.Contains(TEXT("MISSION COMPLETE")) && Body.Contains(TEXT("AFTER ACTION")) &&
-            Body.Contains(TEXT("HOSTILE LOSSES 3 //")) && Body.Contains(TEXT("WAR TURN 1 //")) &&
-            Body.Contains(FString::Printf(TEXT("SCORE +%d // MERIT %d "), Last.TotalScore, Progress.CampaignMerit));
+        if (Events != 1 || !Body.Contains(FString::Printf(TEXT("BATTLEFIELD RECOVERY +%s SUPPLY"), *Amount)) ||
+            !Body.Contains(TEXT("MISSION COMPLETE")) || !Body.Contains(TEXT("AFTER ACTION")) ||
+            !Body.Contains(TEXT("HOSTILE LOSSES 3 //")) || !Body.Contains(TEXT("WAR TURN 1 //")) ||
+            !Body.Contains(FString::Printf(TEXT("SCORE +%d // MERIT %d "), Last.TotalScore, Progress.CampaignMerit))) { return false; }
+        UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=recovery losses=%d recovered=%.1f events=%d ledger=1 report=1"),
+            *Role, Last.EnemyCasualties, Last.RecoveredMateriel, Events);
+        return true;
     }
 
     bool ScrollReport(const UBHMissionCompleteWidget& Report, double Now)
@@ -679,11 +715,11 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
                 const auto* Report = Widget<UBHMissionCompleteWidget>();
                 const FString Body = Label(Report, TEXT("MissionCompleteText"));
                 const auto Progress = War->GetCampaignProgression();
-                UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=pending shelter=%d report=%d focus=%d matches=%d completed=%d won=%d losses=%d score=%d merit=%d turn=%d map=%d priority=%s type=%d"),
+                UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=pending shelter=%d report=%d focus=%d matches=%d completed=%d won=%d losses=%d score=%d merit=%d turn=%d map=%d priority=%s type=%d recovered=%.1f"),
                     *Role, AtShelter(), !Body.IsEmpty(), Report && Report->HasKeyboardFocus(), Body == Me->GetMissionCompleteMessage().ToString(),
                     Progress.CompletedOperations, Progress.SuccessfulOperations, Progress.LastAfterAction.EnemyCasualties,
                     Progress.LastAfterAction.TotalScore, Progress.CampaignMerit, War->GetTurnNumber(), Me->IsWarMapOpen(),
-                    *War->GetPrioritySectorID().ToString(), static_cast<int32>(War->GetPriorityType()));
+                    *War->GetPrioritySectorID().ToString(), static_cast<int32>(War->GetPriorityType()), Progress.LastAfterAction.RecoveredMateriel);
             }
             NextLog = Now + 2;
         }
@@ -882,7 +918,7 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
 };
 
 FAutoConsoleCommand GFirstLightCoopProbe(TEXT("BH.TestFirstLightCoop"),
-    TEXT("Exercise First Light from a rendered isolated loopback client."),
+    TEXT("Exercise First Light from a rendered isolated loopback client or listen host."),
     FConsoleCommandDelegate::CreateLambda([]()
     {
         const auto Probe = MakeShared<FFirstLightCoopProbe>();

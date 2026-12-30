@@ -125,6 +125,8 @@ the locked door does not open without the required credential; the correct
 credential unlocks it; extraction completes; both clients show the same
 authoritative result.
 
-**Status on 2026-12-30** — Scripted two-client play and a fresh join
-passed on a loopback dedicated server. Two-person PIE, audio and feel
-remain open.
+**Status on 2026-12-30** — Scripted play passed on loopback with a
+dedicated server and with player A hosting. A separate dedicated run
+checked a fresh join. Compare **+4.5 supply** on both reports with the
+latest campaign event after three hostile losses. Two-person PIE,
+audio and feel remain open.

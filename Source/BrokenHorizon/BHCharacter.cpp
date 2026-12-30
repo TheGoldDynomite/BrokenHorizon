@@ -16418,9 +16418,7 @@ void ABHCharacter::ApplyMissionVictory()
             );
             DebriefArguments.Add(
                 TEXT("RecoveredMateriel"),
-                FText::AsNumber(
-                    FMath::RoundToInt(RecoveredMateriel)
-                )
+                FText::AsNumber(RecoveredMateriel)
             );
             DebriefArguments.Add(
                 TEXT("WarTurn"),

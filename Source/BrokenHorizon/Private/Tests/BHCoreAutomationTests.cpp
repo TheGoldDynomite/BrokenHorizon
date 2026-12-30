@@ -5887,6 +5887,18 @@ bool FBHBattlefieldMaterielRecoveryTest::RunTest(
             }
         )
     );
+    const float BeforeRecovery = War->GetSectorState(FriendlySectorID).Supply;
+    const float FirstLightRecovery = War->RecoverBattlefieldMateriel(FriendlySectorID, 3, 0, true);
+    TestEqual(TEXT("Three hostile losses recover fractional supply"), FirstLightRecovery, 4.5f);
+    TestEqual(TEXT("Local stores receive the exact fractional recovery"),
+        War->GetSectorState(FriendlySectorID).Supply, BeforeRecovery + 4.5f);
+    const FString ExpectedAmount = FString::Printf(TEXT("recovered %s supply"), *FText::AsNumber(4.5f).ToString());
+    TestTrue(TEXT("Campaign history displays the credited amount without rounding"),
+        War->GetRecentWarEvents().ContainsByPredicate([&](const FBHWarEventRecord& Event)
+        {
+            return Event.EventType == TEXT("BattlefieldMaterielRecovered") &&
+                Event.SectorID == FriendlySectorID && Event.Summary.Contains(ExpectedAmount);
+        }));
     return true;
 }
 
