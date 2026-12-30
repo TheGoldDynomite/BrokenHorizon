@@ -10,6 +10,8 @@
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <AssemblyName>BrokenHorizonLauncher</AssemblyName>
+    <Version>2.0.0</Version>
+    <ApplicationIcon>Horizon.ico</ApplicationIcon>
     <Product>Broken Horizon Launcher</Product>
   </PropertyGroup>
   <ItemGroup>

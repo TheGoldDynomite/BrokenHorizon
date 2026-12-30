@@ -1,31 +1,19 @@
 using System.Diagnostics;
-using System.IO.Compression;
-using System.Net;
-using System.Net.Http.Headers;
 using System.Text.Json;
 
 namespace BrokenHorizonLauncher;
-
-internal sealed class LauncherConfig
-{
-    public string GameName { get; set; } = "Broken Horizon";
-    public string DownloadUrl { get; set; } = "";
-    public string GameExecutableName { get; set; } = "BrokenHorizon.exe";
-    public string InstallFolderName { get; set; } = "BrokenHorizon";
-    public bool LaunchAfterUpdate { get; set; } = true;
-}
-
-internal sealed class InstalledState
-{
-    public string RemoteFingerprint { get; set; } = "";
-    public string ExecutablePath { get; set; } = "";
-}
 
 internal static class Program
 {
     [STAThread]
     private static void Main()
     {
+        using var instance = new Mutex(true, @"Local\BrokenHorizonLauncher", out bool owner);
+        if (!owner)
+        {
+            MessageBox.Show("The launcher is already open.", "Broken Horizon");
+            return;
+        }
         ApplicationConfiguration.Initialize();
         Application.Run(new LauncherForm());
     }
@@ -33,350 +21,234 @@ internal static class Program
 
 internal sealed class LauncherForm : Form
 {
-    private readonly Label title = new() { Text = "BROKEN HORIZON", AutoSize = true, Font = new Font("Segoe UI", 24, FontStyle.Bold), ForeColor = Color.White };
-    private readonly Label status = new() { Text = "Starting launcher...", AutoSize = false, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.Gainsboro };
-    private readonly ProgressBar progress = new() { Style = ProgressBarStyle.Marquee, MarqueeAnimationSpeed = 25 };
-    private readonly Button play = new() { Text = "PLAY", Enabled = false, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(190, 82, 35), ForeColor = Color.White, Font = new Font("Segoe UI", 13, FontStyle.Bold) };
-    private readonly Button retry = new() { Text = "RETRY", Visible = false, FlatStyle = FlatStyle.Flat, ForeColor = Color.White };
-    private LauncherConfig config = new();
-    private string? gameExecutable;
+    private static readonly string Root = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BrokenHorizon");
+    private readonly GameStore store = new(Root);
+    private readonly HttpClient http = ReleaseClient.CreateClient();
+    private readonly Label section, status, detail;
+    private readonly Button primary, secondary, check, folder;
+    private readonly CheckBox automatic;
+    private readonly Panel track, fill;
+    private GameRelease? release;
+    private CancellationTokenSource? work;
+    private bool closing;
+    private enum ActionKind { Check, Install, Play, Cancel }
+    private ActionKind action;
+    private static readonly Color Orange = Color.FromArgb(255, 172, 97);
+    private static readonly Color Gray = Color.FromArgb(176, 193, 200);
+    private static readonly Color Surface = Color.FromArgb(16, 25, 30);
+    private static readonly string Preference = Path.Combine(Root, "launcher-preferences.json");
 
-    public LauncherForm()
+    internal LauncherForm()
     {
         Text = "Broken Horizon Launcher";
-        ClientSize = new Size(620, 330);
-        MinimumSize = new Size(520, 300);
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
-        BackColor = Color.FromArgb(20, 25, 29);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
-
-        title.Location = new Point(145, 55);
-        title.Anchor = AnchorStyles.Top;
-        status.SetBounds(55, 125, 510, 48);
-        progress.SetBounds(75, 183, 470, 18);
-        play.SetBounds(210, 225, 200, 48);
-        retry.SetBounds(255, 280, 110, 30);
-        play.FlatAppearance.BorderSize = 0;
-        retry.FlatAppearance.BorderColor = Color.DimGray;
-        Controls.AddRange([title, status, progress, play, retry]);
-
-        Shown += async (_, _) => await CheckAndLaunchAsync();
-        play.Click += (_, _) => LaunchGame();
-        retry.Click += async (_, _) => await CheckAndLaunchAsync();
-    }
-
-    private async Task CheckAndLaunchAsync()
-    {
-        SetBusy(true, "Checking for updates...");
-        retry.Visible = false;
-        try
+        BackColor = Surface;
+        ForeColor = Color.WhiteSmoke;
+        AutoScaleDimensions = new SizeF(96, 96);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        ClientSize = new Size(900, 504);
+        DoubleBuffered = true;
+        var hero = new PictureBox { Image = HorizonArt.Draw(), SizeMode = PictureBoxSizeMode.StretchImage };
+        hero.SetBounds(0, 0, 900, 300);
+        Controls.Add(hero);
+        Label Caption(int x, int y, int w, int h, int size, Color color, bool bold = false)
         {
-            config = LoadConfig();
-            if (!Uri.TryCreate(config.DownloadUrl, UriKind.Absolute, out var downloadUri) || downloadUri.Scheme != Uri.UriSchemeHttps)
-                throw new InvalidOperationException("The launcher DownloadUrl is missing or invalid.");
-
-            string dataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), config.InstallFolderName);
-            string gameRoot = Path.Combine(dataRoot, "Game");
-            string statePath = Path.Combine(dataRoot, "launcher-state.json");
-            Directory.CreateDirectory(dataRoot);
-            InstalledState state = LoadState(statePath);
-            gameExecutable = FindGameExecutable(gameRoot, state.ExecutablePath);
-
-            using var client = CreateHttpClient();
-            string fingerprint = await GetRemoteFingerprintAsync(client, downloadUri);
-            bool needsUpdate = gameExecutable is null || !string.Equals(state.RemoteFingerprint, fingerprint, StringComparison.Ordinal);
-            if (needsUpdate)
-            {
-                await InstallUpdateAsync(client, downloadUri, dataRoot, gameRoot);
-                gameExecutable = FindGameExecutable(gameRoot, null)
-                    ?? throw new InvalidDataException($"The downloaded ZIP does not contain a valid {config.GameExecutableName}.");
-                state = new InstalledState { RemoteFingerprint = fingerprint, ExecutablePath = gameExecutable };
-                File.WriteAllText(statePath, JsonSerializer.Serialize(state, JsonOptions()));
-            }
-
-            SetBusy(false, needsUpdate ? "Update installed. Ready to play." : "Game is up to date. Ready to play.");
-            if (config.LaunchAfterUpdate)
-                LaunchGame();
+            var caption = new Label { ForeColor = color, AutoEllipsis = true, UseMnemonic = false,
+                Font = new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel) };
+            caption.SetBounds(x,y,w,h);
+            Controls.Add(caption);
+            return caption;
         }
-        catch (Exception ex)
+        Button ButtonAt(string text, int x, int y, int width, int height, bool main = false)
         {
-            SetBusy(false, "Update failed: " + ex.Message);
-            retry.Visible = true;
-            play.Enabled = gameExecutable is not null;
+            var button = new Button { Text = text, BackColor = main ? Orange : Surface,
+                ForeColor = main ? Surface : Gray, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand,
+                Font = new Font("Segoe UI", main ? 17 : 14, main ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel) };
+            button.FlatAppearance.BorderSize = 0;
+            button.FlatAppearance.MouseOverBackColor = main ? Color.FromArgb(255,193,132) : Color.FromArgb(38,51,57);
+            button.SetBounds(x,y,width,height);
+            Controls.Add(button);
+            return button;
         }
-    }
+        section = Caption(42,298,556,22,13,Orange,true);
+        status = Caption(40,323,555,41,27,ForeColor,true);
+        detail = Caption(42,367,550,44,15,Gray);
+        primary = ButtonAt("CHECKING…",625,318,230,55,true);
+        secondary = ButtonAt("Play installed version",625,376,230,34);
+        secondary.Visible = false;
+        primary.Enabled = false;
+        track = new Panel { BackColor = Color.FromArgb(49,64,70) };
+        track.SetBounds(45,419,810,3);
+        fill = new Panel { BackColor = Orange, Width = 0, Dock = DockStyle.Left };
+        track.Controls.Add(fill);
+        Controls.Add(track);
+        automatic = new CheckBox { Text = "Update automatically", Checked = true, ForeColor = Gray,
+            Cursor = Cursors.Hand, Font = new Font("Segoe UI",14,GraphicsUnit.Pixel) };
+        automatic.SetBounds(45,442,215,38);
+        Controls.Add(automatic);
+        check = ButtonAt("Check for updates",396,442,154,38);
+        folder = ButtonAt("Install folder",559,442,125,38);
+        var releases = ButtonAt("GitHub releases  ↗",696,442,160,38);
 
-    private async Task InstallUpdateAsync(HttpClient client, Uri uri, string dataRoot, string gameRoot)
-    {
-        string workRoot = Path.Combine(dataRoot, "UpdateWork");
-        string zipPath = Path.Combine(workRoot, "update.zip");
-        string extractRoot = Path.Combine(workRoot, "Extracted");
-        string stagedRoot = Path.Combine(workRoot, "StagedGame");
-        RecreateDirectory(workRoot);
-        Directory.CreateDirectory(extractRoot);
-
-        status.Text = "Downloading update...";
-        progress.Style = ProgressBarStyle.Continuous;
-        progress.Value = 0;
-        await DownloadUpdateAsync(client, uri, zipPath);
-
-        status.Text = "Installing update...";
-        progress.Style = ProgressBarStyle.Marquee;
-        ZipFile.ExtractToDirectory(zipPath, extractRoot, true);
-        string sourceExecutable = FindGameExecutable(extractRoot, null)
-            ?? throw new InvalidDataException($"The update contains no valid {config.GameExecutableName}.");
-        string payloadRoot = FindPayloadRoot(sourceExecutable, extractRoot);
-        CopyDirectory(payloadRoot, stagedRoot);
-
-        string? stagedExecutable = FindGameExecutable(stagedRoot, null);
-        if (stagedExecutable is null)
-            throw new InvalidDataException("The staged game failed executable validation.");
-
-        string backupRoot = Path.Combine(dataRoot, "PreviousGame");
-        if (Directory.Exists(backupRoot)) Directory.Delete(backupRoot, true);
-        if (Directory.Exists(gameRoot)) Directory.Move(gameRoot, backupRoot);
-        try
-        {
-            Directory.Move(stagedRoot, gameRoot);
-        }
-        catch
-        {
-            if (!Directory.Exists(gameRoot) && Directory.Exists(backupRoot)) Directory.Move(backupRoot, gameRoot);
-            throw;
-        }
-        if (Directory.Exists(backupRoot)) Directory.Delete(backupRoot, true);
-        if (Directory.Exists(workRoot)) Directory.Delete(workRoot, true);
-    }
-
-    private async Task DownloadUpdateAsync(HttpClient client, Uri uri, string zipPath)
-    {
-        const int chunkCount = 8;
-        const long parallelThreshold = 16L * 1024 * 1024;
-        long? total = null;
-        Uri resolvedUri = uri;
-
-        try
-        {
-            using var head = new HttpRequestMessage(HttpMethod.Head, uri);
-            using var response = await client.SendAsync(head, HttpCompletionOption.ResponseHeadersRead);
-            if (response.IsSuccessStatusCode)
-            {
-                total = response.Content.Headers.ContentLength;
-                resolvedUri = response.RequestMessage?.RequestUri ?? uri;
-            }
-        }
-        catch { /* The sequential path remains available. */ }
-
-        // GitHub's release CDN supports ranges but does not consistently expose the
-        // Accept-Ranges header after redirects. Try parallel mode whenever the size
-        // is known, and fall back safely if the server answers without HTTP 206.
-        if (total >= parallelThreshold)
+        Shown += async (_,_) =>
         {
             try
             {
-                status.Text = $"Downloading update with {chunkCount} connections...";
-                long received = 0;
-                var speedTimer = Stopwatch.StartNew();
-                var displayProgress = new Progress<long>(delta =>
+                if (File.Exists(Preference))
+                    automatic.Checked = JsonSerializer.Deserialize<bool>(File.ReadAllText(Preference));
+                else
                 {
-                    long current = Interlocked.Add(ref received, delta);
-                    progress.Value = Math.Clamp((int)(current * 100L / total.Value), 0, 100);
-                    double mbPerSecond = current / 1048576d / Math.Max(0.1, speedTimer.Elapsed.TotalSeconds);
-                    status.Text = $"Downloading update... {current / 1048576:N0} / {total.Value / 1048576:N0} MB  ({mbPerSecond:N1} MB/s)";
-                });
-                long chunkSize = (total.Value + chunkCount - 1) / chunkCount;
-                string[] parts = Enumerable.Range(0, chunkCount).Select(i => zipPath + $".part{i}").ToArray();
-                Task[] downloads = parts.Select((part, index) =>
-                {
-                    long start = index * chunkSize;
-                    long end = Math.Min(total.Value - 1, start + chunkSize - 1);
-                    return DownloadRangeAsync(client, resolvedUri, part, start, end, displayProgress);
-                }).ToArray();
-                await Task.WhenAll(downloads);
-                await using (var output = new FileStream(zipPath, FileMode.Create, FileAccess.Write, FileShare.None, 4 * 1024 * 1024, true))
-                {
-                    foreach (string part in parts)
+                    string config = Path.Combine(AppContext.BaseDirectory, "launcher-config.json");
+                    if (File.Exists(config))
                     {
-                        await using var input = new FileStream(part, FileMode.Open, FileAccess.Read, FileShare.Read, 4 * 1024 * 1024, true);
-                        await input.CopyToAsync(output, 4 * 1024 * 1024);
-                        File.Delete(part);
+                        using var doc = JsonDocument.Parse(File.ReadAllText(config));
+                        if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                            doc.RootElement.TryGetProperty("AutoUpdate", out var setting))
+                            automatic.Checked = setting.ValueKind != JsonValueKind.False;
                     }
                 }
-                return;
             }
-            catch
+            catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
+            await RunAsync(false);
+        };
+        automatic.Click += (_,_) =>
+        {
+            try
             {
-                foreach (string part in Directory.EnumerateFiles(Path.GetDirectoryName(zipPath)!, Path.GetFileName(zipPath) + ".part*"))
-                    File.Delete(part);
-                if (File.Exists(zipPath)) File.Delete(zipPath);
-                status.Text = "Parallel download unavailable; using standard download...";
+                Directory.CreateDirectory(Root);
+                File.WriteAllText(Preference, JsonSerializer.Serialize(automatic.Checked));
             }
-        }
-
-        await DownloadSequentialAsync(client, uri, zipPath);
-    }
-
-    private static async Task DownloadRangeAsync(HttpClient client, Uri uri, string path, long start, long end, IProgress<long> progressReport)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-        request.Headers.Range = new RangeHeaderValue(start, end);
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
-        if (response.StatusCode != HttpStatusCode.PartialContent)
-            throw new HttpRequestException("The download server did not accept parallel byte ranges.");
-        await using var input = await response.Content.ReadAsStreamAsync();
-        await using var output = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 1024 * 1024, true);
-        byte[] buffer = new byte[1024 * 1024];
-        int count;
-        while ((count = await input.ReadAsync(buffer)) > 0)
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, "Could not save preference"); }
+        };
+        primary.Click += async (_,_) =>
         {
-            await output.WriteAsync(buffer.AsMemory(0, count));
-            progressReport.Report(count);
-        }
-    }
-
-    private async Task DownloadSequentialAsync(HttpClient client, Uri uri, string path)
-    {
-        using var response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead);
-        response.EnsureSuccessStatusCode();
-        long? total = response.Content.Headers.ContentLength;
-        await using var input = await response.Content.ReadAsStreamAsync();
-        await using var output = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 4 * 1024 * 1024, true);
-        byte[] buffer = new byte[4 * 1024 * 1024];
-        long received = 0;
-        var speedTimer = Stopwatch.StartNew();
-        int count;
-        while ((count = await input.ReadAsync(buffer)) > 0)
+            switch (action)
+            {
+                case ActionKind.Play: Play(); break;
+                case ActionKind.Check: await RunAsync(false); break;
+                case ActionKind.Install: await RunAsync(true); break;
+                case ActionKind.Cancel: work?.Cancel(); break;
+            }
+        };
+        secondary.Click += (_,_) => Play();
+        check.Click += async (_,_) => await RunAsync(false);
+        folder.Click += (_,_) => Open(Directory.Exists(store.Game) ? store.Game : Root);
+        releases.Click += (_,_) => Open(ReleaseClient.ReleasesPage);
+        FormClosing += (_, e) =>
         {
-            await output.WriteAsync(buffer.AsMemory(0, count));
-            received += count;
-            if (total > 0) progress.Value = Math.Clamp((int)(received * 100L / total.Value), 0, 100);
-            double mbPerSecond = received / 1048576d / Math.Max(0.1, speedTimer.Elapsed.TotalSeconds);
-            status.Text = total > 0
-                ? $"Downloading update... {received / 1048576:N0} / {total.Value / 1048576:N0} MB  ({mbPerSecond:N1} MB/s)"
-                : $"Downloading update... {received / 1048576:N0} MB  ({mbPerSecond:N1} MB/s)";
-            Application.DoEvents();
-        }
+            if (work is null) return;
+            e.Cancel = closing = true;
+            work.Cancel();
+        };
+        FormClosed += (_,_) => { hero.Image.Dispose(); http.Dispose(); };
     }
 
-    private static string FindPayloadRoot(string executable, string extractRoot)
+    private void Display(string category, string title, string description, ActionKind kind, string button, bool local = false)
     {
-        var directory = new DirectoryInfo(Path.GetDirectoryName(executable)!);
-        var boundary = new DirectoryInfo(extractRoot);
-        DirectoryInfo best = directory;
-        for (DirectoryInfo? current = directory; current is not null && current.FullName.StartsWith(boundary.FullName, StringComparison.OrdinalIgnoreCase); current = current.Parent)
-        {
-            if (Directory.Exists(Path.Combine(current.FullName, "BrokenHorizon", "Content", "Paks")) ||
-                Directory.Exists(Path.Combine(current.FullName, "Engine")))
-                best = current;
-        }
-        return best.FullName;
+        section.Text = category;
+        status.Text = title;
+        detail.Text = description;
+        primary.Text = button;
+        action = kind;
+        primary.Enabled = true;
+        check.Enabled = kind != ActionKind.Cancel;
+        secondary.Visible = local && kind is ActionKind.Install or ActionKind.Check;
+        fill.Width = 0;
     }
 
-    private string? FindGameExecutable(string root, string? preferred)
+    private void Available(GameRelease game, Installed? local)
     {
-        if (!string.IsNullOrWhiteSpace(preferred) && File.Exists(preferred) && IsWindowsExecutable(preferred)) return preferred;
-        if (!Directory.Exists(root)) return null;
-        return Directory.EnumerateFiles(root, config.GameExecutableName, SearchOption.AllDirectories)
-            .Where(IsWindowsExecutable)
-            .OrderBy(path => path.Count(c => c == Path.DirectorySeparatorChar))
-            .FirstOrDefault();
+        string date = game.Published.ToLocalTime().ToString("MMM d, yyyy");
+        Display(local == null ? "AVAILABLE TO INSTALL" : "UPDATE AVAILABLE", game.Version,
+            $"Windows 64-bit     ·     {game.Size / 1048576d:N1} MiB     ·     {date}",
+            ActionKind.Install, local == null ? "INSTALL GAME" : "UPDATE GAME", local != null);
     }
 
-    private static bool IsWindowsExecutable(string path)
+    internal void Preview(GameRelease game) => Available(game, null);
+
+    private async Task RunAsync(bool install)
     {
+        if (work != null) return;
+        using var job = new CancellationTokenSource();
+        work = job;
         try
         {
-            using var stream = File.OpenRead(path);
-            return stream.Length > 64 && stream.ReadByte() == 'M' && stream.ReadByte() == 'Z';
-        }
-        catch { return false; }
-    }
-
-    private static async Task<string> GetRemoteFingerprintAsync(HttpClient client, Uri uri)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Head, uri);
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
-        if (!response.IsSuccessStatusCode)
-        {
-            using var fallback = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead);
-            fallback.EnsureSuccessStatusCode();
-            return Fingerprint(fallback);
-        }
-        return Fingerprint(response);
-    }
-
-    private static string Fingerprint(HttpResponseMessage response)
-    {
-        string etag = response.Headers.ETag?.Tag ?? "";
-        string modified = response.Content.Headers.LastModified?.UtcDateTime.Ticks.ToString() ?? "";
-        string length = response.Content.Headers.ContentLength?.ToString() ?? "";
-        // GitHub's final redirected blob URL contains a short-lived signature, so it
-        // must not be part of update identity. ETag/modified/length stay stable until
-        // the release asset is replaced.
-        return $"{etag}|{modified}|{length}";
-    }
-
-    private static HttpClient CreateHttpClient()
-    {
-        var client = new HttpClient(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All }) { Timeout = TimeSpan.FromMinutes(45) };
-        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("BrokenHorizonLauncher", "1.0"));
-        return client;
-    }
-
-    private LauncherConfig LoadConfig()
-    {
-        string path = Path.Combine(AppContext.BaseDirectory, "launcher-config.json");
-        if (!File.Exists(path)) throw new FileNotFoundException("launcher-config.json is missing beside the launcher.");
-        return JsonSerializer.Deserialize<LauncherConfig>(File.ReadAllText(path), JsonOptions()) ?? new LauncherConfig();
-    }
-
-    private static InstalledState LoadState(string path)
-    {
-        try { return File.Exists(path) ? JsonSerializer.Deserialize<InstalledState>(File.ReadAllText(path), JsonOptions()) ?? new() : new(); }
-        catch { return new(); }
-    }
-
-    private static JsonSerializerOptions JsonOptions() => new() { PropertyNameCaseInsensitive = true, WriteIndented = true };
-
-    private static void RecreateDirectory(string path)
-    {
-        if (Directory.Exists(path)) Directory.Delete(path, true);
-        Directory.CreateDirectory(path);
-    }
-
-    private static void CopyDirectory(string source, string destination)
-    {
-        Directory.CreateDirectory(destination);
-        foreach (string file in Directory.EnumerateFiles(source)) File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), true);
-        foreach (string directory in Directory.EnumerateDirectories(source)) CopyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)));
-    }
-
-    private void SetBusy(bool busy, string text)
-    {
-        status.Text = text;
-        progress.Visible = busy;
-        if (busy) { progress.Style = ProgressBarStyle.Marquee; progress.MarqueeAnimationSpeed = 25; }
-        play.Enabled = !busy && gameExecutable is not null;
-    }
-
-    private void LaunchGame()
-    {
-        if (gameExecutable is null || !IsWindowsExecutable(gameExecutable))
-        {
-            status.Text = "The installed game executable is missing or invalid. Click Retry.";
-            retry.Visible = true;
-            return;
-        }
-        try
-        {
-            Process.Start(new ProcessStartInfo(gameExecutable) { WorkingDirectory = Path.GetDirectoryName(gameExecutable)!, UseShellExecute = true });
-            Close();
+            store.Recover();
+            Installed? local = store.Current();
+            var api = new ReleaseClient(http);
+            if (!install)
+            {
+                Display("GITHUB RELEASES", "Checking for updates", "Looking for the latest Windows build.", ActionKind.Cancel, "CANCEL");
+                release = null;
+                release = await api.LatestAsync(job.Token);
+                if (local?.Sha256 == release.Sha256)
+                {
+                    Ready(release.Version);
+                    return;
+                }
+                if (local is null || !automatic.Checked || GameStore.GameRunning())
+                {
+                    Available(release, local);
+                    return;
+                }
+            }
+            var target = release ?? throw new InvalidOperationException("Check for updates again.");
+            Display("WINDOWS  /  " + target.Version.ToUpperInvariant(), "Starting download", target.FileName, ActionKind.Cancel, "CANCEL");
+            var progress = new Progress<InstallProgress>(p =>
+            {
+                if (work != job) return;
+                status.Text = p.Status + (p.Fraction > 0 ? $"    {p.Fraction:P0}" : "");
+                detail.Text = p.Detail;
+                fill.Width = (int)(track.Width * Math.Clamp(p.Fraction, 0, 1));
+            });
+            await Task.Run(() => store.InstallAsync(api, target, progress, job.Token), job.Token);
+            Ready(target.Version);
         }
         catch (Exception ex)
         {
-            status.Text = "Could not launch the game: " + ex.Message;
-            retry.Visible = true;
+            bool playable = false;
+            try { playable = store.Playable; } catch (Exception) { }
+            bool cancelled = job.IsCancellationRequested;
+            string message = cancelled ? "You can try again whenever you're ready." : ex switch
+            {
+                HttpRequestException { StatusCode: System.Net.HttpStatusCode.Forbidden } =>
+                    "GitHub temporarily limited requests. Try again later.",
+                HttpRequestException or OperationCanceledException => "Could not reach GitHub. Check your connection and retry.",
+                _ => ex.Message
+            };
+            Display(playable ? "INSTALLED COPY AVAILABLE" : "GITHUB RELEASES",
+                cancelled ? "Cancelled" : "Update unavailable", message, ActionKind.Check, "RETRY", playable);
         }
+        finally
+        {
+            work = null;
+            if (closing) Close();
+        }
+    }
+
+    private void Ready(string version) =>
+        Display("UP TO DATE", version, "Installed and ready to play.", ActionKind.Play, "PLAY", true);
+
+    private void Open(string target)
+    {
+        try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, Text); }
+    }
+
+    private void Play()
+    {
+        if (work != null) return;
+        try
+        {
+            if (GameStore.GameRunning()) throw new IOException("Broken Horizon is already running.");
+            if (!store.Playable) throw new IOException("Game files are missing. Check for updates to install again.");
+            Process.Start(new ProcessStartInfo(store.Executable) { WorkingDirectory = store.Game, UseShellExecute = false });
+            Close();
+        }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Could not start Broken Horizon"); }
     }
 }

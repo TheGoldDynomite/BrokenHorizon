@@ -3,6 +3,16 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## GitHub release launcher on 2026-12-29
+
+The Windows GUI in `Scripts/BrokenHorizonLauncher/GuiLauncher` uses GitHub
+Releases and records the verified SHA-256 of each installed game. The first
+install is manual. Subsequent downloads can be automatic. The self-contained
+EXE and distribution ZIP were built locally under `Builds/Launcher/GUI`.
+The isolated live test installed the published 593,797,963-byte First Light
+0.0.1 ZIP and recognized the result. The test did not start the game.
+See the launcher's README for package layout and verification commands.
+
 ## Identity
 
 | Field | Current value | Evidence |
