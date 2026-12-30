@@ -286,6 +286,9 @@ public:
     bool bOperationDebriefAcknowledged = false;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "Mission")
+    FText OperationDebrief;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "Mission")
     TArray<FBHObjectiveDefinition> RuntimeObjectives;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "Mission")

@@ -18,6 +18,8 @@
   pickup through the security door and engage a first-wave defender.
   Use `-ThroughAssault` to include that route, both squadmates crossing
   the open doorway, the first wave clearing and reinforcements arriving.
+  Use `-ThroughDebrief` to continue through both reinforcement waves,
+  the compound hold, the walk back to staging and the saved result.
   See `Docs/TEST_MATRIX.md` for engine selection, isolation and pass criteria.
 - Git change review with whitespace/conflict-marker checks, generated-output protection, and JSON summaries.
 - Full validation gate and JSON summaries.

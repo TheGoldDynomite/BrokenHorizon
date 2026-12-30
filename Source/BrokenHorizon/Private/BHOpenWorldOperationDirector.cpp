@@ -6,6 +6,7 @@
 #include "Misc/Crc.h"
 #include "BHOperationPlacement.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerStart.h"
 #include "BHEnemyAIController.h"
 #include "BHEnemySoldier.h"
 #include "BHHealthComponent.h"
@@ -29,6 +30,16 @@ namespace
 constexpr int32 MaximumOperationSpawnAttempts = 6;
 constexpr float AlternateSpawnAngleStep = 22.5f;
 constexpr float AlternateSpawnRadiusStep = 250.0f;
+constexpr double StagingPlayerRadius = 450.0;
+constexpr double StagingSupportRadius = 750.0;
+
+bool IsAtStaging(const ACharacter& Character, const APlayerStart& Shelter, double Radius)
+{
+    const FVector Delta = Character.GetActorLocation() - Shelter.GetActorLocation();
+    const UCharacterMovementComponent* Movement = Character.GetCharacterMovement();
+    return FMath::Abs(Delta.Z) < 180.0 && Delta.SizeSquared2D() <= FMath::Square(Radius) &&
+        IsValid(Movement) && Movement->IsMovingOnGround();
+}
 }
 
 ABHOpenWorldOperationDirector::ABHOpenWorldOperationDirector()
@@ -864,6 +875,7 @@ ABHOpenWorldOperationDirector::CaptureSaveState() const
     State.bOperationActivated = bOperationActivated;
     State.bWaitingForWave = bWaitingForWave;
     State.bSecuringObjective = bSecuringObjective;
+    State.bReturningToStaging = bReturningToStaging;
     State.bRaidTargetSabotaged = bRaidTargetSabotaged;
     State.bRaidDetectedBeforeSabotage =
         bRaidDetectedBeforeSabotage;
@@ -993,6 +1005,15 @@ void ABHOpenWorldOperationDirector::PublishOperationSnapshot(
     Snapshot.OperationType = OperationType;
     Snapshot.OperationCenter = OperationCenter;
     Snapshot.OperationState = OperationState;
+    if (OperationState.bSecuringObjective)
+    {
+        Snapshot.SecureSecondsRequired = FMath::Max(0.1f, ObjectiveSecureDuration);
+        if (OperationState.bReturningToStaging && StagingShelter.IsValid())
+        {
+            Snapshot.StagingLocation = StagingShelter->GetActorLocation();
+            Snapshot.SupportAtStaging = CountSupportAtStaging();
+        }
+    }
 
     if (IsValid(World))
     {
@@ -1245,6 +1266,9 @@ bool ABHOpenWorldOperationDirector::RestoreOperationState(
         EffectiveFriendlySupportCount
     );
     PrepareAttackEntry();
+    bReturningToStaging = StagingShelter.IsValid() && SavedState.bReturningToStaging &&
+        bSecuringObjective && SavedState.LivingEnemyCount == 0 &&
+        ObjectiveSecureProgress >= FMath::Max(0.1f, ObjectiveSecureDuration);
     SpawnFriendlySupport(LivingAllyCount);
     ApplyFriendlySupportOrder();
 
@@ -2244,13 +2268,14 @@ void ABHOpenWorldOperationDirector::SaveOperationProgressNow()
             Display,
             TEXT(
                 "BH_OPERATION_CHECKPOINT sector=%s wave=%d "
-                "waiting=%d hostiles=%d support=%d"
+                "waiting=%d hostiles=%d support=%d returning=%d"
             ),
             *SectorID.ToString(),
             CurrentWave,
             bWaitingForWave ? 1 : 0,
             GetLivingEnemyCount(),
-            GetLivingAllyCount()
+            GetLivingAllyCount(),
+            bReturningToStaging ? 1 : 0
         );
     }
 }
@@ -2511,6 +2536,17 @@ void ABHOpenWorldOperationDirector::PrepareAttackEntry()
         return;
     }
 
+    // The shelter on the approach road is First Light's playable staging
+    // point. The strategic FOB kit is outside this map's walkable ground.
+    for (TActorIterator<APlayerStart> It(World); It; ++It)
+    {
+        if (EntryDoor->IsAcrossDoorway(It->GetActorLocation(), OperationCenter))
+        {
+            StagingShelter = *It;
+            break;
+        }
+    }
+
     // The tutorial and the operation share this compound. Only the operation
     // garrison should fight or complete objectives while Attack A owns it.
     for (TActorIterator<ABHEnemySoldier> It(World); It; ++It)
@@ -2534,6 +2570,8 @@ void ABHOpenWorldOperationDirector::RestoreRouteGuards()
     }
     PausedRouteGuards.Reset();
     EntryDoor.Reset();
+    StagingShelter.Reset();
+    bReturningToStaging = false;
 }
 
 void ABHOpenWorldOperationDirector::SpawnFriendlySupport(
@@ -2677,7 +2715,7 @@ void ABHOpenWorldOperationDirector::SpawnFriendlySupport(
                 break;
             }
 
-            FriendlyController->SetFollowPassage(EntryDoor.Get());
+            FriendlyController->SetFollowPassage(EntryDoor.Get(), bReturningToStaging ? StagingShelter.Get() : nullptr);
             FriendlyController->SetFollowTarget(
                 PlayerCharacter,
                 BHWarOperationRules::
@@ -2823,6 +2861,7 @@ void ABHOpenWorldOperationDirector::ApplyFriendlySupportOrder()
         }
         else
         {
+            Controller->SetFollowPassage(EntryDoor.Get(), bReturningToStaging ? StagingShelter.Get() : nullptr);
             Controller->SetFollowTarget(
                 PlayerCharacter,
                 BHWarOperationRules::
@@ -3497,12 +3536,73 @@ void ABHOpenWorldOperationDirector::AlertRaidReactionForce()
     );
 }
 
+int32 ABHOpenWorldOperationDirector::CountSupportAtStaging() const
+{
+    if (!StagingShelter.IsValid())
+    {
+        return 0;
+    }
+    int32 Returned = 0;
+    for (const ABHEnemySoldier* Ally : TrackedAllies)
+    {
+        if (IsValid(Ally) && !Ally->IsDead() && !Ally->IsIncapacitated() &&
+            IsAtStaging(*Ally, *StagingShelter, StagingSupportRadius))
+        {
+            ++Returned;
+        }
+    }
+    return Returned;
+}
+
+void ABHOpenWorldOperationDirector::BeginReturnToStaging()
+{
+    bReturningToStaging = true;
+    // Regroup survivors even if the last combat order was to hold the site.
+    SetFriendlySupportFollowOrder();
+    ShowOperationNotification(NSLOCTEXT("BrokenHorizon", "AttackReturnToStaging",
+        "COMPOUND SECURED\n\nBring the squad back through security to the staging shelter for debrief."));
+    PublishCurrentOperationSnapshot();
+    RequestOperationCheckpoint();
+    UE_LOG(LogTemp, Display, TEXT("BH_OPERATION_RETURN_STARTED sector=%s support=%d staging=%s"),
+        *SectorID.ToString(), GetLivingAllyCount(), *StagingShelter->GetActorLocation().ToCompactString());
+}
+
+void ABHOpenWorldOperationDirector::UpdateReturnToStaging()
+{
+    if (!StagingShelter.IsValid() || CountSupportAtStaging() != GetLivingAllyCount())
+    {
+        return;
+    }
+    const TArray<ABHCharacter*> Participants = GetLivingPlayerParticipants();
+    if (Participants.IsEmpty())
+    {
+        return;
+    }
+    for (const ABHCharacter* Participant : Participants)
+    {
+        if (Participant->IsPlayerIncapacitated() ||
+            !IsAtStaging(*Participant, *StagingShelter, StagingPlayerRadius))
+        {
+            return;
+        }
+    }
+    UE_LOG(LogTemp, Display, TEXT("BH_OPERATION_RETURN_COMPLETE sector=%s players=%d support=%d"),
+        *SectorID.ToString(), Participants.Num(), GetLivingAllyCount());
+    CompleteOperation();
+}
+
 void ABHOpenWorldOperationDirector::
     UpdateAttackObjectiveSecuring(float DeltaSeconds)
 {
     if (OperationType == EBHWarPriorityType::Defend ||
         !IsValid(PlayerCharacter))
     {
+        return;
+    }
+
+    if (bReturningToStaging)
+    {
+        UpdateReturnToStaging();
         return;
     }
 
@@ -3594,6 +3694,11 @@ void ABHOpenWorldOperationDirector::
         *SectorID.ToString(),
         ObjectiveSecureProgress
     );
+    if (StagingShelter.IsValid())
+    {
+        BeginReturnToStaging();
+        return;
+    }
     CompleteOperation();
 }
 
@@ -3996,6 +4101,7 @@ bool ABHOpenWorldOperationDirector::
         const ABHEnemySoldier* Soldier = *It;
 
         if (!IsValid(Soldier) ||
+            !Soldier->IsOperationGarrisonActive() ||
             Soldier->IsDead() ||
             Soldier->IsOutOfAmmunition() ||
             Soldier->GetCombatFaction() !=
@@ -4157,7 +4263,7 @@ int32 ABHOpenWorldOperationDirector::GetLivingAllyCount() const
     {
         if (IsValid(Ally) &&
             !Ally->IsDead() &&
-            Ally->HasCombatAmmunition())
+            (bReturningToStaging ? !Ally->IsIncapacitated() : Ally->HasCombatAmmunition()))
         {
             ++LivingAllyCount;
         }
@@ -4222,6 +4328,22 @@ FTransform ABHOpenWorldOperationDirector::BuildSpawnTransform(
     int32 AttemptIndex
 ) const
 {
+    if (CurrentWave > 1 && StagingShelter.IsValid())
+    {
+        // A radial spawn can put the reaction force beyond First Light's
+        // solid perimeter. Use the two side lanes, then the comms corridor.
+        // Alternate slots keep collision retries inside the same compound.
+        static const FVector ReactionSlots[] = {
+            FVector(900, -680, 95), FVector(900, 680, 95),
+            FVector(1000, -145, 95), FVector(1000, 145, 95),
+            FVector(480, -680, 95), FVector(480, 680, 95)
+        };
+        const int32 FirstSlot = CurrentWave % 2 == 0 ? 0 : 2;
+        const int32 Slot = (FirstSlot + EnemyIndex + AttemptIndex) % UE_ARRAY_COUNT(ReactionSlots);
+        const FVector Location = OperationCenter + ReactionSlots[Slot];
+        return FTransform((OperationCenter - Location).GetSafeNormal2D().Rotation(), Location);
+    }
+
     const int32 Count =
         OperationType == EBHWarPriorityType::Defend
             ? EffectiveDefenseEnemiesPerWave
@@ -4239,7 +4361,7 @@ FTransform ABHOpenWorldOperationDirector::BuildSpawnTransform(
     {
         // Attack A is an authored checkpoint assault. Keep the initial
         // garrison close to the site on clear ground outside the two authored
-        // cover blocks; later waves continue to use the systemic formation.
+        // cover blocks.
         static const FVector AuthoredOffsets[] = {
             FVector(-200.0f, -650.0f, 95.0f),
             FVector(0.0f, -650.0f, 95.0f),

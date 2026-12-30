@@ -743,7 +743,8 @@ public:
         const FBHOpenWorldOperationState&
             SavedOpenWorldOperationState,
         const TArray<FName>& SavedOwnedKeycardIDs,
-        const TArray<FName>& SavedCollectedKeycardPersistenceIDs
+        const TArray<FName>& SavedCollectedKeycardPersistenceIDs,
+        const FText& SavedOperationDebrief
     );
 
     UFUNCTION()

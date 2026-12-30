@@ -78,6 +78,26 @@ the live HUD. This run ends at the start of wave two.
 closed and swinging door, the fully open passage center, exclusive access,
 renewal and release after an interrupted reservation expires.
 
+    .\Tools\TestAttackDeployment.ps1 -ThroughDebrief
+
+This includes the assault route and checks a live third wave after a
+saved wave-two wait. It requires the full objective hold, a return
+checkpoint with both survivors, a walk back to the deployment shelter
+and a single Korona Crossroads victory. The final check compares the
+terminal operation, the campaign after-action report, the original two
+support actors, the player's mission state and the visible debrief widget.
+The probe then requests a normal checkpoint load. The new world must
+display the same report with unchanged campaign results and no active
+operation director. Before and after reload, the sector must be friendly
+with no committed operation. Inspect `Securing.png`, `Return.png`, `Debrief.png`
+and `Restored.png` in the isolated profile. The test stops before
+acknowledging the debrief.
+
+`BrokenHorizon.Save.OperationDebriefRoundTrip` exercises the return flag
+and multiline report through Unreal's in-memory save serializer. The
+rendered run uses a fresh profile and reloads the terminal checkpoint
+within the same game process.
+
 ## NorthPass Attack A respawn
 
 After building the Development Editor, run this standalone check separately

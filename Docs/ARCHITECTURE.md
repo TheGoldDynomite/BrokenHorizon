@@ -150,6 +150,38 @@ for at least 1.5 seconds. The passage adds no replicated state or saved
 orders. During Attack A, only the first hostile casualty queues an alert.
 The combat HUD tracks subsequent losses while wave notifications continue.
 
+### First Light compound hold and return
+
+`ABHOpenWorldOperationDirector::PrepareAttackEntry` locates the
+`APlayerStart` on the approach side of the security door. In First Light
+this is the shelter on the approach road. The Western FOB supplies the
+operation, but its separate world kit lies outside the walkable floor.
+When the shelter is present, reaction forces enter the compound's side
+lanes and comms corridor via `BuildSpawnTransform`. Other routes retain
+their existing spawn and completion rules.
+
+Once the last wave clears, the director runs the existing uncontested
+hold. Inactive guards cannot contest the objective.
+`BeginReturnToStaging` recalls support and checkpoints
+`FBHOpenWorldOperationState::bReturningToStaging`. This is a substate
+of `Securing`. The operation centre stays fixed. The replicated snapshot
+supplies hold duration, shelter position and the number of survivors
+at staging to `ABHCharacter::UpdateOperationWaypointHUD`. Followers use
+the same reserved doorway in reverse. On the threshold, an explosive
+dodge aims down the lane away from the blast. When the leader is within
+9 m of staging, `ABHEnemyAIController::UpdateFollowMovement` switches
+from trailing the leader to positions on either side of the entrance.
+
+`UpdateReturnToStaging` waits for living players within 4.5 m and mobile
+support within 7.5 m of the shelter, on foot. Only then does the normal
+shared objective completion apply the war result and present the debrief.
+`UBHSaveSubsystem` stores the unacknowledged report in
+`UBHSaveGame::OperationDebrief`. `ABHCharacter::RestoreRuntimeOperationState`
+uses that report on load without applying the result again.
+`RestoreOperationCommitment` distinguishes the saved assignment shown
+in the debrief from an active order. It restores commitments only for
+unfinished operations, both at startup and on checkpoint load.
+
 The current source already contains the weapon foundation. The next Codex
 slice should not recreate it; manual Blueprint/presentation review and the
 broader authored arsenal remain roadmap work.

@@ -1342,6 +1342,19 @@ bool ABHEnemyAIController::EnterExplosiveEvade(
         Enemy->GetActorLocation() +
         AwayDirection * RequiredTravelDistance;
 
+    // A sideways dodge in the doorway can route the soldier back around
+    // the moving leaf. Escape down the lane away from the explosive first.
+    FTransform Passage;
+    if (bClearingThreshold && FollowPassage.IsValid() && FollowPassage->GetOpenPassage(Passage))
+    {
+        const FVector Here = Passage.InverseTransformPosition(Enemy->GetActorLocation());
+        const FVector Threat = Passage.InverseTransformPosition(ThreatLocation);
+        const double Direction = Here.X < Threat.X ? -1.0 : 1.0;
+        // The admin wall limits travel on the approach side of the door.
+        const double ExitX = FMath::Max(-400.0, Here.X + Direction * RequiredTravelDistance);
+        EvadeLocation = Passage.TransformPosition(FVector(ExitX, 0.0, Here.Z));
+    }
+
     if (UNavigationSystemV1* NavigationSystem =
         FNavigationSystem::GetCurrent<UNavigationSystemV1>(
             World
@@ -1894,9 +1907,10 @@ void ABHEnemyAIController::MoveToNearestPatrolPoint()
     }
 }
 
-void ABHEnemyAIController::SetFollowPassage(ABHDoor* Door)
+void ABHEnemyAIController::SetFollowPassage(ABHDoor* Door, AActor* ReturnShelter)
 {
     FollowPassage = Door;
+    StagingTarget = ReturnShelter;
     bUsingPassage = false;
     bClearingThreshold = false;
     PassageRetryAt = 0.0;
@@ -1916,6 +1930,13 @@ bool ABHEnemyAIController::UpdateFollowPassage(ABHEnemySoldier* Soldier, float D
         return false;
     }
 
+    // Reverse the same measured lane on the walk back to the staging shelter.
+    const bool bReturningThroughDoor = StagingTarget.IsValid();
+    if (bReturningThroughDoor)
+    {
+        Passage.ConcatenateRotation(FQuat(FVector::UpVector, UE_DOUBLE_PI));
+    }
+
     // The normal lateral formation slots lie behind the checkpoint walls.
     // Take over only in the approach lane once the leader has cleared the leaf.
     const double Now = GetWorld()->GetTimeSeconds();
@@ -1928,7 +1949,8 @@ bool ABHEnemyAIController::UpdateFollowPassage(ABHEnemySoldier* Soldier, float D
     constexpr double LeaderClearance = 120.0;
     if (Now < PassageRetryAt ||
         Passage.InverseTransformPosition(Leader->GetActorLocation()).X < Exit + LeaderClearance ||
-        Local.X < -460.0 || FMath::Abs(Local.Y) > 810.0 ||
+        Local.X < (bReturningThroughDoor && FMath::Abs(Local.Y) < 230.0 ? -1200.0 : -460.0) ||
+        FMath::Abs(Local.Y) > 810.0 ||
         (!bUsingPassage && Local.X > 0.0) || Local.X >= Exit)
     {
         return false;
@@ -1989,8 +2011,6 @@ void ABHEnemyAIController::UpdateFollowMovement()
     }
 
     constexpr float FollowRepathInterval = 0.35f;
-    constexpr float FollowRepositionDistance = 300.0f;
-    constexpr float FollowAcceptanceRadius = 140.0f;
     const float CurrentTime = World->GetTimeSeconds();
 
     if (CurrentTime < NextFollowMoveTime)
@@ -2008,6 +2028,18 @@ void ABHEnemyAIController::UpdateFollowMovement()
         Leader->GetActorLocation() +
         (LeaderForward * FollowLocalOffset.X) +
         (LeaderRight * FollowLocalOffset.Y);
+    // Trailing the player's facing can leave both formation slots outside
+    // the shelter. Rally on opposite sides of its entrance as we arrive.
+    const AActor* Shelter = StagingTarget.Get();
+    const bool bRally = Shelter && FVector::DistSquared2D(
+        Leader->GetActorLocation(), Shelter->GetActorLocation()) <= FMath::Square(900.0);
+    if (bRally)
+    {
+        DesiredLocation = Shelter->GetActorLocation() + Shelter->GetActorForwardVector() * 360.0 +
+            Shelter->GetActorRightVector() * (120.0 * FMath::Sign(FollowLocalOffset.Y));
+    }
+    const float FollowRepositionDistance = bRally ? 130.0f : 300.0f;
+    const float FollowAcceptanceRadius = bRally ? 55.0f : 140.0f;
     // A formation slot can land inside a wall while the leader rounds a
     // corner. Search nearby walkable ground before replacing the follow path.
     bool bProjected = false;

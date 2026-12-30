@@ -285,6 +285,10 @@ struct BROKENHORIZON_API FBHOpenWorldOperationState
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "War")
     bool bSecuringObjective = false;
 
+    // Final Attack A hold is complete. The outcome is still pending at staging.
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "War")
+    bool bReturningToStaging = false;
+
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "War")
     bool bRaidTargetSabotaged = false;
 

@@ -3,6 +3,52 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## First Light compound secured and squad debrief on 2026-12-29
+
+Korona Crossroads Attack A now continues past the last wave. In
+`ABHOpenWorldOperationDirector`, reinforcements enter playable lanes,
+inactive guards no longer contest the site, and an eight-second hold
+starts a saved return to the deployment shelter. The shelter is First
+Light's walkable field base. The strategic Western FOB kit sits beyond
+the map floor. `ABHEnemyAIController` uses the security lane in reverse
+and regroups the squad at the shelter. `ABHCharacter` shows the countdown,
+return distance, survivor count and after-action report. Operation support
+is separate from the permanent fireteam.
+
+`UBHSaveSubsystem` preserves the report and no longer creates a fresh
+order when loading a finished mission. The rendered UE 5.9.0 run
+`Deployment_8b588c284c3240f49cbe64a180ca817c` verified a single supply
+charge, all three waves, nine hostile casualties, both original soldiers
+back on foot and a successful checkpoint load. The debrief showed friendly
+control, zero support losses and 100 merit. The same mission, report,
+sector ownership and counters survived reload with no active order.
+
+In that run the campaign advanced to turn two after the result save.
+The turn-two recommendation differed between the live and reloaded
+simulation (defend Korona Crossroads versus attack North Pass).
+
+After limiting vehicle proximity checks to colliding components,
+`Tools/TestAttackDeployment.ps1 -ThroughDebrief` passed again. The
+boarding prompt no longer obscured the compound or return instructions.
+The final run recorded one victory on turn one before and after reload.
+Both soldiers returned on foot, 7.26 m and 7.40 m from the shelter
+marker. See the eleven images in
+`Saved/TestUsers/Deployment_8456c87df7eb4608b155a7147d2b1990/`
+and the corresponding log under `Saved/Logs/Codex/`. The script requires
+both soldiers alive. Earlier attempts ended in genuine combat casualties.
+
+`Tools/Validate.ps1 -RequireTests` passed the Editor build, all 161 tests
+(the same nine with warnings) and change review. See
+`Saved/Logs/Codex/AutomationReport-20261229-213952/index.json`.
+The attack/defense, mission assignment and ballistics validators passed
+under `Saved/AttackPlayerQA/Debrief_validate_*/` before the final prompt
+adjustment. Intermittent MSVC C1001 errors in engine headers cleared
+on incremental retries. The existing OneDrive location warning remains.
+
+Next, follow Continue into strategic command and verify the next deployment,
+including the priority recalculation. Manual PIE, multiplayer and loading
+a mid-return checkpoint remain open. No packaging or public release.
+
 ## Attack A squad entry and reinforcements on 2026-12-29
 
 In First Light's Korona Crossroads Attack A, both followers can cross the
@@ -36,9 +82,8 @@ ballistics passed. Their logs are in `Saved/AttackPlayerQA/Assault_validate_*/`.
 An intermediate MSVC C1001 cleared on an unchanged retry. Project Doctor
 continues to flag the OneDrive path. The engine association is unchanged.
 
-Next, clear waves two and three and secure the compound through player
-input. Manual PIE, checkpoint reload, multiplayer and debrief are still
-open. The public playtest remains v0.0.2.
+These earlier checks ended at the start of wave two. The public playtest
+remains v0.0.2.
 
 ## Attack A security door and first casualty on 2026-12-29
 

@@ -9,13 +9,19 @@
 #include "BHInjuryComponent.h"
 #include "BHInteractionPromptWidget.h"
 #include "BHMissionData.h"
+#include "BHMissionCompleteWidget.h"
 #include "BHOpenWorldOperationDirector.h"
 #include "BHRifle.h"
+#include "BHSaveSubsystem.h"
+#include "BHWarGameState.h"
 #include "BHWarMapWidget.h"
+#include "BHWarSubsystem.h"
 #include "BHWeaponComponent.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/TextBlock.h"
 #include "Containers/Ticker.h"
+#include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -72,7 +78,9 @@ bool IsIsolatedDeploymentRun(UWorld* World, FString& UserDir)
         !FPaths::FileExists(UserDir / TEXT("Deployment.png")) && !FPaths::FileExists(UserDir / TEXT("Combat.png")) &&
         !FPaths::FileExists(UserDir / TEXT("Access.png")) && !FPaths::FileExists(UserDir / TEXT("Locked.png")) &&
         !FPaths::FileExists(UserDir / TEXT("Door.png")) && !FPaths::FileExists(UserDir / TEXT("Engagement.png")) &&
-        !FPaths::FileExists(UserDir / TEXT("Assault.png"));
+        !FPaths::FileExists(UserDir / TEXT("Assault.png")) && !FPaths::FileExists(UserDir / TEXT("Securing.png")) &&
+        !FPaths::FileExists(UserDir / TEXT("Return.png")) && !FPaths::FileExists(UserDir / TEXT("Debrief.png")) &&
+        !FPaths::FileExists(UserDir / TEXT("Restored.png"));
 }
 
 struct FAttackDeploymentProbe
@@ -83,7 +91,8 @@ struct FAttackDeploymentProbe
         Align, Approach, Stop, Interact, Pickup, AccessCapture,
         BackOut, ClearAdmin, AlongAdmin, ReturnToRoad, DoorApproach, CenterDoor, LockedPrompt, LockedCapture,
         UseDoor, OpenDoor, DoorCapture, Crossing, Compound, Engage, ConfirmCasualty, EngagementCapture,
-        Assault, AssaultCapture
+        Assault, AssaultCapture, Reinforcements, Secure, ReturnHUD, ReturnCapture, ReturnWalk, DebriefCapture,
+        ReloadDebrief, RestoredCapture
     };
     EStep Step = EStep::Ready;
     TWeakObjectPtr<UWorld> World;
@@ -100,7 +109,8 @@ struct FAttackDeploymentProbe
     double StepStarted = 0;
     const bool bBreach = FParse::Param(FCommandLine::Get(), TEXT("BHAttackBreach"));
     const bool bAssault = bBreach && FParse::Param(FCommandLine::Get(), TEXT("BHCompoundAssault"));
-    const double Deadline = FPlatformTime::Seconds() + (bAssault ? 120.0 : bBreach ? 90.0 : 60.0);
+    const bool bDebrief = bAssault && FParse::Param(FCommandLine::Get(), TEXT("BHCompoundDebrief"));
+    const double Deadline = FPlatformTime::Seconds() + (bDebrief ? 225.0 : bAssault ? 120.0 : bBreach ? 90.0 : 60.0);
     TWeakObjectPtr<ABHDoor> Door;
     double ClosedYaw = 0.0;
     FVector DoorHinge;
@@ -130,8 +140,22 @@ struct FAttackDeploymentProbe
     FKey ActionKey;
     int32 FlankStep = 0;
     double FlankSide = 0.0;
+    double CenterUntil = 0.0;
     bool bAdvancing = false;
     bool bWaveCleared = false;
+    bool bWaveTwoCleared = false;
+    bool bSawWaveThree = false;
+    int32 ExpectedHostiles = 0;
+    double HoldStarted = -1.0;
+    double LastProgress = 0.0;
+    bool bSecureCapture = false;
+    TArray<FVector> Waypoints;
+    int32 Waypoint = 0;
+    TWeakObjectPtr<UGameInstance> ReloadGame;
+    FBHCampaignProgressionState Victory;
+    int32 VictoryTurn = 0;
+    FString VictoryMessage;
+    double RestoredAt = 0.0;
 
     bool Finish(bool bPassed, const TCHAR* Detail) const
     {
@@ -166,7 +190,7 @@ struct FAttackDeploymentProbe
         }
     }
 
-    bool CheckTutorialGuards(const TCHAR* Stage, int32 ExpectedHostiles = INDEX_NONE)
+    bool CheckTutorialGuards(const TCHAR* Stage, int32 ExpectedActiveHostiles = INDEX_NONE)
     {
         const bool bBeforeDeployment = OperationID.IsNone();
         int32 ActiveHostiles = 0;
@@ -185,7 +209,7 @@ struct FAttackDeploymentProbe
             else
             {
                 ++ActiveHostiles;
-                if (ExpectedHostiles != INDEX_NONE)
+                if (ExpectedActiveHostiles != INDEX_NONE)
                 {
                     UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=active_hostile actor=%s objective=%s position=%s"),
                         *It->GetName(), *It->GetObjectiveIdToCompleteOnDeath().ToString(), *It->GetActorLocation().ToCompactString());
@@ -193,7 +217,7 @@ struct FAttackDeploymentProbe
             }
         }
         UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=guards stage=%s count=%d active_hostiles=%d expected=%d"),
-            Stage, TutorialGuards.Num(), ActiveHostiles, ExpectedHostiles);
+            Stage, TutorialGuards.Num(), ActiveHostiles, ExpectedActiveHostiles);
         bool bValid = true;
         for (const auto& GuardRef : TutorialGuards)
         {
@@ -210,7 +234,7 @@ struct FAttackDeploymentProbe
         }
         if (TutorialGuards.Num() != 3) { return Finish(false, TEXT("expected_three_tutorial_guards")); }
         if (!bValid) { return Finish(false, TEXT("tutorial_guard_state_invalid")); }
-        if (ExpectedHostiles != INDEX_NONE && ActiveHostiles != ExpectedHostiles)
+        if (ExpectedActiveHostiles != INDEX_NONE && ActiveHostiles != ExpectedActiveHostiles)
         {
             return Finish(false, TEXT("active_hostile_count_mismatch"));
         }
@@ -274,6 +298,7 @@ struct FAttackDeploymentProbe
                     Soldier->GetVelocity().Size2D(), bAlive, bGrounded, Member.bCrossed, Member.bInside);
             }
             if (!Member.bInside && !bAlive) { return Finish(false, TEXT("squad_casualty_before_passage")); }
+            if (bDebrief && !bAlive) { return Finish(false, TEXT("support_lost_before_debrief")); }
             Member.Previous = Here;
         }
         if (Now >= NextSquadLog) { NextSquadLog = Now + 1.0; }
@@ -350,12 +375,166 @@ struct FAttackDeploymentProbe
         return Best;
     }
 
+    void StopWalking()
+    {
+        if (bAdvancing) { Input(EKeys::W, IE_Released); bAdvancing = false; }
+    }
+
+    bool WalkToward(const FVector& Delta)
+    {
+        const FRotator View = Controller->GetControlRotation().GetNormalized();
+        const double Yaw = FRotator::NormalizeAxis(Delta.Rotation().Yaw - View.Yaw);
+        if (Delta.Size2D() < 35.0)
+        {
+            StopWalking();
+            return true;
+        }
+        Controller->AddYawInput(0.4f * FMath::Clamp(Yaw, -12.0, 12.0));
+        Controller->AddPitchInput(0.4f * FMath::Clamp(View.Pitch + 4.0, -8.0, 8.0));
+        if (FMath::Abs(Yaw) > 6.0) { StopWalking(); }
+        else if (!bAdvancing)
+        {
+            Input(EKeys::W, IE_Pressed);
+            bAdvancing = true;
+        }
+        return false;
+    }
+
+    void WalkRoute(const FVector& Location)
+    {
+        if (Waypoints.IsValidIndex(Waypoint) && WalkToward(Waypoints[Waypoint] - Location)) { ++Waypoint; }
+    }
+
+    void BeginReinforcementSearch(const FVector& Location, double Now)
+    {
+        if (FMath::Abs(Location.Y) < 140.0)
+        {
+            FlankStep = 0;
+            FlankSide = 0.0;
+            CenterUntil = Now + 3.5;
+        }
+    }
+
+    static double WestLane(double Side)
+    {
+        // The boat blocks the north turn at X=5050. The south turn clears the cover there.
+        return Side > 0.0 ? 4580.0 : 5050.0;
+    }
+
+    bool HasVisibleDebrief(UWorld* InWorld, APlayerController* Owner) const
+    {
+        TArray<UUserWidget*> Widgets;
+        UWidgetBlueprintLibrary::GetAllWidgetsOfClass(InWorld, Widgets, UBHMissionCompleteWidget::StaticClass(), true);
+        if (Widgets.Num() != 1 || Widgets[0]->GetOwningPlayer() != Owner || !Widgets[0]->IsVisible()) { return false; }
+        const auto* Body = Cast<UTextBlock>(Widgets[0]->GetWidgetFromName(TEXT("MissionCompleteText")));
+        return IsValid(Body) && Body->IsVisible() && Body->GetText().ToString() == VictoryMessage;
+    }
+
+    bool PollRestoredDebrief()
+    {
+        if (!ReloadGame.IsValid()) { return Finish(false, TEXT("reload_game_instance_lost")); }
+        UWorld* Loaded = ReloadGame->GetWorld();
+        if (!IsValid(Loaded) || Loaded == World.Get() || !Loaded->HasBegunPlay()) { return true; }
+        if (Loaded->GetGameInstance() != ReloadGame.Get() || Loaded->GetNetMode() != NM_Standalone ||
+            Loaded->GetOutermost()->GetName() != TEXT("/Game/BrokenHorizon/Maps/L_FirstLight_Graybox"))
+        {
+            return Finish(false, TEXT("unexpected_reload_destination"));
+        }
+        APlayerController* PC = Loaded->GetFirstPlayerController();
+        const auto* Pawn = IsValid(PC) ? Cast<ABHCharacter>(PC->GetPawn()) : nullptr;
+        if (!IsValid(Pawn) || !Pawn->IsMissionComplete())
+        {
+            return FPlatformTime::Seconds() - StepStarted < 30.0 || Finish(false, TEXT("terminal_restore_timeout"));
+        }
+        if (RestoredAt == 0.0) { RestoredAt = FPlatformTime::Seconds(); }
+        if (FPlatformTime::Seconds() - RestoredAt < 0.6) { return true; }
+
+        const auto* War = ReloadGame->GetSubsystem<UBHWarSubsystem>();
+        if (!IsValid(War)) { return Finish(false, TEXT("restored_war_missing")); }
+        const auto Progress = War->GetCampaignProgression();
+        const auto& Report = Progress.LastAfterAction;
+        const bool bWar = !War->HasCommittedOperation() &&
+            War->GetSectorState(FName(TEXT("KoronaCrossroads"))).Owner == EBHWarFaction::Friendly &&
+            War->GetTurnNumber() == VictoryTurn && Report.bSucceeded && Report.OperationID == OperationID &&
+            Report.SectorID == Victory.LastAfterAction.SectorID && Report.OperationType == Victory.LastAfterAction.OperationType &&
+            Report.FriendlyCasualties == Victory.LastAfterAction.FriendlyCasualties &&
+            Report.EnemyCasualties == Victory.LastAfterAction.EnemyCasualties && Report.EnemyRouted == Victory.LastAfterAction.EnemyRouted &&
+            Progress.CampaignMerit == Victory.CampaignMerit && Progress.CompletedOperations == Victory.CompletedOperations &&
+            Progress.SuccessfulOperations == Victory.SuccessfulOperations;
+        const bool bMission = Pawn != Player.Get() && Pawn->IsRuntimeWarOperation() && !Pawn->IsMissionFailed() &&
+            !Pawn->IsOperationDebriefAcknowledged() && Pawn->GetAssignedWarSectorID() == Report.SectorID &&
+            Pawn->GetAssignedWarPriorityType() == Report.OperationType;
+        const bool bMessage = Pawn->GetMissionCompleteMessage().ToString() == VictoryMessage;
+        const bool bWidget = HasVisibleDebrief(Loaded, PC);
+        int32 ActiveDirectors = 0;
+        for (TActorIterator<ABHOpenWorldOperationDirector> It(Loaded); It; ++It)
+        {
+            if (It->IsOperationInProgress()) { ++ActiveDirectors; }
+        }
+        const bool bSuccess = bMission && bMessage && bWidget && bWar && ActiveDirectors == 0;
+        UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=restored operation=%s success=%d same_game=1 new_world=1 mission=%d message=%d widget=%d war=%d turn=%d completed=%d successful=%d directors=%d"),
+            *Report.OperationID.ToString(), bSuccess, bMission, bMessage, bWidget, bWar, War->GetTurnNumber(),
+            Progress.CompletedOperations, Progress.SuccessfulOperations, ActiveDirectors);
+        if (!bSuccess) { return Finish(false, TEXT("restored_debrief_mismatch")); }
+        FScreenshotRequest::RequestScreenshot(UserDir / TEXT("Restored.png"), true, false);
+        Step = EStep::RestoredCapture;
+        return true;
+    }
+
+    bool VerifyDebrief(const FBHActiveOperationSnapshot& Snapshot)
+    {
+        StopWalking();
+        const auto& State = Snapshot.OperationState;
+        const auto* Game = World->GetGameInstance();
+        const auto* War = Game ? Game->GetSubsystem<UBHWarSubsystem>() : nullptr;
+        const auto* Save = Game ? Game->GetSubsystem<UBHSaveSubsystem>() : nullptr;
+        if (!IsValid(War) || !IsValid(Save)) { return Finish(false, TEXT("missing_debrief_subsystems")); }
+        Victory = War->GetCampaignProgression();
+        VictoryTurn = War->GetTurnNumber();
+        VictoryMessage = Player->GetMissionCompleteMessage().ToString();
+        const auto& Report = Victory.LastAfterAction;
+        const bool bWar = !War->HasCommittedOperation() &&
+            War->GetSectorState(FName(TEXT("KoronaCrossroads"))).Owner == EBHWarFaction::Friendly &&
+            Report.bSucceeded && Report.OperationID == OperationID &&
+            Report.OperationType == EBHWarPriorityType::Attack && Report.SectorID == FName(TEXT("KoronaCrossroads")) &&
+            Report.FriendlyCasualties == State.FriendlySupportCasualties && Report.EnemyCasualties == State.EnemyCasualties &&
+            Report.EnemyRouted == State.EnemyRoutedCount;
+        const bool bSaved = Save->HasValidSaveGame();
+        const bool bMission = Player->IsMissionComplete() && !Player->IsMissionFailed() &&
+            Player->GetMissionCompleteMessage().ToString().StartsWith(TEXT("STAGING SHELTER // SQUAD RETURNED 2 // LOSSES 0"));
+        const double PlayerDistance = FVector::Dist2D(Player->GetActorLocation(), StartLocation);
+        int32 Returned = 0;
+        for (const auto& Member : Squad)
+        {
+            const auto* Ally = Member.Soldier.Get();
+            if (!Ally) { return Finish(false, TEXT("debrief_ally_missing")); }
+            const double Distance = FVector::Dist2D(Ally->GetActorLocation(), StartLocation);
+            const auto* Move = Ally->GetCharacterMovement();
+            const bool bOnFoot = !Ally->GetAttachParentActor() && IsValid(Move) && Move->IsMovingOnGround();
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=staged actor=%s distance_cm=%.1f on_foot=%d"),
+                *Ally->GetName(), Distance, bOnFoot);
+            if (!Ally->IsDead() && !Ally->IsIncapacitated() && bOnFoot && Distance <= 750.0) { ++Returned; }
+        }
+        const bool bWidget = HasVisibleDebrief(World.Get(), Controller.Get());
+        const bool bSuccess = bWidget && bWar && bSaved && bMission && Snapshot.OperationID == OperationID &&
+            State.OperationID == OperationID && State.CurrentWave == 3 && State.LivingEnemyCount == 0 && State.LivingAllyCount == 2 &&
+            State.EnemyCasualties + State.EnemyRoutedCount == ExpectedHostiles && State.FriendlySupportCasualties == 0 &&
+            Returned == 2 && !Player->GetAttachParentActor() && PlayerDistance <= 450.0;
+        UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=debrief operation=%s success=%d mission=%d war=%d save=%d support=%d friendly_losses=%d casualties=%d routed=%d living=%d wave=%d player_cm=%.1f widget=%d expected=%d"),
+            *Snapshot.OperationID.ToString(), bSuccess, bMission, bWar, bSaved, Returned, State.FriendlySupportCasualties,
+            State.EnemyCasualties, State.EnemyRoutedCount, State.LivingEnemyCount, State.CurrentWave, PlayerDistance, bWidget, ExpectedHostiles);
+        if (!bSuccess) { return Finish(false, TEXT("debrief_contract_failed")); }
+        FScreenshotRequest::RequestScreenshot(UserDir / TEXT("Debrief.png"), true, false);
+        Step = EStep::DebriefCapture;
+        return true;
+    }
+
     void FlankCover(const FVector& Location, const FVector& Hostile)
     {
         // Walk around the compound's cover boxes before turning up the outside lane.
         if (FlankSide == 0.0) { FlankSide = Hostile.Y < 0.0 ? -1.0 : 1.0; }
         const FVector Route[] = {
-            FVector(5050, 0, 0), FVector(5050, FlankSide * 685, 0),
+            FVector(WestLane(FlankSide), 0, 0), FVector(WestLane(FlankSide), FlankSide * 685, 0),
             FVector(6050, FlankSide * 685, 0), FVector(7130, FlankSide * 685, 0),
             FVector(7130, 0, 0), FVector(6000, 0, 0)
         };
@@ -407,6 +586,14 @@ struct FAttackDeploymentProbe
     bool Poll(float)
     {
         if (FPlatformTime::Seconds() >= Deadline) { return Finish(false, TEXT("timeout")); }
+        // The core ticker survives map travel. Never poll the old world or its pawns after LoadProgress.
+        if (Step == EStep::ReloadDebrief) { return PollRestoredDebrief(); }
+        if (Step == EStep::RestoredCapture)
+        {
+            if (FScreenshotRequest::IsScreenshotRequested() ||
+                IFileManager::Get().FileSize(*(UserDir / TEXT("Restored.png"))) <= 0) { return true; }
+            return Finish(true, TEXT("korona_attack_a_debrief"));
+        }
         if (!World.IsValid() || !FSlateApplication::IsInitialized()) { return Finish(false, TEXT("world_or_slate_lost")); }
         APlayerController* PC = World->GetFirstPlayerController();
         ABHCharacter* Pawn = IsValid(PC) ? Cast<ABHCharacter>(PC->GetPawn()) : nullptr;
@@ -449,6 +636,26 @@ struct FAttackDeploymentProbe
                 IFileManager::Get().FileSize(*File) > 0;
         };
         const FKeyEvent Enter(EKeys::Enter, FModifierKeysState(), 0u, false, 13, 13);
+        if (Step == EStep::DebriefCapture)
+        {
+            if (FScreenshotRequest::IsScreenshotRequested() ||
+                IFileManager::Get().FileSize(*(UserDir / TEXT("Debrief.png"))) <= 0) { return true; }
+            ReloadGame = World->GetGameInstance();
+            auto* Save = ReloadGame.IsValid() ? ReloadGame->GetSubsystem<UBHSaveSubsystem>() : nullptr;
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=reload_debrief operation=%s turn=%d completed=%d successful=%d"),
+                *OperationID.ToString(), VictoryTurn, Victory.CompletedOperations, Victory.SuccessfulOperations);
+            Step = EStep::ReloadDebrief;
+            StepStarted = FPlatformTime::Seconds();
+            return (IsValid(Save) && Save->LoadProgress()) || Finish(false, TEXT("terminal_load_rejected"));
+        }
+        if (Step == EStep::ReturnWalk)
+        {
+            const auto* GameState = World->GetGameState<ABHWarGameState>();
+            if (!IsValid(GameState)) { return Finish(false, TEXT("missing_war_game_state")); }
+            const auto Snapshot = GameState->GetActiveOperationSnapshot();
+            if (Snapshot.Phase == EBHActiveOperationPhase::DebriefSuccess) { return VerifyDebrief(Snapshot); }
+            if (Snapshot.Phase == EBHActiveOperationPhase::DebriefFailure) { return Finish(false, TEXT("mission_failed")); }
+        }
         if (!OperationID.IsNone())
         {
             const auto State = Pawn->GetOpenWorldOperationState();
@@ -848,8 +1055,10 @@ struct FAttackDeploymentProbe
             Step = EStep::Assault;
             break;
         case EStep::Assault:
+        case EStep::Reinforcements:
         {
             const auto State = Pawn->GetOpenWorldOperationState();
+            const bool bLaterWaves = Step == EStep::Reinforcements;
             const int32 Inside = static_cast<int32>(Squad[0].bInside) + static_cast<int32>(Squad[1].bInside);
             const bool bClear = State.CurrentWave == 1 && State.bWaitingForWave && State.LivingEnemyCount == 0;
             const bool bWaveTwo = State.CurrentWave == 2 && !State.bWaitingForWave && State.LivingEnemyCount > 0;
@@ -869,7 +1078,7 @@ struct FAttackDeploymentProbe
                 ActionKey = FKey();
             }
             bool bFacingCompound = false;
-            if (bClear || (bWaveTwo && Inside == 2))
+            if (!bLaterWaves && (bClear || (bWaveTwo && Inside == 2)))
             {
                 FVector Eye;
                 FRotator View;
@@ -881,13 +1090,14 @@ struct FAttackDeploymentProbe
                 PC->AddPitchInput(-0.4f * FMath::Clamp(Correction.Pitch, -8.0, 8.0));
                 bFacingCompound = FMath::Abs(Correction.Yaw) < 3.0 && FMath::Abs(Correction.Pitch) < 3.0;
             }
-            if (bWaveCleared && bWaveTwo && Inside == 2)
+            if (!bLaterWaves && bWaveCleared && bWaveTwo && Inside == 2)
             {
                 if (bFiring) { Input(EKeys::LeftMouseButton, IE_Released); bFiring = false; }
                 if (bAdvancing) { Input(EKeys::W, IE_Released); bAdvancing = false; }
                 if (Now - ReinforcementsAt < 0.6) { return true; }
                 if (!bFacingCompound) { return Now - ReinforcementsAt < 3.0 || Finish(false, TEXT("compound_view_not_settled")); }
                 if (!CheckTutorialGuards(TEXT("wave2"))) { return false; }
+                ExpectedHostiles = InitialHostiles + State.AttackReinforcementsPerWave * 2;
                 UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=assault operation=%s inside=2 cleared=1 wave=%d living=%d casualties=%d routed=%d waiting=%d health=%.1f ammo=%d"),
                     *OperationID.ToString(), State.CurrentWave, State.LivingEnemyCount, State.EnemyCasualties,
                     State.EnemyRoutedCount, State.bWaitingForWave, Health->GetCurrentHealth(), Weapon->GetMagazineAmmo());
@@ -895,7 +1105,43 @@ struct FAttackDeploymentProbe
                 Step = EStep::AssaultCapture;
                 break;
             }
-            if (Elapsed > 65.0)
+            if (bLaterWaves)
+            {
+                if (Elapsed > 78.0) { return Finish(false, TEXT("reinforcements_timeout")); }
+                if (State.CurrentWave == 2 && State.bWaitingForWave && State.LivingEnemyCount == 0)
+                {
+                    bWaveTwoCleared = true;
+                }
+                if (!bSawWaveThree && State.CurrentWave == 3 && State.LivingEnemyCount > 0)
+                {
+                    if (!bWaveTwoCleared) { return Finish(false, TEXT("wave_two_wait_missing")); }
+                    bSawWaveThree = true;
+                    BeginReinforcementSearch(Location, Now);
+                    UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=wave3 wave=3 living=%d casualties=%d routed=%d"),
+                        State.LivingEnemyCount, State.EnemyCasualties, State.EnemyRoutedCount);
+                }
+                if (State.bSecuringObjective)
+                {
+                    if (!bSawWaveThree || State.CurrentWave != 3 || State.LivingEnemyCount != 0 ||
+                        State.EnemyCasualties + State.EnemyRoutedCount != ExpectedHostiles)
+                    {
+                        return Finish(false, TEXT("incomplete_wave_accounting"));
+                    }
+                    if (bFiring) { Input(EKeys::LeftMouseButton, IE_Released); bFiring = false; }
+                    StopWalking();
+                    if (FMath::Abs(Location.Y) > 240.0)
+                    {
+                        const double Lane = Location.X < 6225.0 ? WestLane(Location.Y) : 7130.0;
+                        Waypoints.Add(FVector(Lane, Location.Y < 0.0 ? -685.0 : 685.0, 0));
+                        Waypoints.Add(FVector(Lane, 0, 0));
+                    }
+                    Waypoints.Add(Director->GetOperationCenter());
+                    Step = EStep::Secure;
+                    NextWaveLog = 0.0;
+                    break;
+                }
+            }
+            else if (Elapsed > 65.0)
             {
                 return Finish(false, !bWaveCleared ? TEXT("first_wave_timeout") :
                     Inside < 2 ? TEXT("squad_passage_timeout") : TEXT("live_wave_two_timeout"));
@@ -914,10 +1160,11 @@ struct FAttackDeploymentProbe
             const bool bBandage = Injury->IsBleeding() && Injury->GetFieldDressingCount() > 0;
             const bool bHeal = !Injury->IsBleeding() && Health->GetHealthPercentage() < 0.70f && Injury->GetMedkitCount() > 0;
             const bool bAid = !Visible && (bBandage || bHeal) && Now - LastAidAt > 0.3;
+            const int32 ReloadThreshold = bDebrief && State.bWaitingForWave ? 12 : 6;
             const bool bReload = Weapon->GetReserveAmmo() > 0 &&
-                (Weapon->GetMagazineAmmo() == 0 || (!Visible && Weapon->GetMagazineAmmo() <= 6));
+                (Weapon->GetMagazineAmmo() == 0 || (!Visible && Weapon->GetMagazineAmmo() <= ReloadThreshold));
             const bool bBusy = Injury->IsMedkitTreatmentActive() || Weapon->IsReloading();
-            if (bAdvancing && (Visible || !Remaining || bWaveCleared || bBusy || bAid || bReload))
+            if (bAdvancing && (Visible || !Remaining || (!bLaterWaves && bWaveCleared) || bBusy || bAid || bReload))
             {
                 Input(EKeys::W, IE_Released);
                 bAdvancing = false;
@@ -943,15 +1190,100 @@ struct FAttackDeploymentProbe
                 return true;
             }
             AimAndFire(Visible, Error, Weapon);
-            if (!Visible && Remaining && !bWaveCleared)
+            if (!Visible && Remaining && (!bWaveCleared || bLaterWaves))
             {
-                FlankCover(Location, Remaining->GetActorLocation());
+                if (bLaterWaves && Now < CenterUntil)
+                {
+                    WalkToward(Director->GetOperationCenter() - Location);
+                }
+                else
+                {
+                    FlankCover(Location, Remaining->GetActorLocation());
+                }
             }
             return true;
         }
         case EStep::AssaultCapture:
             if (!CaptureDone(AssaultImage)) { return true; }
-            return Finish(true, TEXT("korona_attack_a_assault"));
+            if (!bDebrief) { return Finish(true, TEXT("korona_attack_a_assault")); }
+            BeginReinforcementSearch(Location, Now);
+            Step = EStep::Reinforcements;
+            NextWaveLog = 0.0;
+            break;
+        case EStep::Secure:
+        {
+            const auto State = Pawn->GetOpenWorldOperationState();
+            if (!State.bSecuringObjective || State.LivingEnemyCount != 0) { return Finish(false, TEXT("secure_phase_lost")); }
+            if (Elapsed > 40.0) { return Finish(false, TEXT("securing_timeout")); }
+            if (Now >= NextWaveLog)
+            {
+                UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=securing wave=3 living=0 progress=%.2f player=%s distance_m=%.2f waypoint=%d"),
+                    State.ObjectiveSecureProgress, *Location.ToCompactString(), DistanceMeters, Waypoint);
+                NextWaveLog = Now + 1.0;
+            }
+            if (State.ObjectiveSecureProgress > 0.0f && HoldStarted < 0.0) { HoldStarted = Now; }
+            if (State.ObjectiveSecureProgress < LastProgress) { return Finish(false, TEXT("objective_progress_lost")); }
+            LastProgress = State.ObjectiveSecureProgress;
+            if (State.bReturningToStaging)
+            {
+                StopWalking();
+                // The first sample already includes the director's quarter-second update.
+                if (LastProgress < 8.0 || HoldStarted < 0.0 || Now - HoldStarted < 7.4 ||
+                    !bSecureCapture || !CaptureDone(UserDir / TEXT("Securing.png")))
+                {
+                    return Finish(false, TEXT("incomplete_objective_hold"));
+                }
+                UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=return operation=%s progress=%.2f held=%.2f player=%s"),
+                    *OperationID.ToString(), LastProgress, Now - HoldStarted, *Location.ToCompactString());
+                Step = EStep::ReturnHUD;
+                break;
+            }
+            WalkRoute(Location);
+            if (!bSecureCapture && LastProgress >= 3.0 && DistanceMeters <= 6.5 && bGrounded)
+            {
+                FScreenshotRequest::RequestScreenshot(UserDir / TEXT("Securing.png"), true, false);
+                bSecureCapture = true;
+            }
+            return true;
+        }
+        case EStep::ReturnHUD:
+            if (Elapsed < 0.45) { return true; }
+            FScreenshotRequest::RequestScreenshot(UserDir / TEXT("Return.png"), true, false);
+            Step = EStep::ReturnCapture;
+            break;
+        case EStep::ReturnCapture:
+        {
+            if (!CaptureDone(UserDir / TEXT("Return.png"))) { return true; }
+            const double DoorY = ClosedDoorBounds.GetCenter().Y;
+            Waypoints = {FVector(4670, DoorY, 0), FVector(3890, DoorY, 0), FVector(3890, 890, 0),
+                FVector(1540, 890, 0), FVector(1540, 240, 0), FVector(1170, 240, 0),
+                FVector(1170, 0, 0), FVector(120, 0, 0)};
+            Waypoint = 0;
+            Step = EStep::ReturnWalk;
+            NextWaveLog = 0.0;
+            break;
+        }
+        case EStep::ReturnWalk:
+        {
+            const auto State = Pawn->GetOpenWorldOperationState();
+            if (!State.bReturningToStaging || !State.bSecuringObjective || !Door.IsValid() || !Door->IsOpen())
+            {
+                return Finish(false, TEXT("return_phase_or_door_lost"));
+            }
+            if (Now >= NextWaveLog)
+            {
+                UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=return_walk waypoint=%d player=%s distance_cm=%.1f grounded=%d health=%.1f"),
+                    Waypoint, *Location.ToCompactString(), FVector::Dist2D(StartLocation, Location), bGrounded, Health->GetCurrentHealth());
+                NextWaveLog = Now + 1.0;
+            }
+            if (Elapsed > 70.0) { return Finish(false, TEXT("staging_timeout")); }
+            WalkRoute(Location);
+            return true;
+        }
+        case EStep::DebriefCapture:
+        case EStep::ReloadDebrief:
+        case EStep::RestoredCapture:
+            return true;
         }
         StepStarted = Now;
         return true;

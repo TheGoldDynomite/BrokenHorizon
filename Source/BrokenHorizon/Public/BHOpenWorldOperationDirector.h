@@ -88,6 +88,7 @@ public:
     FVector GetFriendlySupportCommandLocation() const;
 
     int32 GetLivingFriendlySupportCount() const;
+    bool IsReturningToStaging() const { return bReturningToStaging; }
 
     FBHOpenWorldOperationState CaptureSaveState() const;
 
@@ -306,6 +307,9 @@ private:
     void SpawnFriendlySupport(int32 FriendlyCount);
     void ApplyFriendlySupportOrder();
     void PrepareAttackEntry();
+    void BeginReturnToStaging();
+    void UpdateReturnToStaging();
+    int32 CountSupportAtStaging() const;
     void RestoreRouteGuards();
     void ReportFriendlySupportCasualties();
     void UpdateAttackObjectiveSecuring(float DeltaSeconds);
@@ -370,6 +374,8 @@ private:
     TArray<TObjectPtr<ABHEnemySoldier>> TrackedAllies;
 
     TWeakObjectPtr<ABHDoor> EntryDoor;
+    TWeakObjectPtr<class APlayerStart> StagingShelter;
+    bool bReturningToStaging = false;
     TArray<TWeakObjectPtr<ABHEnemySoldier>> PausedRouteGuards;
 
     UPROPERTY()

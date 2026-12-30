@@ -89,7 +89,7 @@ public:
     );
     void ClearFollowTarget();
     bool HasFollowTarget() const;
-    void SetFollowPassage(ABHDoor* Door);
+    void SetFollowPassage(ABHDoor* Door, AActor* ReturnShelter = nullptr);
     void SetHoldPosition(const FVector& NewHoldLocation);
     void SetMoveAndHoldPosition(
         const FVector& NewHoldLocation,
@@ -223,6 +223,7 @@ private:
     TWeakObjectPtr<AActor> CombatTarget;
     TWeakObjectPtr<AActor> FollowTarget;
     TWeakObjectPtr<ABHDoor> FollowPassage;
+    TWeakObjectPtr<AActor> StagingTarget;
     bool bUsingPassage = false;
     bool bClearingThreshold = false;
     double PassageProgressDistance = 0.0;

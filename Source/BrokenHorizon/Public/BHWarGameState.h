@@ -56,6 +56,15 @@ struct BROKENHORIZON_API FBHActiveOperationSnapshot
     float PhaseEndServerWorldTimeSeconds = 0.0f;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Persistent War|Operation")
+    float SecureSecondsRequired = 0.0f;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Persistent War|Operation")
+    FVector_NetQuantize StagingLocation = FVector::ZeroVector;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Persistent War|Operation")
+    int32 SupportAtStaging = 0;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Persistent War|Operation")
     FBHOpenWorldOperationState OperationState;
 
     bool IsActive() const

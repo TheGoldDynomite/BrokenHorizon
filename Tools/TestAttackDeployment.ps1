@@ -2,7 +2,8 @@ param(
     [string]$ProjectRoot,
     [string]$EngineRoot,
     [switch]$ThroughCombat,
-    [switch]$ThroughAssault
+    [switch]$ThroughAssault,
+    [switch]$ThroughDebrief
 )
 
 Set-StrictMode -Version Latest
@@ -29,12 +30,22 @@ $arguments = @(
     "-ExecCmds=BH.TestAttackDeployment"
 )
 $captures = @("Deployment.png", "Combat.png", "Access.png")
+$timeoutMinutes = 3
+if ($ThroughDebrief) { $ThroughAssault = $true }
 if ($ThroughCombat -or $ThroughAssault) {
     $arguments += "-BHAttackBreach"
     $captures += @("Locked.png", "Door.png", "Engagement.png")
     if ($ThroughAssault) {
-        $arguments += @("-BHCompoundAssault", "-seconds=150")
+        $arguments += "-BHCompoundAssault"
         $captures += "Assault.png"
+        if ($ThroughDebrief) {
+            $arguments += @("-BHCompoundDebrief", "-seconds=260")
+            $captures += @("Securing.png", "Return.png", "Debrief.png", "Restored.png")
+            $timeoutMinutes = 5
+        }
+        else {
+            $arguments += "-seconds=150"
+        }
     }
     else {
         $arguments += "-seconds=115"
@@ -44,11 +55,11 @@ else {
     $arguments += "-seconds=90"
 }
 Write-Host "Testing First Light deployment through game input. Log is $log"
-$run = Start-BHProcessWithTimeout -FilePath $editor -Arguments $arguments -TimeoutMinutes 3 -StdOutPath "$prefix.stdout.log" -StdErrPath "$prefix.stderr.log"
+$run = Start-BHProcessWithTimeout -FilePath $editor -Arguments $arguments -TimeoutMinutes $timeoutMinutes -StdOutPath "$prefix.stdout.log" -StdErrPath "$prefix.stderr.log"
 Write-Host ('"{0}" {1}' -f $editor, $run.ArgumentLine)
 if ($run.TimedOut) { throw "Deployment timed out. See $log" }
 
-$events = @(Select-String -LiteralPath $log -Pattern 'BH_TEST_ATTACK_DEPLOYMENT |BH_WAR_OPERATION_COMMITTED |BH_OPERATION_SUPPLY_COMMITTED |BH_OPERATION_AUTHORED_SITE |BH_OPERATION_AUTHORED_GARRISON_TRACKED |BH_OPERATION_CHECKPOINT |BH_OPERATION_HOSTILE_CASUALTY ')
+$events = @(Select-String -LiteralPath $log -Pattern 'BH_TEST_ATTACK_DEPLOYMENT |BH_WAR_OPERATION_COMMITTED |BH_OPERATION_SUPPLY_COMMITTED |BH_OPERATION_AUTHORED_SITE |BH_OPERATION_AUTHORED_GARRISON_TRACKED |BH_OPERATION_CHECKPOINT |BH_OPERATION_HOSTILE_CASUALTY |BH_OPERATION_OBJECTIVE_SECURED |BH_OPERATION_RETURN_(STARTED|COMPLETE) |BH_OPERATION_RESULT_CHECKPOINT_SAVED|Mission victory applied to war sector |BH_CHECKPOINT_LOAD_FINISHED ')
 # Keep per-second position samples in the Unreal log for diagnosing stalls.
 $events | Where-Object { $_.Line -notmatch 'phase=squad actor=\S+ event=sample\b' } |
     ForEach-Object { Write-Host $_.Line }
@@ -105,7 +116,8 @@ if ($ThroughCombat -or $ThroughAssault) {
 if ($ThroughAssault) {
     # Each original follower has to pass the open door and reach the far
     # side on foot. Two samples of the same soldier cannot satisfy this.
-    if ($results[0].Line -notmatch 'detail=korona_attack_a_assault\b' -or
+    $detail = if ($ThroughDebrief) { 'debrief' } else { 'assault' }
+    if ($results[0].Line -notmatch "detail=korona_attack_a_$detail\b" -or
         $phases -notmatch 'phase=assault\b.*inside=2 cleared=1 wave=2 living=[1-9]\d*\b') {
         throw "Missing the completed squad assault in wave two. See $log"
     }
@@ -125,12 +137,47 @@ if ($ThroughAssault) {
         throw "Expected the cleared first wave and live second wave to be saved in order. See $log"
     }
 }
+if ($ThroughDebrief) {
+    $victories = @($events | Where-Object { $_.Line -match 'Mission victory applied to war sector ' })
+    if ($victories.Count -ne 1 -or $victories[0].Line -notmatch 'sector KoronaCrossroads ') {
+        throw "Expected exactly one Korona Crossroads victory. See $log"
+    }
+    if (@($events | Where-Object { $_.Line -match 'BH_OPERATION_RESULT_CHECKPOINT_SAVED' }).Count -ne 1) {
+        throw "Expected one terminal save across the original and restored debrief. See $log"
+    }
+    # Check each milestone in order, including the saved return and terminal checkpoints.
+    $after = 0
+    foreach ($pattern in @(
+        'phase=assault\b',
+        'BH_OPERATION_CHECKPOINT sector=KoronaCrossroads wave=2 waiting=1 hostiles=0\b',
+        'phase=wave3 wave=3 living=[1-9]\d*\b',
+        'phase=securing wave=3 living=0\b',
+        'BH_OPERATION_OBJECTIVE_SECURED sector=KoronaCrossroads duration=8\.0\b',
+        'BH_OPERATION_RETURN_STARTED sector=KoronaCrossroads support=2\b',
+        'BH_OPERATION_CHECKPOINT sector=KoronaCrossroads wave=3 waiting=0 hostiles=0 support=2 returning=1\b',
+        'BH_OPERATION_RETURN_COMPLETE sector=KoronaCrossroads players=1 support=2\b',
+        'Mission victory applied to war sector KoronaCrossroads ',
+        'BH_OPERATION_RESULT_CHECKPOINT_SAVED',
+        'phase=debrief .*success=1 mission=1 war=1 save=1 support=2 friendly_losses=0 .*living=0 wave=3\b',
+        'phase=reload_debrief\b',
+        'BH_CHECKPOINT_LOAD_FINISHED .*result=0\b',
+        'phase=restored .*success=1 same_game=1 new_world=1 mission=1 message=1 widget=1 war=1 .*directors=0\b',
+        'result=success detail=korona_attack_a_debrief\b'
+    )) {
+        $event = $events | Where-Object { $_.LineNumber -gt $after -and $_.Line -match $pattern } | Select-Object -First 1
+        if (!$event) { throw "Missing or out of order after line $after [$pattern]. See $log" }
+        $after = $event.LineNumber
+    }
+}
 foreach ($name in $captures) {
     $capture = Get-Item -LiteralPath (Join-Path $userDir $name)
     if ($capture.Length -eq 0) { throw "Empty screenshot at $($capture.FullName)" }
     Write-Host "Review $($capture.FullName)"
 }
-if ($ThroughAssault) {
+if ($ThroughDebrief) {
+    Write-Host "Attack A secured, squad returned and debrief saved." -ForegroundColor Green
+}
+elseif ($ThroughAssault) {
     Write-Host "Attack A compound assault passed." -ForegroundColor Green
 }
 else {

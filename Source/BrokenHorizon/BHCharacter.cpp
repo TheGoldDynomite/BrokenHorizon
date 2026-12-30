@@ -5168,14 +5168,20 @@ void ABHCharacter::UpdateOperationWaypointHUD()
         return;
     }
 
-    const FVector OperationLocation = bSnapshotHasWaypoint
+    const bool bReturning = bSnapshotHasWaypoint &&
+        OperationSnapshot.OperationState.bReturningToStaging;
+    const FVector OperationLocation = bReturning
+        ? FVector(OperationSnapshot.StagingLocation)
+        : bSnapshotHasWaypoint
         ? FVector(OperationSnapshot.OperationCenter)
         : OpenWorldOperationDirector->GetOperationCenter();
     const bool bOperationActivated = bSnapshotHasWaypoint
         ? OperationSnapshot.Phase !=
             EBHActiveOperationPhase::Approach
         : OpenWorldOperationDirector->IsOperationActivated();
-    const FText SectorDisplayName = bSnapshotHasWaypoint
+    const FText SectorDisplayName = bReturning
+        ? NSLOCTEXT("BrokenHorizon", "FirstLightStagingShelter", "STAGING SHELTER")
+        : bSnapshotHasWaypoint
         ? BHOperationRoute::SectorLabel(GetWorld(), OperationSnapshot.SectorID)
         : OpenWorldOperationDirector->GetSectorDisplayName();
     FText OperationStatusText;
@@ -5270,6 +5276,30 @@ void ABHCharacter::UpdateOperationWaypointHUD()
             );
             break;
         case EBHActiveOperationPhase::Securing:
+            if (bReturning)
+            {
+                OperationStatusText = FText::Format(
+                    ReplicatedOperationState.bFriendlySupportHolding
+                        ? NSLOCTEXT("BrokenHorizon", "AttackReturnHolding",
+                            "COMPOUND SECURED // RECALL YOUR SQUAD\nAT SHELTER {0}/{1}")
+                        : NSLOCTEXT("BrokenHorizon", "AttackReturnShelter",
+                            "COMPOUND SECURED // REGROUP FOR DEBRIEF\nAT SHELTER {0}/{1}"),
+                    FText::AsNumber(OperationSnapshot.SupportAtStaging),
+                    FText::AsNumber(ReplicatedOperationState.LivingAllyCount));
+                break;
+            }
+            if (OperationSnapshot.OperationType == EBHWarPriorityType::Attack &&
+                OperationSnapshot.SecureSecondsRequired > 0.0f)
+            {
+                OperationStatusText = FText::Format(
+                    NSLOCTEXT("BrokenHorizon", "AttackSecureProgress",
+                        "SECURE AND HOLD // {0} s REMAINING\nSUPPORT {1}/{2}"),
+                    FText::AsNumber(FMath::Max(0, FMath::CeilToInt(
+                        OperationSnapshot.SecureSecondsRequired - ReplicatedOperationState.ObjectiveSecureProgress))),
+                    FText::AsNumber(ReplicatedOperationState.LivingAllyCount),
+                    FText::AsNumber(ReplicatedOperationState.FriendlySupportCount));
+                break;
+            }
             OperationStatusText = FText::Format(
                 NSLOCTEXT(
                     "BrokenHorizon",
@@ -8138,8 +8168,11 @@ bool ABHCharacter::ResolveInteractionTarget(
                 continue;
             }
 
+            // Vehicle cameras and visual components extend far beyond the
+            // hull. Only its collision should bring boarding within reach.
+            const bool bIncludeNonColliding = !Candidate->IsA<ABHFieldTransport>();
             const FBox CandidateBounds =
-                Candidate->GetComponentsBoundingBox(true);
+                Candidate->GetComponentsBoundingBox(bIncludeNonColliding);
             if (!CandidateBounds.IsValid)
             {
                 continue;
@@ -14694,7 +14727,8 @@ bool ABHCharacter::RestoreRuntimeOperationState(
     const FBHOpenWorldOperationState&
         SavedOpenWorldOperationState,
     const TArray<FName>& SavedOwnedKeycardIDs,
-    const TArray<FName>& SavedCollectedKeycardPersistenceIDs
+    const TArray<FName>& SavedCollectedKeycardPersistenceIDs,
+    const FText& SavedOperationDebrief
 )
 {
     if (!IsValid(ObjectiveComponent) ||
@@ -14795,7 +14829,11 @@ bool ABHCharacter::RestoreRuntimeOperationState(
     }
     else
     {
-        if (bSavedMissionFailed)
+        if (!SavedOperationDebrief.IsEmpty())
+        {
+            MissionCompleteMessage = SavedOperationDebrief;
+        }
+        else if (bSavedMissionFailed)
         {
             MissionCompleteMessage = NSLOCTEXT(
                 "BrokenHorizon",
@@ -16132,6 +16170,24 @@ void ABHCharacter::OnMissionCompleted()
                 ),
                 DebriefArguments
             );
+
+            if (IsValid(OpenWorldOperationDirector) && OpenWorldOperationDirector->IsReturningToStaging())
+            {
+                MissionCompleteMessage = FText::Format(
+                    NSLOCTEXT("BrokenHorizon", "AttackSquadReturned",
+                        "STAGING SHELTER // SQUAD RETURNED {0} // LOSSES {1}\n{2}"),
+                    FText::AsNumber(OpenWorldOperationDirector->GetLivingFriendlySupportCount()),
+                    FText::AsNumber(FriendlySupportLosses), MissionCompleteMessage);
+                if (GetLivingFieldSquadCount() == 0)
+                {
+                    // Operation support and the permanent roster are separate.
+                    MissionCompleteMessage = FText::Format(
+                        NSLOCTEXT("BrokenHorizon", "AttackSupportStoodDown",
+                            "{0}\n\nNEXT DEPLOYMENT // NO PERMANENT FIRETEAM ASSIGNED\n"
+                            "Operation support is assigned separately for each mission."),
+                        MissionCompleteMessage);
+                }
+            }
 
             UE_LOG(
                 LogTemp,

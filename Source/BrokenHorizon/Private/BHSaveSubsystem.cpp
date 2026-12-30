@@ -397,6 +397,20 @@ void CaptureWarState(
             WarSubsystem->GetCommittedOperationTargetID();
     }
 }
+
+bool RestoreOperationCommitment(UBHWarSubsystem& War, const UBHSaveGame& Save)
+{
+    // The assignment is retained to display the debrief, even though the
+    // war has already consumed the order and released the sector.
+    if (Save.bMissionComplete || Save.bMissionFailed || Save.bOperationDebriefAcknowledged)
+    {
+        War.ClearCommittedOperation();
+        return true;
+    }
+    return War.RestoreCommittedOperation(Save.AssignedWarSectorID,
+        Save.AssignedWarPriorityType, Save.WarCommittedOperationID,
+        Save.SchemaVersion >= 39 ? Save.WarCommittedOperationTargetID : NAME_None);
+}
 }
 
 const FString UBHSaveSubsystem::SaveSlotName(
@@ -527,15 +541,7 @@ void UBHSaveSubsystem::Initialize(
 
                     if (ExistingSave->bRuntimeWarOperation)
                     {
-                        WarSubsystem->RestoreCommittedOperation(
-                            ExistingSave->AssignedWarSectorID,
-                            ExistingSave->AssignedWarPriorityType,
-                            ExistingSave->WarCommittedOperationID,
-                            ExistingSave->SchemaVersion >= 39
-                                ? ExistingSave
-                                    ->WarCommittedOperationTargetID
-                                : NAME_None
-                        );
+                        RestoreOperationCommitment(*WarSubsystem, *ExistingSave);
                     }
                 }
             }
@@ -717,6 +723,11 @@ bool UBHSaveSubsystem::SaveProgressForCharacter(
         Character->IsCampaignEpilogueAcknowledged();
     SaveData->bOperationDebriefAcknowledged =
         Character->IsOperationDebriefAcknowledged();
+    if (SaveData->bRuntimeWarOperation && !SaveData->bOperationDebriefAcknowledged &&
+        (SaveData->bMissionComplete || SaveData->bMissionFailed))
+    {
+        SaveData->OperationDebrief = Character->GetMissionCompleteMessage();
+    }
     SaveData->RuntimeObjectives =
         Character->GetRuntimeObjectiveDefinitions();
     SaveData->AssignedWarSectorID =
@@ -2469,14 +2480,7 @@ bool UBHSaveSubsystem::ApplySaveData(
         }
 
         if (SaveData->bRuntimeWarOperation &&
-            !WarSubsystem->RestoreCommittedOperation(
-                SaveData->AssignedWarSectorID,
-                SaveData->AssignedWarPriorityType,
-                SaveData->WarCommittedOperationID,
-                SaveData->SchemaVersion >= 39
-                    ? SaveData->WarCommittedOperationTargetID
-                    : NAME_None
-            ))
+            !RestoreOperationCommitment(*WarSubsystem, *SaveData))
         {
             UE_LOG(
                 LogTemp,
@@ -2570,7 +2574,8 @@ bool UBHSaveSubsystem::ApplySaveData(
             SaveData->AssignedWarPriorityType,
             SaveData->OpenWorldOperationState,
             SaveData->OwnedKeycardIDs,
-            SaveData->CollectedKeycardPersistenceIDs
+            SaveData->CollectedKeycardPersistenceIDs,
+            SaveData->OperationDebrief
         )
         : Character->RestorePersistentState(
             MissionData,

@@ -292,6 +292,22 @@ and spread out. Clear the five defenders and check the reinforcement
 count and support status. Also try Hold and resume Follow at the approach.
 No Blueprint or map changes are required.
 
-Continue the existing walkthrough through the remaining waves, securing
-the site, debrief and next deployment. Check checkpoint reload, network
-play and the separate tutorial independently.
+## Securing Korona Crossroads and returning to staging
+
+Continue the solo PIE walkthrough above. Fight both reinforcement waves.
+Move into the centre of the communications compound after the last
+defender falls. Keep the area clear for eight seconds. The hold timer
+should count down, then the destination should switch to STAGING SHELTER.
+
+Turn back through security and follow the approach road around admin and
+the central barrier. Bring the team into the shelter where the player
+started. The operation should stay active until the player and surviving
+support are back on foot. Check the returned count and losses at the top
+of the debrief, the sector outcome and the after-action score. Press
+Enter to continue and check the strategic map before the next deployment.
+No new assets, input bindings or Blueprint connections are required.
+
+The Western FOB is the strategic supply source. Its separate kit has no
+walkable connection to the First Light corridor. The mission ends at the
+playable field shelter. Check network play and the separate tutorial
+independently.
