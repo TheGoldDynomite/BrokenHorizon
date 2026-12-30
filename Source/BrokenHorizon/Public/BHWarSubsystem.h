@@ -1019,7 +1019,8 @@ public:
         FName SavedSectorID,
         EBHWarPriorityType SavedOperationType,
         FName SavedOperationID = NAME_None,
-        FName SavedOperationTargetID = NAME_None
+        FName SavedOperationTargetID = NAME_None,
+        FName SavedSupplySourceID = NAME_None
     );
 
     UPROPERTY(BlueprintAssignable, Category = "Persistent War")
@@ -1179,6 +1180,9 @@ protected:
         EBHWarCampaignOutcome::Ongoing;
 
 private:
+    bool CommitOperation(FName SectorID, EBHWarPriorityType OperationType,
+        FName SavedOperationID, FName SavedSupplySourceID);
+    void ResetOperationCommitment();
     bool CanMutateWarState() const;
     void BuildDefaultCampaign();
     void SimulateFrontlines();

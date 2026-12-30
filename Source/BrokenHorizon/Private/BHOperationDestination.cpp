@@ -102,6 +102,33 @@ FBHOperationDestination BHOperationRoute::Resolve(
         return Result;
     }
 
+    // First Light's separate facility pad has no path from the shelter.
+    // Counterattacks on the newly captured site use the same playable compound.
+    if (!Result.Anchor && Type == EBHWarPriorityType::Defend && !bAlternate &&
+        SectorID == TEXT("KoronaCrossroads") && World->GetNetMode() == NM_Standalone)
+    {
+        const auto* Game = World->GetGameInstance();
+        const auto* War = IsValid(Game) ? Game->GetSubsystem<UBHWarSubsystem>() : nullptr;
+        if (IsValid(War) && War->GetSectorState(SectorID).Owner == EBHWarFaction::Friendly)
+        {
+            const auto& Last = War->GetCampaignProgression().LastAfterAction;
+            if (Last.bSucceeded && Last.SectorID == SectorID && Last.OperationType == EBHWarPriorityType::Attack)
+            {
+                for (TActorIterator<ABHOperationSiteMarker> It(World); It; ++It)
+                {
+                    if (It->GetOperationSitePersistenceID() == TEXT("FirstLightAttackA"))
+                    {
+                        Result.Center = It->GetActorLocation();
+                        Result.bAuthored = true;
+                        Result.bDefendingCapturedCompound = true;
+                        Result.Variation = TEXT("A_Counterattack");
+                        return Result;
+                    }
+                }
+            }
+        }
+    }
+
     // An authored marker takes precedence even on maps without sector anchors.
     for (TActorIterator<ABHOperationSiteMarker> It(World); It; ++It)
     {

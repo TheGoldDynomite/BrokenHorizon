@@ -1874,6 +1874,12 @@ bool UBHWarSubsystem::SetCommittedOperation(
     EBHWarPriorityType OperationType
 )
 {
+    return CommitOperation(SectorID, OperationType, NAME_None, NAME_None);
+}
+
+bool UBHWarSubsystem::CommitOperation(FName SectorID, EBHWarPriorityType OperationType,
+    FName SavedOperationID, FName SavedSupplySourceID)
+{
     if (!CanMutateWarState())
     {
         return false;
@@ -1914,21 +1920,28 @@ bool UBHWarSubsystem::SetCommittedOperation(
     }
 
     CommittedOperationSectorID = SectorID;
-    CommittedOperationID = FName(*FString::Printf(
-        TEXT("Operation_%s"),
-        *FGuid::NewGuid().ToString(EGuidFormats::Digits)
-    ));
+    CommittedOperationID = SavedOperationID.IsNone()
+        ? FName(*FString::Printf(TEXT("Operation_%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits)))
+        : SavedOperationID;
     CommittedOperationTargetID =
         OperationType == EBHWarPriorityType::EscortRescue
             ? GetEscortOperationTargetID(SectorID)
             : NAME_None;
-    CommittedOperationSupplySourceSectorID =
-        GetOperationSupplySource(SectorID, OperationType);
+    CommittedOperationSupplySourceSectorID = HasSector(SavedSupplySourceID)
+        ? SavedSupplySourceID : GetOperationSupplySource(SectorID, OperationType);
     CommittedOperationEnemySourceSectorID =
         GetOperationEnemySource(SectorID, OperationType);
     CommittedOperationType = OperationType;
     RecalculatePriority();
     BroadcastWarState();
+
+    if (!SavedOperationID.IsNone())
+    {
+        UE_LOG(LogTemp, Display, TEXT("BH_WAR_OPERATION_RESUMED id=%s sector=%s type=%d staging=%s"),
+            *CommittedOperationID.ToString(), *SectorID.ToString(), static_cast<int32>(OperationType),
+            *CommittedOperationSupplySourceSectorID.ToString());
+        return true;
+    }
 
     UE_LOG(
         LogTemp,
@@ -2478,6 +2491,16 @@ bool UBHWarSubsystem::SetCommittedRescueOperation(
     return true;
 }
 
+void UBHWarSubsystem::ResetOperationCommitment()
+{
+    CommittedOperationSectorID = NAME_None;
+    CommittedOperationID = NAME_None;
+    CommittedOperationTargetID = NAME_None;
+    CommittedOperationSupplySourceSectorID = NAME_None;
+    CommittedOperationEnemySourceSectorID = NAME_None;
+    CommittedOperationType = EBHWarPriorityType::None;
+}
+
 void UBHWarSubsystem::ClearCommittedOperation()
 {
     if (!CanMutateWarState())
@@ -2492,12 +2515,7 @@ void UBHWarSubsystem::ClearCommittedOperation()
 
     const FName PreviousSectorID =
         CommittedOperationSectorID;
-    CommittedOperationSectorID = NAME_None;
-    CommittedOperationID = NAME_None;
-    CommittedOperationTargetID = NAME_None;
-    CommittedOperationSupplySourceSectorID = NAME_None;
-    CommittedOperationEnemySourceSectorID = NAME_None;
-    CommittedOperationType = EBHWarPriorityType::None;
+    ResetOperationCommitment();
     RecalculatePriority();
     BroadcastWarState();
 
@@ -3199,12 +3217,11 @@ bool UBHWarSubsystem::ApplyMissionResult(
     if (SectorID == CommittedOperationSectorID &&
         MissionType == CommittedOperationType)
     {
-        CommittedOperationSectorID = NAME_None;
-        CommittedOperationID = NAME_None;
-        CommittedOperationTargetID = NAME_None;
-        CommittedOperationSupplySourceSectorID = NAME_None;
-        CommittedOperationEnemySourceSectorID = NAME_None;
-        CommittedOperationType = EBHWarPriorityType::None;
+        // Returning to the shorter strategic interval must not replay an overdue
+        // turn independently on each side of the result checkpoint.
+        const float TurnProgress = SimulationAccumulator / GetCurrentSimulationIntervalSeconds();
+        ResetOperationCommitment();
+        SimulationAccumulator = TurnProgress * GetCurrentSimulationIntervalSeconds();
     }
 
     RecalculatePriority();
@@ -7093,6 +7110,9 @@ bool UBHWarSubsystem::RestoreWarState(
         CurrentSector.Supply = SavedSector.Supply;
         CurrentSector.ReinforcementRate =
             SavedSector.ReinforcementRate;
+        CurrentSector.EnemyResponsePressure = SavedSector.EnemyResponsePressure;
+        CurrentSector.AnticipatedOperationType = SavedSector.AnticipatedOperationType;
+        CurrentSector.RepeatedOperationCount = SavedSector.RepeatedOperationCount;
         CurrentSector.LastBattleTurn =
             SavedSector.LastBattleTurn;
         ClampSectorState(CurrentSector);
@@ -7164,6 +7184,9 @@ bool UBHWarSubsystem::RestoreWarState(
         );
     }
 
+    // A game instance can survive map replacement. Only the loaded assignment
+    // may claim a sector after this restore.
+    ResetOperationCommitment();
     SimulationAccumulator = FMath::Clamp(
         SavedSimulationAccumulator,
         0.0f,
@@ -7295,7 +7318,8 @@ bool UBHWarSubsystem::RestoreCommittedOperation(
     FName SavedSectorID,
     EBHWarPriorityType SavedOperationType,
     FName SavedOperationID,
-    FName SavedOperationTargetID
+    FName SavedOperationTargetID,
+    FName SavedSupplySourceID
 )
 {
     if (!CanMutateWarState())
@@ -7310,15 +7334,8 @@ bool UBHWarSubsystem::RestoreCommittedOperation(
         return true;
     }
 
-    const bool bRestored = SetCommittedOperation(
-        SavedSectorID,
-        SavedOperationType
-    );
-
-    if (bRestored && !SavedOperationID.IsNone())
-    {
-        CommittedOperationID = SavedOperationID;
-    }
+    const bool bRestored = CommitOperation(SavedSectorID, SavedOperationType,
+        SavedOperationID, SavedSupplySourceID);
 
     if (bRestored &&
         SavedOperationType == EBHWarPriorityType::EscortRescue &&

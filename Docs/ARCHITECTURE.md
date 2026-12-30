@@ -182,6 +182,38 @@ uses that report on load without applying the result again.
 in the debrief from an active order. It restores commitments only for
 unfinished operations, both at startup and on checkpoint load.
 
+### Campaign continuation
+
+`ABHOpenWorldOperationDirector::CaptureSupportRoster` records the active
+soldiers first, followed by anyone still at staging. Each has an operative
+ID, archetype, health, readiness, ammunition and grenade count.
+`FBHOpenWorldOperationState::DeployedSupportCount` keeps the two groups
+distinct even when a soldier has run dry or needs aid. At debrief,
+`ABHCharacter::EnterMissionCompleteState` retains the mobile survivors
+before the director is destroyed. `UBHSaveSubsystem` restores
+`UBHSaveGame::OperationSupportRoster` before the runtime objectives.
+Noncombat orders leave the roster at staging. `BHWarOperationRules::BuildForcePackage`
+applies the same support limits to the map preview and the director.
+
+`UBHWarSubsystem::ApplyMissionResult` converts elapsed combat time to
+the equivalent fraction of a strategic turn. `RestoreWarState` restores
+sector response pressure and enemy adaptation before recomputing priority.
+`UBHSaveSubsystem::Initialize` also restores difficulty and progression
+on startup. `RestoreCommittedOperation` reuses the saved ID and supply source.
+`ABHCharacter::BeginOperationInWorld` pays the deployment cost once.
+Arrival at the objective and checkpoint restoration do not debit supply.
+
+For a solo defense of Korona immediately after its capture,
+`BHOperationRoute::Resolve` selects the `FirstLightAttackA` marker.
+The map and director use that same marker. The separate Defense A pad
+at the Western FOB is disconnected from the playable corridor.
+`ABHOpenWorldOperationDirector` checks the insertion floor, stages the
+squad inside security and uses the communications compound's two lanes
+for the counterattack. It suppresses the original guards recreated by
+level travel. The active snapshot retains the defense location and
+`bDefendingCapturedCompound`. Other defense sites keep their existing
+assignment and garrison rules.
+
 The current source already contains the weapon foundation. The next Codex
 slice should not recreate it; manual Blueprint/presentation review and the
 broader authored arsenal remain roadmap work.

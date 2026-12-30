@@ -88,6 +88,7 @@ public:
     FVector GetFriendlySupportCommandLocation() const;
 
     int32 GetLivingFriendlySupportCount() const;
+    TArray<FBHFieldSquadMemberState> CaptureSupportRoster() const;
     bool IsReturningToStaging() const { return bReturningToStaging; }
 
     FBHOpenWorldOperationState CaptureSaveState() const;
@@ -373,9 +374,14 @@ private:
     UPROPERTY()
     TArray<TObjectPtr<ABHEnemySoldier>> TrackedAllies;
 
+    // Soldiers waiting at staging, including those who cannot fit on a smaller order.
+    UPROPERTY(Transient)
+    TArray<FBHFieldSquadMemberState> StagedSupport;
+
     TWeakObjectPtr<ABHDoor> EntryDoor;
     TWeakObjectPtr<class APlayerStart> StagingShelter;
     bool bReturningToStaging = false;
+    bool bDefendingCapturedCompound = false;
     TArray<TWeakObjectPtr<ABHEnemySoldier>> PausedRouteGuards;
 
     UPROPERTY()

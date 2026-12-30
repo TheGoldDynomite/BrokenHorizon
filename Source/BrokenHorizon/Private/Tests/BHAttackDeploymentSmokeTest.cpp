@@ -11,6 +11,7 @@
 #include "BHMissionData.h"
 #include "BHMissionCompleteWidget.h"
 #include "BHOpenWorldOperationDirector.h"
+#include "BHOperationSiteMarker.h"
 #include "BHRifle.h"
 #include "BHSaveSubsystem.h"
 #include "BHWarGameState.h"
@@ -80,10 +81,12 @@ bool IsIsolatedDeploymentRun(UWorld* World, FString& UserDir)
         !FPaths::FileExists(UserDir / TEXT("Door.png")) && !FPaths::FileExists(UserDir / TEXT("Engagement.png")) &&
         !FPaths::FileExists(UserDir / TEXT("Assault.png")) && !FPaths::FileExists(UserDir / TEXT("Securing.png")) &&
         !FPaths::FileExists(UserDir / TEXT("Return.png")) && !FPaths::FileExists(UserDir / TEXT("Debrief.png")) &&
-        !FPaths::FileExists(UserDir / TEXT("Restored.png"));
+        !FPaths::FileExists(UserDir / TEXT("Restored.png")) && !FPaths::FileExists(UserDir / TEXT("Command.png")) &&
+        !FPaths::FileExists(UserDir / TEXT("Next.png")) && !FPaths::FileExists(UserDir / TEXT("Resumed.png")) &&
+        !FPaths::FileExists(UserDir / TEXT("Cold.png"));
 }
 
-struct FAttackDeploymentProbe
+struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
 {
     enum class EStep
     {
@@ -92,7 +95,7 @@ struct FAttackDeploymentProbe
         BackOut, ClearAdmin, AlongAdmin, ReturnToRoad, DoorApproach, CenterDoor, LockedPrompt, LockedCapture,
         UseDoor, OpenDoor, DoorCapture, Crossing, Compound, Engage, ConfirmCasualty, EngagementCapture,
         Assault, AssaultCapture, Reinforcements, Secure, ReturnHUD, ReturnCapture, ReturnWalk, DebriefCapture,
-        ReloadDebrief, RestoredCapture
+        ReloadDebrief, RestoredCapture, Command, CommandCapture, Next, NextCapture, Resume, ResumedCapture
     };
     EStep Step = EStep::Ready;
     TWeakObjectPtr<UWorld> World;
@@ -110,7 +113,9 @@ struct FAttackDeploymentProbe
     const bool bBreach = FParse::Param(FCommandLine::Get(), TEXT("BHAttackBreach"));
     const bool bAssault = bBreach && FParse::Param(FCommandLine::Get(), TEXT("BHCompoundAssault"));
     const bool bDebrief = bAssault && FParse::Param(FCommandLine::Get(), TEXT("BHCompoundDebrief"));
-    const double Deadline = FPlatformTime::Seconds() + (bDebrief ? 225.0 : bAssault ? 120.0 : bBreach ? 90.0 : 60.0);
+    const bool bContinuation = bDebrief && FParse::Param(FCommandLine::Get(), TEXT("BHCampaignContinuation"));
+    const bool bCold = FParse::Param(FCommandLine::Get(), TEXT("BHCampaignColdResume"));
+    const double Deadline = FPlatformTime::Seconds() + (bCold ? 60.0 : bContinuation ? 270.0 : bDebrief ? 225.0 : bAssault ? 120.0 : bBreach ? 90.0 : 60.0);
     TWeakObjectPtr<ABHDoor> Door;
     double ClosedYaw = 0.0;
     FVector DoorHinge;
@@ -156,6 +161,24 @@ struct FAttackDeploymentProbe
     int32 VictoryTurn = 0;
     FString VictoryMessage;
     double RestoredAt = 0.0;
+    bool bActiveLoadFailed = false;
+    TWeakObjectPtr<ABHCharacter> HandoffPlayer;
+    TMap<FName, TWeakObjectPtr<ABHEnemySoldier>> HandoffAllies;
+    FVector AssaultCenter = FVector::ZeroVector;
+    TArray<FBHFieldSquadMemberState> Survivors;
+    struct FInventory
+    {
+        float Health;
+        int32 Magazine, Reserve, Dressings, Medkits;
+        float Armor;
+        int32 Frags, Smoke, Charges;
+    };
+    FInventory ShelterInventory{};
+    FName NextSector, NextSource, NextID;
+    EBHWarPriorityType NextType = EBHWarPriorityType::None;
+    float Cost = 0.f;
+    float ExpectedSupply = 0.f;
+    bool bConfirmedWarning = false;
 
     bool Finish(bool bPassed, const TCHAR* Detail) const
     {
@@ -169,7 +192,8 @@ struct FAttackDeploymentProbe
     {
         TArray<UUserWidget*> Maps;
         UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World.Get(), Maps, UBHWarMapWidget::StaticClass(), true);
-        return Maps.Num() == 1 && Maps[0]->GetOwningPlayer() == Controller.Get() && Maps[0]->HasKeyboardFocus();
+        return Maps.Num() == 1 && Maps[0]->GetOwningPlayer() == Controller.Get() &&
+            Maps[0]->IsVisible() && Maps[0]->HasKeyboardFocus();
     }
 
     void Input(const FKey& Key, EInputEvent Event) const
@@ -430,6 +454,90 @@ struct FAttackDeploymentProbe
         return IsValid(Body) && Body->IsVisible() && Body->GetText().ToString() == VictoryMessage;
     }
 
+    bool SameCampaign(const UBHWarSubsystem* War) const
+    {
+        const auto Progress = War->GetCampaignProgression();
+        return War->GetSectorState(TEXT("KoronaCrossroads")).Owner == EBHWarFaction::Friendly &&
+            War->GetTurnNumber() == VictoryTurn && War->GetPrioritySectorID() == NextSector &&
+            War->GetPriorityType() == NextType && Progress.CompletedOperations == Victory.CompletedOperations &&
+            Progress.SuccessfulOperations == Victory.SuccessfulOperations && Progress.CampaignMerit == Victory.CampaignMerit &&
+            FBHOperationAfterActionRecord::StaticStruct()->CompareScriptStruct(&Progress.LastAfterAction, &Victory.LastAfterAction, 0);
+    }
+
+    bool CheckCarry(const TCHAR* Stage, ABHCharacter* Pawn, bool bLive, bool bShelter = false)
+    {
+        const auto* Health = Pawn->GetHealthComponent();
+        const auto* Weapon = Pawn->GetWeaponComponent();
+        const auto* Injury = Pawn->GetInjuryComponent();
+        if (!IsValid(Health) || !IsValid(Weapon) || !IsValid(Injury)) { return Finish(false, TEXT("inventory_missing")); }
+        const FInventory Current{Health->GetCurrentHealth(), Weapon->GetMagazineAmmo(), Weapon->GetReserveAmmo(),
+            Injury->GetFieldDressingCount(), Injury->GetMedkitCount(), Injury->GetBodyArmorDurability(),
+            Pawn->GetFragGrenadeCount(), Pawn->GetSmokeGrenadeCount(), Pawn->GetEngineeringChargeCount()};
+        const bool bKeycard = Pawn->HasKeycard(TEXT("RedKeycard")) &&
+            Pawn->GetCollectedKeycardPersistenceIDs().Contains(FName(TEXT("FirstLightRedKeycard")));
+        const auto Roster = Pawn->GetOperationSupportRoster();
+        // For a fresh process the runner compares these records to the original resumed stage.
+        if (bShelter || bCold)
+        {
+            ShelterInventory = Current;
+            Survivors = Roster;
+        }
+        UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=inventory stage=%s health=%.2f magazine=%d reserve=%d dressings=%d medkits=%d support=%d field=%d armor=%.2f frag=%d smoke=%d charges=%d keycard=%d"),
+            Stage, Current.Health, Current.Magazine, Current.Reserve, Current.Dressings, Current.Medkits,
+            Roster.Num(), Pawn->GetFieldSquadMemberStates().Num(), Current.Armor, Current.Frags, Current.Smoke, Current.Charges, bKeycard);
+        if (!bKeycard) { return Finish(false, TEXT("admin_keycard_missing")); }
+        if (Health->IsDead() || !FMath::IsNearlyEqual(Current.Health, ShelterInventory.Health) ||
+            Current.Magazine != ShelterInventory.Magazine || Current.Reserve != ShelterInventory.Reserve ||
+            Current.Dressings != ShelterInventory.Dressings || Current.Medkits != ShelterInventory.Medkits ||
+            !FMath::IsNearlyEqual(Current.Armor, ShelterInventory.Armor) || Current.Frags != ShelterInventory.Frags ||
+            Current.Smoke != ShelterInventory.Smoke || Current.Charges != ShelterInventory.Charges)
+        {
+            return Finish(false, TEXT("player_inventory_changed"));
+        }
+        if (Roster.Num() != 2 || Pawn->GetLivingFieldSquadCount() != 0 || !Pawn->GetFieldSquadMemberStates().IsEmpty())
+        {
+            return Finish(false, TEXT("unexpected_squad_size"));
+        }
+        TSet<FName> Seen;
+        for (const auto& Member : Roster)
+        {
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=carry stage=%s actor=%s health=%.2f magazine=%d reserve=%d grenades=%d archetype=%d"),
+                Stage, *Member.MemberID.ToString(), Member.Health, Member.MagazineAmmo, Member.ReserveAmmo,
+                Member.FragGrenades, static_cast<int32>(Member.Archetype));
+            const auto* Expected = Survivors.FindByPredicate([&](const auto& S) { return S.MemberID == Member.MemberID; });
+            if (!Expected || Member.MemberID.IsNone() || Seen.Contains(Member.MemberID) || Member.bIncapacitated ||
+                Member.Health <= 0.f || !FMath::IsNearlyEqual(Member.Health, Expected->Health) ||
+                Member.Archetype != Expected->Archetype || Member.MagazineAmmo != Expected->MagazineAmmo ||
+                Member.ReserveAmmo != Expected->ReserveAmmo || Member.FragGrenades != Expected->FragGrenades)
+            {
+                return Finish(false, TEXT("support_roster_changed"));
+            }
+            Seen.Add(Member.MemberID);
+        }
+        if (!bLive) { return true; }
+        HandoffAllies.Reset();
+        for (TActorIterator<ABHEnemySoldier> It(Pawn->GetWorld()); It; ++It)
+        {
+            const auto* Ally = *It;
+            if (Ally->GetCombatFaction() != EBHCombatFaction::Friendly || Ally->IsDead()) { continue; }
+            const FName ID = Ally->GetFieldOperativeID();
+            const auto* Member = Roster.FindByPredicate([ID](const auto& S) { return S.MemberID == ID; });
+            if (!Member || Seen.Remove(ID) != 1 || Ally->IsIncapacitated() || !IsValid(Ally->GetHealthComponent()) ||
+                !FMath::IsNearlyEqual(Ally->GetHealthComponent()->GetCurrentHealth(), Member->Health) ||
+                Ally->GetCombatantArchetype() != Member->Archetype || Ally->GetCurrentMagazineAmmo() != Member->MagazineAmmo ||
+                Ally->GetCurrentReserveAmmo() != Member->ReserveAmmo || Ally->GetCurrentFragGrenades() != Member->FragGrenades ||
+                (bShelter && !Squad.ContainsByPredicate([Ally](const auto& S) { return S.Soldier.Get() == Ally; })))
+            {
+                UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=unexpected_ally actor=%s id=%s"),
+                    *Ally->GetName(), *ID.ToString());
+                return Finish(false, TEXT("support_actor_mismatch"));
+            }
+            HandoffAllies.Add(ID, *It);
+        }
+        HandoffPlayer = Pawn;
+        return Seen.IsEmpty() || Finish(false, TEXT("support_actor_missing"));
+    }
+
     bool PollRestoredDebrief()
     {
         if (!ReloadGame.IsValid()) { return Finish(false, TEXT("reload_game_instance_lost")); }
@@ -441,7 +549,7 @@ struct FAttackDeploymentProbe
             return Finish(false, TEXT("unexpected_reload_destination"));
         }
         APlayerController* PC = Loaded->GetFirstPlayerController();
-        const auto* Pawn = IsValid(PC) ? Cast<ABHCharacter>(PC->GetPawn()) : nullptr;
+        auto* Pawn = IsValid(PC) ? Cast<ABHCharacter>(PC->GetPawn()) : nullptr;
         if (!IsValid(Pawn) || !Pawn->IsMissionComplete())
         {
             return FPlatformTime::Seconds() - StepStarted < 30.0 || Finish(false, TEXT("terminal_restore_timeout"));
@@ -476,6 +584,14 @@ struct FAttackDeploymentProbe
             *Report.OperationID.ToString(), bSuccess, bMission, bMessage, bWidget, bWar, War->GetTurnNumber(),
             Progress.CompletedOperations, Progress.SuccessfulOperations, ActiveDirectors);
         if (!bSuccess) { return Finish(false, TEXT("restored_debrief_mismatch")); }
+        if (bContinuation)
+        {
+            if (!SameCampaign(War)) { return Finish(false, TEXT("restored_campaign_changed")); }
+            if (!CheckCarry(TEXT("restored"), Pawn, false)) { return false; }
+            World = Loaded;
+            Controller = PC;
+            Player = Pawn;
+        }
         FScreenshotRequest::RequestScreenshot(UserDir / TEXT("Restored.png"), true, false);
         Step = EStep::RestoredCapture;
         return true;
@@ -491,6 +607,8 @@ struct FAttackDeploymentProbe
         if (!IsValid(War) || !IsValid(Save)) { return Finish(false, TEXT("missing_debrief_subsystems")); }
         Victory = War->GetCampaignProgression();
         VictoryTurn = War->GetTurnNumber();
+        NextSector = War->GetPrioritySectorID();
+        NextType = War->GetPriorityType();
         VictoryMessage = Player->GetMissionCompleteMessage().ToString();
         const auto& Report = Victory.LastAfterAction;
         const bool bWar = !War->HasCommittedOperation() &&
@@ -501,7 +619,8 @@ struct FAttackDeploymentProbe
             Report.EnemyRouted == State.EnemyRoutedCount;
         const bool bSaved = Save->HasValidSaveGame();
         const bool bMission = Player->IsMissionComplete() && !Player->IsMissionFailed() &&
-            Player->GetMissionCompleteMessage().ToString().StartsWith(TEXT("STAGING SHELTER // SQUAD RETURNED 2 // LOSSES 0"));
+            VictoryMessage.Contains(TEXT("STAGING SHELTER // SQUAD RETURNED 2 // LOSSES 0")) &&
+            VictoryMessage.Contains(TEXT("NEXT DEPLOYMENT // RETURNING SUPPORT 2"));
         const double PlayerDistance = FVector::Dist2D(Player->GetActorLocation(), StartLocation);
         int32 Returned = 0;
         for (const auto& Member : Squad)
@@ -524,6 +643,7 @@ struct FAttackDeploymentProbe
             *Snapshot.OperationID.ToString(), bSuccess, bMission, bWar, bSaved, Returned, State.FriendlySupportCasualties,
             State.EnemyCasualties, State.EnemyRoutedCount, State.LivingEnemyCount, State.CurrentWave, PlayerDistance, bWidget, ExpectedHostiles);
         if (!bSuccess) { return Finish(false, TEXT("debrief_contract_failed")); }
+        if (bContinuation && !CheckCarry(TEXT("shelter"), Player.Get(), true, true)) { return false; }
         FScreenshotRequest::RequestScreenshot(UserDir / TEXT("Debrief.png"), true, false);
         Step = EStep::DebriefCapture;
         return true;
@@ -583,8 +703,315 @@ struct FAttackDeploymentProbe
         }
     }
 
+    bool PressEnter(EStep NextStep)
+    {
+        const FKeyEvent Enter(EKeys::Enter, FModifierKeysState(), 0u, false, 13, 13);
+        const bool bHandled = FSlateApplication::Get().ProcessKeyDownEvent(Enter);
+        FSlateApplication::Get().ProcessKeyUpEvent(Enter);
+        Step = NextStep;
+        StepStarted = FPlatformTime::Seconds();
+        if (!bHandled) { return Finish(false, TEXT("continuation_enter_unhandled")); }
+        if (NextStep == EStep::Next)
+        {
+            const auto* War = ReloadGame->GetSubsystem<UBHWarSubsystem>();
+            if (!IsValid(War) || !Player.IsValid()) { return Finish(false, TEXT("deployment_handoff_lost")); }
+            // A warning can consume the first Enter. On commit, measure loadouts before AI can fire.
+            if (War->HasCommittedOperation())
+            {
+                NextID = War->GetCommittedOperationID();
+                return CheckCarry(TEXT("next"), Player.Get(), true);
+            }
+        }
+        return true;
+    }
+
+    static bool GroundedOnFoot(const ACharacter* Unit)
+    {
+        const auto* Movement = Unit->GetCharacterMovement();
+        return !Unit->GetAttachParentActor() && IsValid(Movement) &&
+            Movement->IsMovingOnGround() && Movement->CurrentFloor.IsWalkableFloor();
+    }
+
+    bool CheckCompoundActors(const TCHAR* Stage, UWorld* InWorld) const
+    {
+        int32 Allies = 0;
+        int32 Hostiles = 0;
+        bool bValid = true;
+        for (TActorIterator<ABHEnemySoldier> It(InWorld); It; ++It)
+        {
+            if (It->IsDead()) { continue; }
+            const bool bActive = It->IsOperationGarrisonActive();
+            if (It->IsFirstLightRouteGuard() || It->ActorHasTag(TEXT("BH_Auto_AttackA_Garrison")))
+            {
+                if (bActive || !It->IsHidden() || It->GetActorEnableCollision())
+                {
+                    UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=stale_guard stage=%s actor=%s active=%d hidden=%d collision=%d"),
+                        Stage, *It->GetName(), bActive, It->IsHidden(), It->GetActorEnableCollision());
+                    bValid = false;
+                }
+                continue;
+            }
+            if (!bActive) { continue; }
+            const bool bAlly = It->GetCombatFaction() == EBHCombatFaction::Friendly;
+            const FVector Location = It->GetActorLocation();
+            const double Distance = FVector::Dist2D(Location, AssaultCenter);
+            const bool bGrounded = GroundedOnFoot(*It);
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=defense_actor stage=%s actor=%s ally=%d x=%.1f y=%.1f distance_m=%.2f grounded=%d"),
+                Stage, *It->GetName(), bAlly, Location.X, Location.Y, Distance / 100.0, bGrounded);
+            bValid &= !It->IsHidden() && !It->IsIncapacitated();
+            if (bAlly)
+            {
+                ++Allies;
+                bValid &= bGrounded && Distance <= 1800.0 &&
+                    HandoffAllies.FindRef(It->GetFieldOperativeID()).Get() == *It;
+            }
+            else
+            {
+                // First Light's compound floor spans X 4800..7400 between the walls at Y +/-900.
+                ++Hostiles;
+                bValid &= It->GetCombatFaction() == EBHCombatFaction::Hostile &&
+                    Location.X >= 4800.0 && Location.X <= 7400.0 && FMath::Abs(Location.Y) <= 900.0;
+            }
+        }
+        return bValid && Allies == 2 && Hostiles == 2;
+    }
+
+    bool PollGroundedOrder(ABHCharacter* Pawn, const UBHWarSubsystem* War, bool bResumed, double SinceHandoff)
+    {
+        if (SinceHandoff < 0.15) { return true; }
+        if (HandoffPlayer.Get() != Pawn || HandoffAllies.Num() != 2) { return Finish(false, TEXT("handoff_squad_lost")); }
+        int32 Grounded = GroundedOnFoot(Pawn) ? 1 : 0;
+        for (const auto& Ally : HandoffAllies)
+        {
+            if (!Ally.Value.IsValid()) { return Finish(false, TEXT("handoff_ally_lost")); }
+            Grounded += GroundedOnFoot(Ally.Value.Get()) ? 1 : 0;
+        }
+        if (SinceHandoff > 1.5)
+        {
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=settle_timeout grounded=%d elapsed=%.3f"), Grounded, SinceHandoff);
+            return Finish(false, TEXT("handoff_grounding_timeout"));
+        }
+        return Grounded < 3 || VerifyNextOrder(Pawn, War, bResumed);
+    }
+
+    bool VerifyNextOrder(ABHCharacter* Pawn, const UBHWarSubsystem* War, bool bResumed)
+    {
+        const TCHAR* Stage = bCold ? TEXT("cold") : bResumed ? TEXT("resumed") : TEXT("next");
+        const auto State = Pawn->GetOpenWorldOperationState();
+        const auto Progress = War->GetCampaignProgression();
+        const auto Objective = Pawn->GetCurrentObjectiveID();
+        const float Supply = War->GetSectorState(NextSource).Supply;
+        const FName Committed = War->GetCommittedOperationID();
+        int32 ActiveCount = 0;
+        int32 Support = 0;
+        FVector DefenseCenter = FVector::ZeroVector;
+        for (TActorIterator<ABHOpenWorldOperationDirector> It(Pawn->GetWorld()); It; ++It)
+        {
+            if (!It->IsOperationInProgress()) { continue; }
+            ++ActiveCount;
+            DefenseCenter = It->GetOperationCenter();
+            if (It->IsOperationActivated()) { Support += It->GetLivingFriendlySupportCount(); }
+        }
+        const double PlayerDistance = FVector::Dist2D(Pawn->GetActorLocation(), AssaultCenter);
+        const bool bGrounded = GroundedOnFoot(Pawn);
+        const bool bCompound = CheckCompoundActors(Stage, Pawn->GetWorld()) && DefenseCenter.Equals(AssaultCenter, 1.0) &&
+            bGrounded && PlayerDistance <= 1800.0 && State.CurrentWave == 1 && State.DefenseWaveCount == 3 &&
+            !State.bWaitingForWave && State.LivingEnemyCount == 2;
+        const auto* PC = Pawn->GetWorld()->GetFirstPlayerController();
+        const bool bControls = Pawn->InputEnabled() && !PC->IsMoveInputIgnored() && !PC->IsLookInputIgnored();
+        const bool bOrder = SameCampaign(War) && War->HasCommittedOperation() && !Committed.IsNone() &&
+            NextSector == FName(TEXT("KoronaCrossroads")) && NextType == EBHWarPriorityType::Defend &&
+            Committed != OperationID && Committed == NextID && War->GetCommittedOperationSectorID() == NextSector &&
+            War->GetCommittedOperationType() == NextType && War->GetCommittedOperationSupplySourceSectorID() == NextSource &&
+            FMath::IsNearlyEqual(Supply, ExpectedSupply, 0.01f);
+        const bool bLive = bCompound && bControls && Pawn->IsRuntimeWarOperation() && !Pawn->IsWarMapOpen() &&
+            !Pawn->IsMissionComplete() && !Pawn->IsMissionFailed() && Objective == BHObjectiveIds::EliminateGuard &&
+            Pawn->GetAssignedWarSectorID() == NextSector && Pawn->GetAssignedWarPriorityType() == NextType &&
+            Pawn->GetAssignedWarSupplySourceSectorID() == NextSource && State.bHasSnapshot && State.bOperationActivated &&
+            State.OperationID == NextID && ActiveCount == 1 && Support == 2 && State.LivingAllyCount == 2;
+        if (HandoffPlayer.Get() != Pawn || HandoffAllies.Num() != 2 || Pawn->GetLivingFieldSquadCount() != 0 ||
+            !Pawn->GetFieldSquadMemberStates().IsEmpty() || !IsValid(Pawn->GetHealthComponent()) || Pawn->GetHealthComponent()->IsDead())
+        {
+            return Finish(false, TEXT("deployment_handoff_changed"));
+        }
+        UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=%s operation=%s sector=%s type=%d source=%s cost=%.2f supply=%.2f turn=%d completed=%d successful=%d merit=%d support=%d field=%d objective=%s directors=%d success=%d order=%d controls=%d active=%d hostiles=%d wave=%d waves=%d grounded=%d distance_m=%.2f compound=%d center=%s assault_center=%s"),
+            Stage, *Committed.ToString(), *Pawn->GetAssignedWarSectorID().ToString(), static_cast<int32>(Pawn->GetAssignedWarPriorityType()),
+            *War->GetCommittedOperationSupplySourceSectorID().ToString(), Cost, Supply, War->GetTurnNumber(),
+            Progress.CompletedOperations, Progress.SuccessfulOperations, Progress.CampaignMerit, Support, Pawn->GetLivingFieldSquadCount(),
+            *Objective.ToString(), ActiveCount, bOrder && bLive, bOrder, bControls, State.bOperationActivated, State.LivingEnemyCount,
+            State.CurrentWave, State.DefenseWaveCount, bGrounded, PlayerDistance / 100.0, bCompound,
+            *DefenseCenter.ToCompactString(), *AssaultCenter.ToCompactString());
+        if (!bOrder || !bLive) { return Finish(false, bResumed ? TEXT("resumed_order_mismatch") : TEXT("next_order_mismatch")); }
+        FScreenshotRequest::RequestScreenshot(UserDir / (bCold ? TEXT("Cold.png") : bResumed ? TEXT("Resumed.png") : TEXT("Next.png")), true, false);
+        Step = bResumed ? EStep::ResumedCapture : EStep::NextCapture;
+        return true;
+    }
+
+    bool LoadActiveOrder()
+    {
+        auto* Save = ReloadGame->GetSubsystem<UBHSaveSubsystem>();
+        Step = EStep::Resume;
+        StepStarted = FPlatformTime::Seconds();
+        RestoredAt = 0.0;
+        const FGuid Request = FGuid::NewGuid();
+        const TWeakPtr<FAttackDeploymentProbe> WeakProbe = AsShared();
+        auto Completion = FBHLoadProgressCompletion::CreateWeakLambda(ReloadGame.Get(),
+            [WeakProbe, Request](FGuid Completed, EBHLoadProgressResult Result, FName, UWorld* Applied)
+            {
+                const auto Probe = WeakProbe.Pin();
+                if (!Probe || Probe->Step != EStep::Resume) { return; }
+                auto* PC = IsValid(Applied) ? Applied->GetFirstPlayerController() : nullptr;
+                auto* Pawn = IsValid(PC) ? Cast<ABHCharacter>(PC->GetPawn()) : nullptr;
+                if (Completed != Request || Result != EBHLoadProgressResult::Applied || !IsValid(Pawn) ||
+                    Applied == Probe->World.Get() || Applied->GetGameInstance() != Probe->ReloadGame.Get() ||
+                    Applied->GetNetMode() != NM_Standalone || Pawn == Probe->Player.Get() || !Pawn->IsRuntimeWarOperation())
+                {
+                    Probe->bActiveLoadFailed = true;
+                    Probe->Finish(false, TEXT("active_load_not_applied"));
+                    return;
+                }
+                Probe->RestoredAt = FPlatformTime::Seconds();
+                Probe->bActiveLoadFailed = !Probe->CheckCarry(Probe->bCold ? TEXT("cold") : TEXT("resumed"), Pawn, true);
+            });
+        if (!IsValid(Save) || !Save->PrepareLoadProgress(Request, MoveTemp(Completion)))
+        {
+            return Finish(false, TEXT("active_load_rejected"));
+        }
+        return Save->StartPreparedLoad(Request) || (!bActiveLoadFailed && Finish(false, TEXT("active_load_start_failed")));
+    }
+
+    bool BeginColdResume(ABHCharacter* Pawn)
+    {
+        ReloadGame = World->GetGameInstance();
+        const auto* War = ReloadGame.IsValid() ? ReloadGame->GetSubsystem<UBHWarSubsystem>() : nullptr;
+        if (!bContinuation || !IsValid(War)) { return Finish(false, TEXT("cold_fixture_incomplete")); }
+        Player = Pawn;
+        NextSector = War->GetCommittedOperationSectorID();
+        NextType = War->GetCommittedOperationType();
+        NextID = War->GetCommittedOperationID();
+        NextSource = War->GetCommittedOperationSupplySourceSectorID();
+        Cost = War->GetOperationSupplyCost(NextSector, NextType);
+        ExpectedSupply = War->GetSectorState(NextSource).Supply;
+        Victory = War->GetCampaignProgression();
+        VictoryTurn = War->GetTurnNumber();
+        const auto& Report = Victory.LastAfterAction;
+        OperationID = Report.OperationID;
+        UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=cold_start operation=%s turn=%d completed=%d successful=%d merit=%d supply=%.2f previous=%s"),
+            *NextID.ToString(), VictoryTurn, Victory.CompletedOperations, Victory.SuccessfulOperations, Victory.CampaignMerit,
+            ExpectedSupply, *OperationID.ToString());
+        if (!War->HasCommittedOperation() || NextSector != TEXT("KoronaCrossroads") || NextType != EBHWarPriorityType::Defend ||
+            NextID.IsNone() || NextSource.IsNone() || !SameCampaign(War) || VictoryTurn < 1 ||
+            Victory.CompletedOperations != 1 || Victory.SuccessfulOperations != 1 || Victory.CampaignMerit <= 0 ||
+            OperationID.IsNone() || OperationID == NextID || !Report.bSucceeded || Report.SectorID != NextSector ||
+            Report.OperationType != EBHWarPriorityType::Attack || Report.FriendlyCasualties != 0)
+        {
+            return Finish(false, TEXT("cold_campaign_mismatch"));
+        }
+        for (TActorIterator<ABHOperationSiteMarker> It(World.Get()); It; ++It)
+        {
+            if (It->GetOperationSitePersistenceID() == TEXT("FirstLightAttackA"))
+            {
+                AssaultCenter = It->GetActorLocation();
+                return LoadActiveOrder();
+            }
+        }
+        return Finish(false, TEXT("cold_compound_missing"));
+    }
+
+    bool PollContinuation()
+    {
+        if (!ReloadGame.IsValid() || !FSlateApplication::IsInitialized()) { return Finish(false, TEXT("continuation_game_lost")); }
+        const auto Captured = [&](const TCHAR* File)
+        {
+            return !FScreenshotRequest::IsScreenshotRequested() && IFileManager::Get().FileSize(*(UserDir / File)) > 0;
+        };
+        if (Step == EStep::ResumedCapture)
+        {
+            return !Captured(bCold ? TEXT("Cold.png") : TEXT("Resumed.png")) ||
+                Finish(true, bCold ? TEXT("korona_cold_resume") : TEXT("korona_campaign_continuation"));
+        }
+        const double Now = FPlatformTime::Seconds();
+        const double Elapsed = Now - StepStarted;
+        UWorld* Current = ReloadGame->GetWorld();
+        const bool bResuming = Step == EStep::Resume;
+        if (bResuming && (!IsValid(Current) || Current == World.Get() || !Current->HasBegunPlay()))
+        {
+            return Elapsed < 30.0 || Finish(false, TEXT("next_travel_timeout"));
+        }
+        if (!IsValid(Current) || Current->GetGameInstance() != ReloadGame.Get() || Current->GetNetMode() != NM_Standalone ||
+            Current->GetOutermost()->GetName() != TEXT("/Game/BrokenHorizon/Maps/L_FirstLight_Graybox"))
+        {
+            return Finish(false, TEXT("unexpected_continuation_world"));
+        }
+        auto* PC = Current->GetFirstPlayerController();
+        auto* Pawn = IsValid(PC) ? Cast<ABHCharacter>(PC->GetPawn()) : nullptr;
+        auto* War = ReloadGame->GetSubsystem<UBHWarSubsystem>();
+        if (!IsValid(Pawn) || Pawn->GetController() != PC || !PC->IsLocalController() || !IsValid(War))
+        {
+            return (bResuming && Elapsed < 30.0) || Finish(false, TEXT("continuation_player_missing"));
+        }
+        if (bResuming)
+        {
+            if (RestoredAt == 0.0 || !Pawn->IsRuntimeWarOperation() || Pawn == Player.Get())
+            {
+                return Elapsed < 30.0 || Finish(false, TEXT("active_order_not_restored"));
+            }
+            return PollGroundedOrder(Pawn, War, true, Now - RestoredAt);
+        }
+        if (Current != World.Get() || Pawn != Player.Get() || PC != Controller.Get())
+        {
+            return Finish(false, TEXT("unexpected_travel_before_next_load"));
+        }
+        if (Step == EStep::Command)
+        {
+            if (Elapsed < 0.45) { return true; }
+            if (!Pawn->IsWarMapOpen() || !MapFocused() || !PC->IsMoveInputIgnored() || !PC->IsLookInputIgnored() ||
+                !Pawn->IsOperationDebriefAcknowledged() || Pawn->IsMissionComplete() || Pawn->IsRuntimeWarOperation() ||
+                !SameCampaign(War) || War->HasCommittedOperation())
+            {
+                return Finish(false, TEXT("command_state_mismatch"));
+            }
+            if (!CheckCarry(TEXT("command"), Pawn, false)) { return false; }
+            NextSource = War->GetOperationSupplySource(NextSector, NextType);
+            Cost = War->GetOperationSupplyCost(NextSector, NextType);
+            const float SupplyBefore = War->GetSectorState(NextSource).Supply;
+            ExpectedSupply = SupplyBefore - Cost;
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=command sector=%s type=%d source=%s cost=%.2f supply=%.2f turn=%d merit=%d support=2 field=0"),
+                *NextSector.ToString(), static_cast<int32>(NextType), *NextSource.ToString(), Cost,
+                SupplyBefore, War->GetTurnNumber(), War->GetCampaignProgression().CampaignMerit);
+            if (NextSector.IsNone() || NextSource.IsNone() || Cost <= 0.f || !War->CanFundOperation(NextSector, NextType) ||
+                (NextType != EBHWarPriorityType::Attack && NextType != EBHWarPriorityType::Defend && NextType != EBHWarPriorityType::Raid))
+            {
+                return Finish(false, TEXT("priority_not_funded_combat"));
+            }
+            FScreenshotRequest::RequestScreenshot(UserDir / TEXT("Command.png"), true, false);
+            Step = EStep::CommandCapture;
+            return true;
+        }
+        if (Step == EStep::CommandCapture)
+        {
+            if (!Captured(TEXT("Command.png"))) { return true; }
+            return MapFocused() && Pawn->IsWarMapOpen() ? PressEnter(EStep::Next) : Finish(false, TEXT("command_focus_lost"));
+        }
+        if (Step == EStep::Next)
+        {
+            if (Elapsed < 0.15) { return true; }
+            // A depleted loadout can require a second Enter while the strategic map retains focus.
+            if (!bConfirmedWarning && !War->HasCommittedOperation() && Pawn->IsWarMapOpen() && MapFocused())
+            {
+                bConfirmedWarning = true;
+                return PressEnter(EStep::Next);
+            }
+            return PollGroundedOrder(Pawn, War, false, Elapsed);
+        }
+        if (!Captured(TEXT("Next.png"))) { return true; }
+        UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=reload_next operation=%s"), *NextID.ToString());
+        return LoadActiveOrder();
+    }
+
     bool Poll(float)
     {
+        if (bActiveLoadFailed) { return false; }
         if (FPlatformTime::Seconds() >= Deadline) { return Finish(false, TEXT("timeout")); }
         // The core ticker survives map travel. Never poll the old world or its pawns after LoadProgress.
         if (Step == EStep::ReloadDebrief) { return PollRestoredDebrief(); }
@@ -592,8 +1019,12 @@ struct FAttackDeploymentProbe
         {
             if (FScreenshotRequest::IsScreenshotRequested() ||
                 IFileManager::Get().FileSize(*(UserDir / TEXT("Restored.png"))) <= 0) { return true; }
-            return Finish(true, TEXT("korona_attack_a_debrief"));
+            if (!bContinuation) { return Finish(true, TEXT("korona_attack_a_debrief")); }
+            if (!World.IsValid() || !Controller.IsValid() || !FSlateApplication::IsInitialized() ||
+                !HasVisibleDebrief(World.Get(), Controller.Get())) { return Finish(false, TEXT("restored_widget_lost")); }
+            return PressEnter(EStep::Command);
         }
+        if (Step >= EStep::Command) { return PollContinuation(); }
         if (!World.IsValid() || !FSlateApplication::IsInitialized()) { return Finish(false, TEXT("world_or_slate_lost")); }
         APlayerController* PC = World->GetFirstPlayerController();
         ABHCharacter* Pawn = IsValid(PC) ? Cast<ABHCharacter>(PC->GetPawn()) : nullptr;
@@ -669,6 +1100,7 @@ struct FAttackDeploymentProbe
         switch (Step)
         {
         case EStep::Ready:
+            if (bCold) { return BeginColdResume(Pawn); }
             if (Now < 1.0 || !bGrounded || !bControls || Weapon->GetMagazineAmmo() <= 0) { return true; }
             if (Pawn->IsWarMapOpen() || Pawn->IsRuntimeWarOperation()) { return Finish(false, TEXT("not_fresh")); }
             Player = Pawn;
@@ -722,7 +1154,8 @@ struct FAttackDeploymentProbe
             if (bAssault && !CheckTutorialGuards(TEXT("deployed"), InitialHostiles)) { return false; }
             ActivatedAt = Now;
             StartLocation = Pawn->GetActorLocation();
-            StartDistance = FVector::Dist2D(StartLocation, Director->GetOperationCenter());
+            AssaultCenter = Director->GetOperationCenter();
+            StartDistance = FVector::Dist2D(StartLocation, AssaultCenter);
             LogPosition(TEXT("spawn"));
             Input(EKeys::D, IE_Pressed);
             Step = EStep::Sidestep;
@@ -1283,6 +1716,12 @@ struct FAttackDeploymentProbe
         case EStep::DebriefCapture:
         case EStep::ReloadDebrief:
         case EStep::RestoredCapture:
+        case EStep::Command:
+        case EStep::CommandCapture:
+        case EStep::Next:
+        case EStep::NextCapture:
+        case EStep::Resume:
+        case EStep::ResumedCapture:
             return true;
         }
         StepStarted = Now;

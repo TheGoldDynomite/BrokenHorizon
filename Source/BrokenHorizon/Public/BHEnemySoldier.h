@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "BHCombatantArchetype.h"
 #include "BHEnemySoldier.generated.h"
 
 class ABHPatrolPoint;
@@ -18,14 +19,6 @@ class USoundBase;
 class UTextRenderComponent;
 class UStaticMeshComponent;
 struct FHitResult;
-
-UENUM(BlueprintType)
-enum class EBHCombatantArchetype : uint8
-{
-    Rifleman,
-    Scout,
-    Gunner
-};
 
 USTRUCT(BlueprintType)
 struct BROKENHORIZON_API FBHCombatantArchetypeProfile

@@ -565,6 +565,10 @@ FBHWarOperationForcePackage BHWarOperationRules::BuildForcePackage(
         );
     }
 
+    // Veterans can fill the normal team even at a newly captured site with a
+    // small garrison. They occupy existing slots and raids still use one scout.
+    Package.FriendlySupportCount = FMath::Max(Package.FriendlySupportCount,
+        FMath::Min(Tuning.ReturningSupportCount, Tuning.MaximumFriendlySupport));
     if (OperationType == EBHWarPriorityType::Raid)
     {
         Package.FriendlySupportCount = FMath::Min(

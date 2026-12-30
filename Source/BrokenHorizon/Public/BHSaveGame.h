@@ -13,7 +13,7 @@ class UBHMissionData;
 namespace BHSave
 {
     inline constexpr int32 MinimumCompatibleSchemaVersion = 1;
-    inline constexpr int32 CurrentSchemaVersion = 61;
+    inline constexpr int32 CurrentSchemaVersion = 62;
 }
 
 USTRUCT(BlueprintType)
@@ -316,6 +316,10 @@ public:
         Category = "Persistent War|Field Squad"
     )
     TArray<FBHFieldSquadMemberState> FieldSquadMemberStates;
+
+    // Directive support occupies the operation's existing slots, separately from recruits.
+    UPROPERTY(SaveGame)
+    TArray<FBHFieldSquadMemberState> OperationSupportRoster;
 
     UPROPERTY(
         VisibleAnywhere,

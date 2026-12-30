@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "CoreMinimal.h"
+#include "BHCombatantArchetype.h"
 #include "BHWarTypes.generated.h"
 
 UENUM(BlueprintType)
@@ -63,6 +64,9 @@ struct BROKENHORIZON_API FBHFieldSquadMemberState
         Category = "Persistent War|Field Squad"
     )
     FName MemberID = NAME_None;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "Persistent War|Field Squad")
+    EBHCombatantArchetype Archetype = EBHCombatantArchetype::Rifleman;
 
     UPROPERTY(
         VisibleAnywhere,
@@ -289,6 +293,9 @@ struct BROKENHORIZON_API FBHOpenWorldOperationState
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "War")
     bool bReturningToStaging = false;
 
+    UPROPERTY(SaveGame)
+    bool bDefendingCapturedCompound = false;
+
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "War")
     bool bRaidTargetSabotaged = false;
 
@@ -327,6 +334,11 @@ struct BROKENHORIZON_API FBHOpenWorldOperationState
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "War")
     int32 LivingAllyCount = 0;
+
+    // Active roster includes mobile soldiers without ammunition and casualties awaiting aid.
+    // Older snapshots have only LivingAllyCount.
+    UPROPERTY(SaveGame)
+    int32 DeployedSupportCount = -1;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "War")
     int32 FriendlySupportCasualties = 0;

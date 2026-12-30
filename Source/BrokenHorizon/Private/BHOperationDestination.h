@@ -15,6 +15,7 @@ struct FBHOperationDestination
     FName Family;
     FName Variation;
     bool bAuthored = false;
+    bool bDefendingCapturedCompound = false;
 
     bool IsWithinActivationRange(float DistanceCentimeters) const;
 };

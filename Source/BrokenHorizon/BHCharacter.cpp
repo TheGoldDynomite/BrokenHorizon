@@ -9970,6 +9970,7 @@ ABHCharacter::GetFieldSquadMemberStates() const
         FBHFieldSquadMemberState& MemberState =
             MemberStates.AddDefaulted_GetRef();
         MemberState.MemberID = Member->GetFieldOperativeID();
+        MemberState.Archetype = Member->GetCombatantArchetype();
         MemberState.MagazineAmmo =
             Member->GetCurrentMagazineAmmo();
         MemberState.ReserveAmmo =
@@ -12265,12 +12266,18 @@ bool ABHCharacter::BeginOperationInWorld(
         AssignedWarPriorityType;
     const bool bRestoreDeploymentMap =
         bWarMapOpen && bWarMapDeploymentMode;
+    const FTransform BeforeDeployment = GetActorTransform();
+    const FRotator BeforeDeploymentView = GetControlRotation();
+    const bool bPreviousAcknowledgement = bOperationDebriefAcknowledged;
     bool bCommittedThisDeployment = false;
 
     const auto RollBackDeployment =
         [this,
          WarSubsystem,
          &bCommittedThisDeployment,
+         BeforeDeployment,
+         BeforeDeploymentView,
+         bPreviousAcknowledgement,
          bPreviousRuntimeWarOperation,
          PreviousAssignedWarSectorID,
          PreviousAssignedWarSupplySourceSectorID,
@@ -12292,6 +12299,15 @@ bool ABHCharacter::BeginOperationInWorld(
 
             bRuntimeWarOperation =
                 bPreviousRuntimeWarOperation;
+            bOperationDebriefAcknowledged = bPreviousAcknowledgement;
+            if (!GetActorTransform().Equals(BeforeDeployment))
+            {
+                SetActorTransform(BeforeDeployment, false, nullptr, ETeleportType::TeleportPhysics);
+                if (IsValid(GetController()))
+                {
+                    GetController()->SetControlRotation(BeforeDeploymentView);
+                }
+            }
             AssignedWarSectorID =
                 PreviousAssignedWarSectorID;
             AssignedWarSupplySourceSectorID =
@@ -12663,6 +12679,33 @@ ABHCharacter::GetOpenWorldOperationState() const
         IsValid(OpenWorldOperationDirector)
         ? OpenWorldOperationDirector->CaptureSaveState()
         : FBHOpenWorldOperationState();
+}
+
+TArray<FBHFieldSquadMemberState> ABHCharacter::GetOperationSupportRoster() const
+{
+    if (!bIsHandlingMissionComplete && IsValid(OpenWorldOperationDirector) &&
+        OpenWorldOperationDirector->IsOperationActivated())
+    {
+        return OpenWorldOperationDirector->CaptureSupportRoster();
+    }
+    return StagedOperationSupport;
+}
+
+void ABHCharacter::RestoreOperationSupportRoster(const TArray<FBHFieldSquadMemberState>& Roster)
+{
+    if (!HasAuthority()) { return; }
+    StagedOperationSupport.Reset();
+    TSet<FName> Seen;
+    for (const FBHFieldSquadMemberState& Member : Roster)
+    {
+        if (Member.MemberID.IsNone() || Seen.Contains(Member.MemberID) ||
+            !FMath::IsFinite(Member.Health) || (Member.Health <= 0.f && !Member.bIncapacitated))
+        {
+            continue;
+        }
+        StagedOperationSupport.Add(Member);
+        Seen.Add(Member.MemberID);
+    }
 }
 
 bool ABHCharacter::AdoptSharedWarOperationAuthority(
@@ -14799,7 +14842,7 @@ bool ABHCharacter::RestoreRuntimeOperationState(
     if (!bSavedMissionComplete && !bSavedMissionFailed)
     {
         const bool bDirectorStarted =
-            StartOpenWorldOperationDirector(true);
+            StartOpenWorldOperationDirector(SavedOpenWorldOperationState.bHasSnapshot);
         const bool bOperationUsesTacticalDirector =
             AssignedWarPriorityType == EBHWarPriorityType::Attack ||
             AssignedWarPriorityType == EBHWarPriorityType::Defend ||
@@ -16180,12 +16223,12 @@ void ABHCharacter::OnMissionCompleted()
                     FText::AsNumber(FriendlySupportLosses), MissionCompleteMessage);
                 if (GetLivingFieldSquadCount() == 0)
                 {
-                    // Operation support and the permanent roster are separate.
                     MissionCompleteMessage = FText::Format(
-                        NSLOCTEXT("BrokenHorizon", "AttackSupportStoodDown",
-                            "{0}\n\nNEXT DEPLOYMENT // NO PERMANENT FIRETEAM ASSIGNED\n"
-                            "Operation support is assigned separately for each mission."),
-                        MissionCompleteMessage);
+                        NSLOCTEXT("BrokenHorizon", "AttackSupportReturning",
+                            "{0}\n\nNEXT DEPLOYMENT // RETURNING SUPPORT {1}\n"
+                            "Survivors keep their health and ammunition."),
+                        MissionCompleteMessage,
+                        FText::AsNumber(OpenWorldOperationDirector->GetLivingFriendlySupportCount()));
                 }
             }
 
@@ -16246,6 +16289,16 @@ void ABHCharacter::EnterMissionCompleteState(
         return;
     }
 
+    // Freeze the return manifest before the result save and before Continue tears down the director.
+    if (HasAuthority() && IsValid(OpenWorldOperationDirector) &&
+        OpenWorldOperationDirector->IsOperationActivated())
+    {
+        StagedOperationSupport = OpenWorldOperationDirector->CaptureSupportRoster();
+        StagedOperationSupport.RemoveAll([](const FBHFieldSquadMemberState& Member)
+        {
+            return Member.bIncapacitated;
+        });
+    }
     bIsHandlingMissionComplete = true;
     RefreshMissionPresentationVisibility();
 

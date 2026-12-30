@@ -392,7 +392,8 @@ FString BuildDeploymentForcePreviewText(
     const UBHWarSubsystem& WarSubsystem,
     FName TargetSectorID,
     EBHWarPriorityType OperationType,
-    FName RescueCasualtyID
+    FName RescueCasualtyID,
+    int32 ReturningSupportCount
 )
 {
     if (OperationType == EBHWarPriorityType::Recon)
@@ -505,6 +506,8 @@ FString BuildDeploymentForcePreviewText(
         ).ToString();
     }
 
+    FBHWarOperationForceTuning Tuning;
+    Tuning.ReturningSupportCount = ReturningSupportCount;
     FBHWarOperationForcePackage Preview =
         BHWarOperationRules::BuildForcePackage(
             &WarSubsystem,
@@ -513,7 +516,8 @@ FString BuildDeploymentForcePreviewText(
             WarSubsystem.GetOperationSupplySource(
                 TargetSectorID,
                 OperationType
-            )
+            ),
+            Tuning
         );
     BHOperationRoute::ApplyForceModifiers(Preview,
         ABHOpenWorldOperationDirector::ResolveOperationVariationIndex(TargetSectorID, OperationType));
@@ -789,6 +793,15 @@ FBHDeploymentTravelPreview BuildDeploymentTravelPreview(
     const FBHOperationDestination Destination = BHOperationRoute::ResolveDeployment(
         World, TargetSectorID, OperationType, Variation,
         PlayerLocation, Player->GetActorForwardVector());
+
+    if (Destination.bDefendingCapturedCompound)
+    {
+        Preview.Route = NSLOCTEXT("BrokenHorizon", "KoronaCounterattack",
+            "ROUTE A // HOLD THE CAPTURED COMPOUND").ToString();
+        Preview.Text = NSLOCTEXT("BrokenHorizon", "KoronaCounterattackEntry",
+            "SQUAD INSERTION   /   INSIDE SECURITY").ToString();
+        return Preview;
+    }
 
     const bool bHasRoute = !Destination.Family.IsNone();
     if (bHasRoute)
@@ -1130,6 +1143,19 @@ FBHDeploymentFieldSquadPreview BuildDeploymentFieldSquadPreview(
     Preview.Text = FirstLineEnd == INDEX_NONE
         ? FullStatus
         : FullStatus.Left(FirstLineEnd);
+    const auto StagedSupport = Player->GetOperationSupportRoster();
+    if (LivingOperatives == 0 && !StagedSupport.IsEmpty())
+    {
+        int32 Rounds = 0;
+        for (const FBHFieldSquadMemberState& Soldier : StagedSupport)
+        {
+            Rounds += Soldier.MagazineAmmo + Soldier.ReserveAmmo;
+        }
+        Preview.Text = FText::Format(
+            NSLOCTEXT("BrokenHorizon", "WarMapStagedSupport",
+                "STAGED SUPPORT {0} // {1} ROUNDS REMAINING"),
+            StagedSupport.Num(), Rounds).ToString();
+    }
 
     Preview.Color = MembersRequiringEvacuation > 0
         ? FLinearColor(0.94f, 0.30f, 0.18f, 1.0f)
@@ -3100,11 +3126,9 @@ int32 UBHWarMapWidget::NativePaint(
         }
         else
         {
-            const ABHCharacter* OwningCharacter =
-                SelectedOperationType == EBHWarPriorityType::Rescue
-                    ? Cast<ABHCharacter>(GetOwningPlayerPawn())
-                    : nullptr;
-            const FName RescueCasualtyID = IsValid(OwningCharacter)
+            const ABHCharacter* OwningCharacter = Cast<ABHCharacter>(GetOwningPlayerPawn());
+            const FName RescueCasualtyID = SelectedOperationType == EBHWarPriorityType::Rescue &&
+                IsValid(OwningCharacter)
                 ? OwningCharacter->GetFieldSquadRescueTargetID()
                 : NAME_None;
 
@@ -3113,7 +3137,8 @@ int32 UBHWarMapWidget::NativePaint(
                     *WarSubsystem,
                     SelectedSectorID,
                     SelectedOperationType,
-                    RescueCasualtyID
+                    RescueCasualtyID,
+                    IsValid(OwningCharacter) ? OwningCharacter->GetOperationSupportRoster().Num() : 0
                 );
             DeploymentReadinessText =
                 BuildDeploymentReadinessText(

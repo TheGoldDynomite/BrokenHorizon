@@ -409,7 +409,8 @@ bool RestoreOperationCommitment(UBHWarSubsystem& War, const UBHSaveGame& Save)
     }
     return War.RestoreCommittedOperation(Save.AssignedWarSectorID,
         Save.AssignedWarPriorityType, Save.WarCommittedOperationID,
-        Save.SchemaVersion >= 39 ? Save.WarCommittedOperationTargetID : NAME_None);
+        Save.SchemaVersion >= 39 ? Save.WarCommittedOperationTargetID : NAME_None,
+        Save.AssignedWarSupplySourceSectorID);
 }
 }
 
@@ -523,6 +524,14 @@ void UBHSaveSubsystem::Initialize(
                 {
                     WarSubsystem->RestoreGarrisonTransfers(
                         ExistingSave->WarGarrisonTransfers
+                    );
+                    WarSubsystem->RestoreCampaignDifficulty(
+                        ExistingSave->CampaignDifficulty,
+                        ExistingSave->SchemaVersion
+                    );
+                    WarSubsystem->RestoreCampaignProgression(
+                        ExistingSave->CampaignProgression,
+                        ExistingSave->SchemaVersion
                     );
 
                     if (ExistingSave->SchemaVersion >= 21)
@@ -742,6 +751,7 @@ bool UBHSaveSubsystem::SaveProgressForCharacter(
         Character->GetLivingFieldSquadCount();
     SaveData->FieldSquadMemberStates =
         Character->GetFieldSquadMemberStates();
+    SaveData->OperationSupportRoster = Character->GetOperationSupportRoster();
 
     SaveData->ResistanceForce.Operators.Reset();
     SaveData->ResistanceForce.AvailableOperatorCount = 0;
@@ -2560,6 +2570,7 @@ bool UBHSaveSubsystem::ApplySaveData(
         );
     }
 
+    Character->RestoreOperationSupportRoster(SaveData->OperationSupportRoster);
     const bool bRestoredCharacter =
         SaveData->bRuntimeWarOperation
         ? Character->RestoreRuntimeOperationState(

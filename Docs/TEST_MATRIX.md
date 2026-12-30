@@ -98,6 +98,36 @@ and multiline report through Unreal's in-memory save serializer. The
 rendered run uses a fresh profile and reloads the terminal checkpoint
 within the same game process.
 
+    .\Tools\TestAttackDeployment.ps1 -ThroughContinuation
+
+This extends the debrief run with Enter on the restored report and Enter
+on the recommended order. The same two support IDs, roles, health, rounds
+and grenades must survive the handoff. Check player health, armor, ammunition,
+medical supplies, grenades, charges and the admin keycard at each
+`phase=inventory` entry. The campaign must
+retain the after-action record, merit, completed mission counts, war turn,
+priority and friendly control of Korona. The new order must have a distinct
+ID, a live objective, player control, one director and two support soldiers.
+The new defense and the resumed order must both start on wave one at
+the captured compound. The player and both soldiers must stand on walkable
+ground within 18 m of its center. Two live attackers must be inside the
+perimeter with the old guards inactive. The second checkpoint load must
+resume that order at the same cost.
+The log must show two successful loads, two orders, two supply charges
+and one victory. Inspect `Command.png`, `Next.png` and `Resumed.png`.
+
+The runner also copies just the active save to a new isolated profile and
+starts a second game process. It checks the previous successful attack and
+the committed defense at startup, loads the checkpoint and compares the
+order, objective, campaign totals, player inventory and both soldiers with
+the first process. Inspect the paired `.Cold.log` and the new profile's
+`Cold.png`. A new commitment, charge or victory fails the restart test.
+
+The automated checks `BrokenHorizon.Save.ReturningSupportRoundTrip`,
+`BrokenHorizon.Save.OperationTurnProgress` and
+`BrokenHorizon.Missions.ReturningSupportLimits` cover separate rosters,
+the long-assault clock transition, sector adaptation, and support caps.
+
 ## NorthPass Attack A respawn
 
 After building the Development Editor, run this standalone check separately

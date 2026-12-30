@@ -13,6 +13,7 @@ struct BROKENHORIZON_API FBHWarOperationForceTuning
     int32 DefenseWaveCount = 3;
     int32 DefenseEnemiesPerWave = 2;
     int32 MaximumFriendlySupport = 2;
+    int32 ReturningSupportCount = 0;
 };
 
 struct BROKENHORIZON_API FBHWarOperationForcePackage

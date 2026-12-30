@@ -87,6 +87,7 @@ bool ABHOpenWorldOperationDirector::StartOperation(
     }
 
     PlayerCharacter = InPlayerCharacter;
+    StagedSupport = InPlayerCharacter->GetOperationSupportRoster();
     SectorID = InSectorID;
     SupplySourceSectorID = InSupplySourceSectorID;
     OperationType = InOperationType;
@@ -141,6 +142,7 @@ bool ABHOpenWorldOperationDirector::StartOperation(
         PlayerCharacter->GetActorLocation(), PlayerCharacter->GetActorForwardVector());
     SectorAnchor = Destination.Anchor;
     OperationCenter = Destination.Center;
+    bDefendingCapturedCompound = Destination.bDefendingCapturedCompound;
     if (Destination.bAuthored)
     {
         UE_LOG(LogTemp, Display,
@@ -158,16 +160,21 @@ bool ABHOpenWorldOperationDirector::StartOperation(
 
     // Fresh operations use a bounded tactical insertion; the final approach
     // remains physical while avoiding an unnecessary quarter-hour drive.
-    if (!bSuppressInitialCheckpoint && IsValid(SectorAnchor))
+    if (!bSuppressInitialCheckpoint && (IsValid(SectorAnchor) || bDefendingCapturedCompound))
     {
         FVector InsertionLocation;
         FRotator InsertionRotation;
         if (BHOperationPlacement::TryFindGroundedInsertion(*PlayerCharacter,
-                OperationCenter, 40000.0f, InsertionLocation, InsertionRotation) &&
+                OperationCenter, bDefendingCapturedCompound ? 1000.0f : 40000.0f,
+                InsertionLocation, InsertionRotation) &&
             PlayerCharacter->SetActorLocationAndRotation(InsertionLocation, InsertionRotation,
                 false, nullptr, ETeleportType::TeleportPhysics))
         {
             PlayerCharacter->GetCharacterMovement()->StopMovementImmediately();
+            if (bDefendingCapturedCompound && IsValid(PlayerCharacter->GetController()))
+            {
+                PlayerCharacter->GetController()->SetControlRotation(InsertionRotation);
+            }
             bRapidInsertionApplied = true;
             const float DistanceMeters = FVector::Dist2D(PlayerCharacter->GetActorLocation(), OperationCenter) / 100.0f;
             UE_LOG(LogTemp, Display,
@@ -179,9 +186,16 @@ bool ABHOpenWorldOperationDirector::StartOperation(
         {
             UE_LOG(LogTemp, Warning, TEXT("BH_OPERATION_RAPID_INSERTION result=failure center=%s"),
                 *OperationCenter.ToCompactString());
+            if (bDefendingCapturedCompound) { return false; }
         }
     }
     SetActorLocation(OperationCenter);
+
+    // RestoreOperationState will build the saved wave and roster exactly once.
+    if (bSuppressInitialCheckpoint)
+    {
+        return true;
+    }
 
     if (bRapidInsertionApplied)
     {
@@ -851,6 +865,32 @@ int32 ABHOpenWorldOperationDirector::
     return GetLivingAllyCount();
 }
 
+TArray<FBHFieldSquadMemberState> ABHOpenWorldOperationDirector::CaptureSupportRoster() const
+{
+    TArray<FBHFieldSquadMemberState> Roster;
+    for (const ABHEnemySoldier* Soldier : TrackedAllies)
+    {
+        if (!IsValid(Soldier) || (Soldier->IsDead() && !Soldier->IsIncapacitated()) ||
+            !IsValid(Soldier->GetHealthComponent()))
+        {
+            continue;
+        }
+        FBHFieldSquadMemberState& Member = Roster.AddDefaulted_GetRef();
+        Member.MemberID = Soldier->GetFieldOperativeID();
+        Member.Archetype = Soldier->GetCombatantArchetype();
+        Member.Health = Soldier->GetHealthComponent()->GetCurrentHealth();
+        Member.MagazineAmmo = Soldier->GetCurrentMagazineAmmo();
+        Member.ReserveAmmo = Soldier->GetCurrentReserveAmmo();
+        Member.FragGrenades = Soldier->GetCurrentFragGrenades();
+        Member.CombatReadiness = Soldier->GetCombatReadiness();
+        Member.bIncapacitated = Soldier->IsIncapacitated();
+        Member.bRequiresMedicalEvacuation = Soldier->RequiresMedicalEvacuation();
+        Member.IncapacitationSecondsRemaining = Soldier->GetIncapacitationSecondsRemaining();
+    }
+    Roster.Append(StagedSupport);
+    return Roster;
+}
+
 FBHOpenWorldOperationState
 ABHOpenWorldOperationDirector::CaptureSaveState() const
 {
@@ -876,6 +916,7 @@ ABHOpenWorldOperationDirector::CaptureSaveState() const
     State.bWaitingForWave = bWaitingForWave;
     State.bSecuringObjective = bSecuringObjective;
     State.bReturningToStaging = bReturningToStaging;
+    State.bDefendingCapturedCompound = bDefendingCapturedCompound;
     State.bRaidTargetSabotaged = bRaidTargetSabotaged;
     State.bRaidDetectedBeforeSabotage =
         bRaidDetectedBeforeSabotage;
@@ -894,6 +935,14 @@ ABHOpenWorldOperationDirector::CaptureSaveState() const
     State.CurrentWave = CurrentWave;
     State.LivingEnemyCount = GetLivingEnemyCount();
     State.LivingAllyCount = GetLivingAllyCount();
+    State.DeployedSupportCount = 0;
+    for (const ABHEnemySoldier* Soldier : TrackedAllies)
+    {
+        if (IsValid(Soldier) && (!Soldier->IsDead() || Soldier->IsIncapacitated()))
+        {
+            ++State.DeployedSupportCount;
+        }
+    }
     State.FriendlySupportCasualties =
         FriendlySupportCasualties;
     State.EnemyCasualties = EnemyCasualties;
@@ -1123,6 +1172,8 @@ bool ABHOpenWorldOperationDirector::RestoreOperationState(
     EffectiveSpawnRadius = SpawnRadius *
         (OperationVariationIndex == 1 ? 0.82f : 1.0f);
     OperationCenter = SavedState.OperationCenter;
+    bDefendingCapturedCompound = SavedState.bDefendingCapturedCompound &&
+        OperationType == EBHWarPriorityType::Defend;
     if (OperationCenter.IsNearlyZero() && IsValid(SectorAnchor))
     {
         OperationCenter = SectorAnchor->GetOperationCenter();
@@ -1269,7 +1320,10 @@ bool ABHOpenWorldOperationDirector::RestoreOperationState(
     bReturningToStaging = StagingShelter.IsValid() && SavedState.bReturningToStaging &&
         bSecuringObjective && SavedState.LivingEnemyCount == 0 &&
         ObjectiveSecureProgress >= FMath::Max(0.1f, ObjectiveSecureDuration);
-    SpawnFriendlySupport(LivingAllyCount);
+    const int32 RestoreCount = SavedState.DeployedSupportCount >= 0
+        ? FMath::Min3(SavedState.DeployedSupportCount, EffectiveFriendlySupportCount, StagedSupport.Num())
+        : LivingAllyCount;
+    SpawnFriendlySupport(RestoreCount);
     ApplyFriendlySupportOrder();
 
     const int32 MaximumWaveEnemyCount =
@@ -1681,6 +1735,7 @@ void ABHOpenWorldOperationDirector::ConfigureForcePackage()
     Tuning.DefenseWaveCount = DefenseWaveCount;
     Tuning.DefenseEnemiesPerWave = DefenseEnemiesPerWave;
     Tuning.MaximumFriendlySupport = MaximumFriendlySupport;
+    Tuning.ReturningSupportCount = StagedSupport.Num();
     FBHWarOperationForcePackage ForcePackage =
         BHWarOperationRules::BuildForcePackage(
             WarSubsystem,
@@ -1802,41 +1857,7 @@ void ABHOpenWorldOperationDirector::ActivateOperation()
         return;
     }
 
-    UGameInstance* GameInstance = GetGameInstance();
-    UBHWarSubsystem* WarSubsystem = IsValid(GameInstance)
-        ? GameInstance->GetSubsystem<UBHWarSubsystem>()
-        : nullptr;
-    const bool bMatchesCommittedOperation =
-        IsValid(WarSubsystem) &&
-        WarSubsystem->HasCommittedOperation() &&
-        WarSubsystem->GetCommittedOperationSectorID() == SectorID &&
-        WarSubsystem->GetCommittedOperationType() == OperationType;
-    if (bMatchesCommittedOperation &&
-        OperationType != EBHWarPriorityType::Resupply &&
-        !WarSubsystem->ConsumeOperationSupply(SectorID, OperationType))
-    {
-        if (IsValid(PlayerCharacter))
-        {
-            PlayerCharacter->ShowStatusNotification(
-                NSLOCTEXT(
-                    "BrokenHorizon",
-                    "OpenWorldOperationSupplyUnavailable",
-                    "OPERATION DELAYED\n\n"
-                    "The resistance cannot fund this operation. "
-                    "Resupply or choose a lower-cost objective."
-                )
-            );
-        }
-        UE_LOG(
-            LogTemp,
-            Warning,
-            TEXT("BH_OPERATION_ACTIVATION_REJECTED_SUPPLY sector=%s type=%d"),
-            *SectorID.ToString(),
-            static_cast<int32>(OperationType)
-        );
-        return;
-    }
-
+    // BeginOperationInWorld pays once at commitment. Arrival and reload are already funded.
     bOperationActivated = true;
     ApproachDeadlineTime = -1.0f;
     CurrentWave = 1;
@@ -2103,7 +2124,7 @@ bool ABHOpenWorldOperationDirector::ConfigureAuthoredDefenseAGarrison(
     bool bActivateGarrison
 )
 {
-    if (!HasAuthority() ||
+    if (!HasAuthority() || bDefendingCapturedCompound ||
         OperationType != EBHWarPriorityType::Defend ||
         OperationVariationIndex != 0)
     {
@@ -2517,6 +2538,21 @@ void ABHOpenWorldOperationDirector::SpawnEnemies(
 void ABHOpenWorldOperationDirector::PrepareAttackEntry()
 {
     UWorld* World = GetWorld();
+    if (HasAuthority() && IsValid(World) && bDefendingCapturedCompound)
+    {
+        // Level travel recreates the original assault defenders. Only the
+        // counterattack waves can fight and contest this defense.
+        for (TActorIterator<ABHEnemySoldier> It(World); It; ++It)
+        {
+            if ((It->IsFirstLightRouteGuard() || It->ActorHasTag(TEXT("BH_Auto_AttackA_Garrison"))) &&
+                !It->IsDead() && It->IsOperationGarrisonActive())
+            {
+                PausedRouteGuards.Add(*It);
+                It->SetOperationGarrisonActive(false);
+            }
+        }
+        return;
+    }
     if (!HasAuthority() || !IsValid(World) || OperationType != EBHWarPriorityType::Attack ||
         OperationVariationIndex != 0)
     {
@@ -2630,12 +2666,11 @@ void ABHOpenWorldOperationDirector::SpawnFriendlySupport(
             FriendlySoldier->SetCombatFaction(
                 EBHCombatFaction::Friendly
             );
-            FriendlySoldier->SetCombatantArchetype(
-                ABHEnemySoldier::ChooseFormationArchetype(
-                    Index,
-                    FriendlyCount
-                )
-            );
+            const FBHFieldSquadMemberState* Returning = StagedSupport.IsValidIndex(SpawnedCount)
+                ? &StagedSupport[SpawnedCount] : nullptr;
+            FriendlySoldier->SetFieldOperativeID(Returning ? Returning->MemberID : NAME_None);
+            FriendlySoldier->SetCombatantArchetype(Returning ? Returning->Archetype
+                : ABHEnemySoldier::ChooseFormationArchetype(Index, FriendlyCount));
             FriendlySoldier->SetObjectiveIdToCompleteOnDeath(
                 NAME_None
             );
@@ -2738,6 +2773,17 @@ void ABHOpenWorldOperationDirector::SpawnFriendlySupport(
                 }
             }
 
+            if (Returning)
+            {
+                FriendlySoldier->RestorePersistentCombatState(Returning->Health, Returning->MagazineAmmo,
+                    Returning->ReserveAmmo, Returning->FragGrenades, Returning->CombatReadiness);
+                if (Returning->bIncapacitated)
+                {
+                    FriendlySoldier->RestoreIncapacitatedStateWithRemainingTime(
+                        Returning->IncapacitationSecondsRemaining);
+                }
+                FriendlySoldier->RestoreMedicalEvacuationState(Returning->bRequiresMedicalEvacuation);
+            }
             TrackedAllies.Add(FriendlySoldier);
             ++SpawnedCount;
             bSpawned = true;
@@ -2776,6 +2822,7 @@ void ABHOpenWorldOperationDirector::SpawnFriendlySupport(
         }
     }
 
+    StagedSupport.RemoveAt(0, FMath::Min(SpawnedCount, StagedSupport.Num()));
     if (SpawnedCount < FriendlyCount)
     {
         UE_LOG(
@@ -4328,7 +4375,7 @@ FTransform ABHOpenWorldOperationDirector::BuildSpawnTransform(
     int32 AttemptIndex
 ) const
 {
-    if (CurrentWave > 1 && StagingShelter.IsValid())
+    if (bDefendingCapturedCompound || (CurrentWave > 1 && StagingShelter.IsValid()))
     {
         // A radial spawn can put the reaction force beyond First Light's
         // solid perimeter. Use the two side lanes, then the comms corridor.
@@ -4338,7 +4385,7 @@ FTransform ABHOpenWorldOperationDirector::BuildSpawnTransform(
             FVector(1000, -145, 95), FVector(1000, 145, 95),
             FVector(480, -680, 95), FVector(480, 680, 95)
         };
-        const int32 FirstSlot = CurrentWave % 2 == 0 ? 0 : 2;
+        const int32 FirstSlot = (CurrentWave + (bDefendingCapturedCompound ? 1 : 0)) % 2 == 0 ? 0 : 2;
         const int32 Slot = (FirstSlot + EnemyIndex + AttemptIndex) % UE_ARRAY_COUNT(ReactionSlots);
         const FVector Location = OperationCenter + ReactionSlots[Slot];
         return FTransform((OperationCenter - Location).GetSafeNormal2D().Rotation(), Location);

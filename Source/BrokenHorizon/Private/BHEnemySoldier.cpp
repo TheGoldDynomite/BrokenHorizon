@@ -663,7 +663,8 @@ void ABHEnemySoldier::SetOperationGarrisonActive(
     bool bNewOperationGarrisonActive
 )
 {
-    if (!HasAuthority() || (!bIsOperationGarrison && !IsFirstLightRouteGuard()))
+    if (!HasAuthority() || (!bIsOperationGarrison && !IsFirstLightRouteGuard() &&
+        !ActorHasTag(TEXT("BH_Auto_AttackA_Garrison"))))
     {
         return;
     }
@@ -1285,7 +1286,7 @@ void ABHEnemySoldier::OnRep_OperationGarrisonActive()
 
 void ABHEnemySoldier::ApplyOperationGarrisonState()
 {
-    if (!bIsOperationGarrison && !IsFirstLightRouteGuard())
+    if (!bIsOperationGarrison && !IsFirstLightRouteGuard() && !ActorHasTag(TEXT("BH_Auto_AttackA_Garrison")))
     {
         return;
     }

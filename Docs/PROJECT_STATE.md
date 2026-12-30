@@ -3,6 +3,58 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## First Light campaign continuation on 2026-12-29
+
+Schema 62 preserves the operation squad separately from permanent recruits.
+Survivors retain their IDs, roles, health, ammunition, grenades and combat
+readiness. Smaller orders leave excess support at staging. A pre-62 save
+has no individual support records to recover.
+
+The post-attack checkpoint preserves the fraction of the current war turn,
+enemy response pressure and adaptation. Campaign progression and difficulty
+also restore at startup. Continuing the solo Korona debrief leads to a
+counterattack on the captured compound. The map previews the returned
+team's rounds and the squad deploys on foot inside security.
+
+An initial rendered run exposed an unreachable objective on the separate
+Defense A pad. The follow-up order now uses the secured compound and its
+two side lanes. The stock Defense A route remains available for other
+orders. A fresh process using only the deployment save from
+`Deployment_5a6600c990344c54b117441dfc1287dc` confirmed the scout's
+30 health and 9/45 rounds, the player's 71.50 health and 92.50 body
+armor, two live attackers, both allies on the ground and one active order.
+See `Saved/Logs/Codex/Restart_Deployment_667e3b6d003d44f199574ab9d27b2bb8.log`.
+The probe now records inventory before the first exchange of fire.
+
+`Tools/TestAttackDeployment.ps1 -ThroughContinuation` passed on UE 5.9.0.
+Run `Deployment_d9acb6b4102b49eb84877c871be6954e` finished the three
+assault waves, returned both soldiers, loaded the debrief, opened command,
+deployed on the defense and reloaded wave one. The fresh process
+`Deployment_1d2ce78816914d1c9ac6db99710eef06` repeated the load with only
+the active checkpoint. The rifleman retained 40 health and 29/60 rounds.
+The scout retained 65 health and 7/45 rounds. The player retained 12/63
+rounds, 97.5 body armor, two dressings, zero medkits, both frag grenades,
+one smoke, two charges and the admin keycard. The campaign retained turn
+one, one victory, 100 merit and friendly control. Western FOB supply fell
+from 80 to 70 to 60. Each order cost 10 once. See both profiles under
+`Saved/TestUsers/` and the first profile's `.log` and `.Cold.log` under
+`Saved/Logs/Codex/`.
+
+`Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed.
+All 164 tests passed, including the three new regression tests. The same
+nine tests emitted warnings. See
+`Saved/Logs/Codex/AutomationReport-20261229-221328/index.json`.
+The attack/defense, war mission assignment and enemy ballistics validators
+also passed. See `Saved/AttackPlayerQA/Continuation_validate_*/Check.log`.
+An earlier MSVC C1001 and an UnrealBuildTool CLR failure cleared on
+incremental retries. Project Doctor still flags OneDrive. The 5.8 project
+association is unchanged. Earlier live runs encountered a combat death
+and a missed wave-two window. The final run passed without a retry.
+
+Next, finish the three-wave counterattack and verify a second saved
+after-action report, including casualties and the supply balance. The
+current solo test stops on defense wave one. Multiplayer remains unverified.
+
 ## First Light compound secured and squad debrief on 2026-12-29
 
 Korona Crossroads Attack A now continues past the last wave. In
@@ -45,9 +97,8 @@ under `Saved/AttackPlayerQA/Debrief_validate_*/` before the final prompt
 adjustment. Intermittent MSVC C1001 errors in engine headers cleared
 on incremental retries. The existing OneDrive location warning remains.
 
-Next, follow Continue into strategic command and verify the next deployment,
-including the priority recalculation. Manual PIE, multiplayer and loading
-a mid-return checkpoint remain open. No packaging or public release.
+The continuation checks above supersede the earlier priority discrepancy.
+Manual PIE, multiplayer and loading a mid-return checkpoint remain open.
 
 ## Attack A squad entry and reinforcements on 2026-12-29
 

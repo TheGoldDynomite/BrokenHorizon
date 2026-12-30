@@ -20,6 +20,9 @@
   the open doorway, the first wave clearing and reinforcements arriving.
   Use `-ThroughDebrief` to continue through both reinforcement waves,
   the compound hold, the walk back to staging and the saved result.
+  Use `-ThroughContinuation` to reload the result, continue into command,
+  deploy on the recommended order, load the active checkpoint again and
+  verify it in a separate game process.
   See `Docs/TEST_MATRIX.md` for engine selection, isolation and pass criteria.
 - Git change review with whitespace/conflict-marker checks, generated-output protection, and JSON summaries.
 - Full validation gate and JSON summaries.

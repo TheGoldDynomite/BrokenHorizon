@@ -311,3 +311,18 @@ The Western FOB is the strategic supply source. Its separate kit has no
 walkable connection to the First Light corridor. The mission ends at the
 playable field shelter. Check network play and the separate tutorial
 independently.
+
+## Returning to defend the captured compound
+
+Continue the solo First Light run above. Load the checkpoint at the
+debrief. Check the score, the returned support count and Korona's new
+owner. Press Enter to open Strategic Command. The selected order should
+read **Defend Korona Crossroads** with **Hold the captured compound**.
+Check the staged soldiers and their remaining rounds under Field Readiness.
+
+Press Enter to deploy. Confirm again if the map warns about the loadout.
+The squad should start inside security facing the communications compound.
+Check wave 1 of 3, two attackers and support 2/2. Load the deployment
+checkpoint and compare the objective, health, armor, ammunition and
+medical supplies. The Western FOB should have paid for the defense once.
+No Blueprint, input or map edits are required.

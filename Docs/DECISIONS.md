@@ -101,3 +101,16 @@ builds. Saved operation snapshots retain their stored route and center.
 The map and director share the authored destination, activation radius check
 and force modifiers in `Private/BHOperationDestination.cpp`. Recon, resupply,
 escort and rescue bypass the director and use their sector for the map preview.
+
+## D-011 - Returning operation support
+
+Accepted 2026-12-29. Support that survives an operation can deploy again.
+The campaign saves these soldiers separately from the permanent field squad
+so continuing a mission never grants free recruits. Veterans fill the normal
+support slots first. A smaller assignment leaves the others at staging.
+Vacancies filled by local troops receive new identities.
+
+Schema 62 adds an operation roster and the deployed count. Older saves can
+still restore the number of active soldiers. Their earlier combat resources
+and identities cannot be recovered. The director restores an active order
+from its snapshot. Only a new deployment charges the operation cost.

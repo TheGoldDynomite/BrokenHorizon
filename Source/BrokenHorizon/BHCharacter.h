@@ -306,6 +306,9 @@ public:
     FBHOpenWorldOperationState
         GetOpenWorldOperationState() const;
 
+    TArray<FBHFieldSquadMemberState> GetOperationSupportRoster() const;
+    void RestoreOperationSupportRoster(const TArray<FBHFieldSquadMemberState>& Roster);
+
     int32 GetLivingFieldSquadCount() const;
 
     int32 GetIncapacitatedFieldSquadCount() const;
@@ -2679,6 +2682,9 @@ protected:
     bool bIsHandlingMissionComplete = false;
     bool bCampaignEpilogueAcknowledged = false;
     bool bOperationDebriefAcknowledged = false;
+
+    UPROPERTY(Transient)
+    TArray<FBHFieldSquadMemberState> StagedOperationSupport;
     bool bPauseMenuOpen = false;
     bool bWarMapOpen = false;
     bool bWarMapDeploymentMode = false;

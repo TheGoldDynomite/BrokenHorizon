@@ -3,7 +3,8 @@ param(
     [string]$EngineRoot,
     [switch]$ThroughCombat,
     [switch]$ThroughAssault,
-    [switch]$ThroughDebrief
+    [switch]$ThroughDebrief,
+    [switch]$ThroughContinuation
 )
 
 Set-StrictMode -Version Latest
@@ -31,6 +32,7 @@ $arguments = @(
 )
 $captures = @("Deployment.png", "Combat.png", "Access.png")
 $timeoutMinutes = 3
+if ($ThroughContinuation) { $ThroughDebrief = $true }
 if ($ThroughDebrief) { $ThroughAssault = $true }
 if ($ThroughCombat -or $ThroughAssault) {
     $arguments += "-BHAttackBreach"
@@ -39,9 +41,15 @@ if ($ThroughCombat -or $ThroughAssault) {
         $arguments += "-BHCompoundAssault"
         $captures += "Assault.png"
         if ($ThroughDebrief) {
-            $arguments += @("-BHCompoundDebrief", "-seconds=260")
+            $arguments += "-BHCompoundDebrief"
             $captures += @("Securing.png", "Return.png", "Debrief.png", "Restored.png")
             $timeoutMinutes = 5
+            if ($ThroughContinuation) {
+                $arguments += @("-BHCampaignContinuation", "-seconds=310")
+                $captures += @("Command.png", "Next.png", "Resumed.png")
+                $timeoutMinutes = 6
+            }
+            else { $arguments += "-seconds=260" }
         }
         else {
             $arguments += "-seconds=150"
@@ -69,11 +77,12 @@ if ($results.Count -ne 1 -or $results[0].Line -notmatch 'BH_TEST_ATTACK_DEPLOYME
     throw "Expected one successful deployment result. Check the Editor build and $log"
 }
 $commits = @($events | Where-Object { $_.Line -match 'BH_WAR_OPERATION_COMMITTED ' })
-if ($commits.Count -ne 1 -or $commits[0].Line -notmatch 'sector=KoronaCrossroads type=1\b') {
-    throw "Expected a single Attack commitment at Korona Crossroads. See $log"
+$orders = if ($ThroughContinuation) { 2 } else { 1 }
+if ($commits.Count -ne $orders -or $commits[0].Line -notmatch 'sector=KoronaCrossroads type=1\b') {
+    throw "Expected $orders order(s) starting with the Korona Crossroads attack. See $log"
 }
 $charges = @($events | Where-Object { $_.Line -match 'BH_OPERATION_SUPPLY_COMMITTED ' })
-if ($charges.Count -ne 1 -or $charges[0].Line -notmatch 'source=WesternFOB target=KoronaCrossroads cost=10\.0\b.*remaining=70\.0\b') {
+if ($charges.Count -ne $orders -or $charges[0].Line -notmatch 'source=WesternFOB target=KoronaCrossroads cost=10\.0\b.*remaining=70\.0\b') {
     throw "Expected one 10-supply charge from the starting Western FOB stock of 80. See $log"
 }
 foreach ($pattern in @(
@@ -94,7 +103,10 @@ if ($ThroughCombat -or $ThroughAssault) {
     if ($phases -notmatch 'phase=access\b.*phase=locked\b.*phase=door\b.*phase=crossing\b.*phase=engagement\b.*down=1\b.*result=success\b') {
         throw "Missing ordered keycard, door, crossing or combat evidence. See $log"
     }
-    $checkpoints = @($events | Where-Object { $_.Line -match 'BH_OPERATION_CHECKPOINT sector=KoronaCrossroads wave=1\b' })
+    $checkpoints = @($events | Where-Object {
+        $_.Line -match 'BH_OPERATION_CHECKPOINT sector=KoronaCrossroads wave=1\b' -and
+        (!$ThroughContinuation -or $_.LineNumber -lt $commits[1].LineNumber)
+    })
     $shot = $events | Where-Object { $_.Line -match 'phase=firing\b' } | Select-Object -First 1
     if (!$shot -or $shot.Line -notmatch '\brifle=(?!None\b)(\S+)') {
         throw "Missing the local rifle name for the garrison engagement. See $log"
@@ -116,8 +128,8 @@ if ($ThroughCombat -or $ThroughAssault) {
 if ($ThroughAssault) {
     # Each original follower has to pass the open door and reach the far
     # side on foot. Two samples of the same soldier cannot satisfy this.
-    $detail = if ($ThroughDebrief) { 'debrief' } else { 'assault' }
-    if ($results[0].Line -notmatch "detail=korona_attack_a_$detail\b" -or
+    $detail = if ($ThroughContinuation) { 'campaign_continuation' } elseif ($ThroughDebrief) { 'attack_a_debrief' } else { 'attack_a_assault' }
+    if ($results[0].Line -notmatch "detail=korona_$detail\b" -or
         $phases -notmatch 'phase=assault\b.*inside=2 cleared=1 wave=2 living=[1-9]\d*\b') {
         throw "Missing the completed squad assault in wave two. See $log"
     }
@@ -147,7 +159,7 @@ if ($ThroughDebrief) {
     }
     # Check each milestone in order, including the saved return and terminal checkpoints.
     $after = 0
-    foreach ($pattern in @(
+    $milestones = @(
         'phase=assault\b',
         'BH_OPERATION_CHECKPOINT sector=KoronaCrossroads wave=2 waiting=1 hostiles=0\b',
         'phase=wave3 wave=3 living=[1-9]\d*\b',
@@ -161,9 +173,36 @@ if ($ThroughDebrief) {
         'phase=debrief .*success=1 mission=1 war=1 save=1 support=2 friendly_losses=0 .*living=0 wave=3\b',
         'phase=reload_debrief\b',
         'BH_CHECKPOINT_LOAD_FINISHED .*result=0\b',
-        'phase=restored .*success=1 same_game=1 new_world=1 mission=1 message=1 widget=1 war=1 .*directors=0\b',
-        'result=success detail=korona_attack_a_debrief\b'
-    )) {
+        'phase=restored .*success=1 same_game=1 new_world=1 mission=1 message=1 widget=1 war=1 .*directors=0\b'
+    )
+    if ($ThroughContinuation) {
+        if (@($events | Where-Object { $_.Line -match 'BH_CHECKPOINT_LOAD_FINISHED ' }).Count -ne 2) {
+            throw "Expected exactly two completed checkpoint loads. See $log"
+        }
+        if ($commits[1].Line -notmatch 'BH_WAR_OPERATION_COMMITTED id=(\S+) .*sector=(\S+) type=(\d+) staging=(\S+)') {
+            throw "Missing next order details. See $log"
+        }
+        $nextID = [regex]::Escape($Matches[1])
+        $target = [regex]::Escape($Matches[2])
+        $type = $Matches[3]
+        $source = [regex]::Escape($Matches[4])
+        if ($commits[0].Line -match "id=$nextID\b" -or $nextID -eq 'None') {
+            throw "Next order needs a distinct identity. See $log"
+        }
+        $milestones += @(
+            "phase=command sector=$target type=$type source=$source .*support=2 field=0\b",
+            'BH_OPERATION_AUTHORED_SITE family=Defense variation=A_Counterattack\b',
+            "BH_WAR_OPERATION_COMMITTED id=$nextID\b",
+            "BH_OPERATION_SUPPLY_COMMITTED source=$source target=$target\b",
+            "phase=next operation=$nextID sector=$target type=$type source=$source .*support=2 field=0 .*directors=1 success=1 .*hostiles=2 wave=1 waves=3 grounded=1 .*compound=1\b",
+            "phase=reload_next operation=$nextID\b",
+            'BH_CHECKPOINT_LOAD_FINISHED .*result=0\b',
+            "phase=resumed operation=$nextID sector=$target type=$type source=$source .*support=2 field=0 .*directors=1 success=1 .*hostiles=2 wave=1 waves=3 grounded=1 .*compound=1\b",
+            'result=success detail=korona_campaign_continuation\b'
+        )
+    }
+    else { $milestones += 'result=success detail=korona_attack_a_debrief\b' }
+    foreach ($pattern in $milestones) {
         $event = $events | Where-Object { $_.LineNumber -gt $after -and $_.Line -match $pattern } | Select-Object -First 1
         if (!$event) { throw "Missing or out of order after line $after [$pattern]. See $log" }
         $after = $event.LineNumber
@@ -174,7 +213,53 @@ foreach ($name in $captures) {
     if ($capture.Length -eq 0) { throw "Empty screenshot at $($capture.FullName)" }
     Write-Host "Review $($capture.FullName)"
 }
-if ($ThroughDebrief) {
+if ($ThroughContinuation) {
+    # Launch another process with just the active save. No prior game instance,
+    # secondary slot or local profile can supply missing state.
+    $coldID = "Deployment_" + [Guid]::NewGuid().ToString("N")
+    $coldDir = Join-Path $root "Saved\TestUsers\$coldID"
+    $coldSlots = Join-Path $coldDir "Saved\SaveGames"
+    $coldLog = "$prefix.Cold.log"
+    New-Item -ItemType Directory -Path $coldSlots | Out-Null
+    Copy-Item -LiteralPath (Join-Path $userDir "Saved\SaveGames\BrokenHorizon_Checkpoint_$id.sav") -Destination (Join-Path $coldSlots "BrokenHorizon_Checkpoint_$coldID.sav")
+    $coldArguments = @($arguments | ForEach-Object {
+        if ($_ -like '-UserDir=*') { "-UserDir=$coldDir" }
+        elseif ($_ -like '-BHTestSaveSlotSuffix=*') { "-BHTestSaveSlotSuffix=$coldID" }
+        elseif ($_ -like '-abslog=*') { "-abslog=$coldLog" }
+        elseif ($_ -like '-seconds=*') { '-seconds=85' }
+        else { $_ }
+    })
+    $coldArguments += '-BHCampaignColdResume'
+    Write-Host "Verifying the same operation after a restart. Log is $coldLog"
+    $coldRun = Start-BHProcessWithTimeout -FilePath $editor -Arguments $coldArguments -TimeoutMinutes 2 -StdOutPath "$prefix.Cold.stdout.log" -StdErrPath "$prefix.Cold.stderr.log"
+    Write-Host ('"{0}" {1}' -f $editor, $coldRun.ArgumentLine)
+    if ($coldRun.TimedOut -or $coldRun.ExitCode -ne 0) { throw "Cold load failed. See $coldLog" }
+    $coldEvents = @(Select-String -LiteralPath $coldLog -Pattern 'BH_TEST_ATTACK_DEPLOYMENT |BH_CHECKPOINT_LOAD_FINISHED ')
+    $coldEvents | ForEach-Object { Write-Host $_.Line }
+    $coldPhases = ($coldEvents | ForEach-Object { $_.Line }) -join ' '
+    $resumedOrder = @($events | ForEach-Object {
+        if ($_.Line -match 'phase=resumed (operation=.*? directors=1 success=1)\b') { $Matches[1] }
+    })
+    if ($coldPhases -notmatch "phase=cold_start operation=$nextID\b.*BH_CHECKPOINT_LOAD_FINISHED .*result=0\b.*result=success detail=korona_cold_resume\b" -or
+        $resumedOrder.Count -ne 1 -or !$coldPhases.Contains("phase=cold " + $resumedOrder[0]) -or
+        (Select-String -LiteralPath $coldLog -Pattern 'BH_OPERATION_SUPPLY_COMMITTED |BH_WAR_OPERATION_COMMITTED |Mission victory applied to war sector |: Error:|Fatal error:|Ensure condition failed:' -Quiet)) {
+        throw "Expected the original defense order without a new purchase or victory. See $coldLog"
+    }
+    $before = @($events | ForEach-Object {
+        if ($_.Line -match 'phase=(inventory|carry) stage=resumed (.*)$') { $Matches[2] }
+    })
+    $afterRestart = @($coldEvents | ForEach-Object {
+        if ($_.Line -match 'phase=(inventory|carry) stage=cold (.*)$') { $Matches[2] }
+    })
+    if ($before.Count -ne 3 -or $afterRestart.Count -ne 3 -or (Compare-Object $before $afterRestart)) {
+        throw "Player or squad changed after restart. Compare $log and $coldLog"
+    }
+    $coldCapture = Get-Item -LiteralPath (Join-Path $coldDir 'Cold.png')
+    if ($coldCapture.Length -eq 0) { throw "Empty screenshot at $($coldCapture.FullName)" }
+    Write-Host "Review $($coldCapture.FullName)"
+    Write-Host "Campaign continued through both reloads and a fresh game process." -ForegroundColor Green
+}
+elseif ($ThroughDebrief) {
     Write-Host "Attack A secured, squad returned and debrief saved." -ForegroundColor Green
 }
 elseif ($ThroughAssault) {
