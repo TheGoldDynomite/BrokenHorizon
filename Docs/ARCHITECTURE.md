@@ -212,6 +212,12 @@ and the attacking force's source from the matching operation snapshot.
 `ABHCharacter::BeginOperationInWorld` pays the deployment cost once.
 Arrival at the objective and checkpoint restoration do not debit supply.
 
+`UBHWarSubsystem::RecalculatePriority` checks the restored war log for
+a `CounterinsurgencyBroken` event at the same sector this turn. That
+event removes the completed sweep from automatic recommendations.
+Remaining response pressure, other sectors, actual frontline danger
+and the player's ability to choose a defense stay intact.
+
 For a solo defense of friendly Korona after a campaign victory,
 `BHOperationRoute::Resolve` selects the `FirstLightAttackA` marker.
 The map and director use that same marker. The separate Defense A pad

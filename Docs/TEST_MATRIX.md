@@ -219,6 +219,12 @@ enemies accounted for, a rifle kill and the full eight-second hold.
 Compare `Report.png` and `ColdReport.png` for the fourth result, roster,
 equipment, strategic turn, merit and balances. Check `NextOrders.png`.
 The test must reject duplicate rewards and unexpected casualties.
+For a focused restart check, run
+`Tools/TestBridgeDefense.ps1 -FromDefenseReport Defense_<guid>` with
+the profile containing the unacknowledged fourth victory. For these
+fixtures command must recommend attacking Eastern Logistics Depot
+after the sweep was broken. `SweepPriorityAfterVictory` also checks
+manual defense, other sectors, breakthrough threats and the next turn.
 
 The automation case `BrokenHorizon.Missions.Counterattack.BridgeDefense`
 covers the phase cues, spawn formations and save round trip. The rendered

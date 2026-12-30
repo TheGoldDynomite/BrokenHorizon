@@ -7531,10 +7531,19 @@ void UBHWarSubsystem::RecalculatePriority()
                 EBHWarFaction::Enemy
             );
 
+        // A successful defense can leave enough pressure for another
+        // sweep. Let the current turn's victory stand, including after a
+        // reload. A separate frontline threat can still need a defense.
         const bool bCounterinsurgencyThreat =
             Sector.Owner == EBHWarFaction::Friendly &&
-            Sector.EnemyResponsePressure >=
-                CounterinsurgencyResponseThreshold;
+            Sector.EnemyResponsePressure >= CounterinsurgencyResponseThreshold &&
+            !RecentWarEvents.ContainsByPredicate(
+                [this, &Sector](const FBHWarEventRecord& Event)
+                {
+                    return Event.TurnNumber == TurnNumber &&
+                        Event.SectorID == Sector.SectorID &&
+                        Event.EventType == TEXT("CounterinsurgencyBroken");
+                });
 
         if (Sector.Owner == EBHWarFaction::Friendly &&
             (bTouchesEnemy ||

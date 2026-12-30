@@ -3,6 +3,26 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Campaign orders after a broken sweep on 2026-12-30
+
+`UBHWarSubsystem::RecalculatePriority` recognizes a sweep already
+broken this turn in the same sector. Other sectors, manual orders,
+breakthrough threats and normal pressure decay still apply. No schema
+change. Two existing fourth-victory saves reopened in fresh profiles
+via `Tools/TestBridgeDefense.ps1 -FromDefenseReport`. In
+`Defense_04e7fe30797e46da91367efd7edae97a` and
+`Defense_ce8c23e0beff450baff49b6cb328215b` the recommendation changed
+from another South Bridge sweep to attacking Eastern Logistics Depot.
+The full saved reports, 400 and 392 merit, balances, inventory and both
+soldiers matched the original runs. The map still reported 0 m to
+the depot from the bridge because both used the offset attack marker.
+
+UE 5.9.0 passed the editor build and all 171 automation tests with
+the same nine warning cases in `AutomationReport-20261230-082712`.
+The new `SweepPriorityAfterVictory` case verifies a restored 49 pressure,
+the next turn and independent threats. The next check is deployment
+to the actual depot site.
+
 ## South Bridge defense on 2026-12-30
 
 In solo First Light, new orders to defend friendly South Bridge use the
@@ -43,8 +63,8 @@ nine warnings as before. See `Saved/Logs/Codex/AutomationReport-20261230-082210`
 The three attack, assignment and ballistics validators passed under
 `Saved/AttackPlayerQA/BridgeDefense_validate_*/Check.log`.
 Both fourth results recorded a broken sweep yet command recommended
-another sweep in the same turn. The next check is the priority decision
-with 49 pressure remaining. Interactive PIE, packaging and multiplayer
+another sweep in the same turn. The priority change above fixes this.
+Interactive PIE, packaging and multiplayer
 are outside this rendered solo check.
 
 ## South Bridge assault on 2026-12-30

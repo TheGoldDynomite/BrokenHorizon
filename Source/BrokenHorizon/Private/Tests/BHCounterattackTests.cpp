@@ -1,6 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "BHCounterattack.h"
+#include "BHSaveGame.h"
 #include "BHWarSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Misc/AutomationTest.h"
@@ -148,6 +149,70 @@ bool FBHCounterattackSourceTest::RunTest(const FString& Parameters)
     War->ClearCommittedOperation();
     TestTrue(TEXT("Restore missing source"), War->RestoreCommittedOperation(Sector, Type, Operation, NAME_None, Staging, TEXT("UnknownSource")));
     TestEqual(TEXT("Invalid source uses current route"), War->GetCommittedOperationEnemySourceSectorID(), DefaultSource);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBHSweepPriorityTest,
+    "BrokenHorizon.Missions.Counterattack.SweepPriorityAfterVictory",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FBHSweepPriorityTest::RunTest(const FString& Parameters)
+{
+    const FName Base(TEXT("WesternFOB")), Village(TEXT("DovrenVillage"));
+    constexpr auto Defend = EBHWarPriorityType::Defend;
+    const auto IsSweep = [](const UBHWarSubsystem* Campaign, FName Sector)
+    {
+        return Campaign->GetPrioritySectorID() == Sector && Campaign->GetPriorityType() == EBHWarPriorityType::Defend &&
+            Campaign->GetPriorityReasonText().ToString().Contains(TEXT("ENEMY SWEEP"));
+    };
+    auto* War = NewObject<UBHWarSubsystem>(NewObject<UGameInstance>());
+    War->ResetCampaign();
+    auto Sectors = War->GetSectorStates();
+    for (auto& Sector : Sectors)
+    {
+        if (Sector.SectorID == Base) { Sector.EnemyResponsePressure = 84.f; }
+    }
+    if (!TestTrue(TEXT("Restore high-pressure headquarters"), War->RestoreWarState(
+            Sectors, {}, {}, 3, 0.f, BHSave::CurrentSchemaVersion))) { return false; }
+    TestTrue(TEXT("Headquarters initially needs a sweep"), IsSweep(War, Base));
+    if (!TestTrue(TEXT("Win the sweep"), War->ApplyMissionResult(Base, Defend, true))) { return false; }
+    TestEqual(TEXT("Victory retains excess pressure"), War->GetSectorEnemyResponsePressure(Base), 49.f);
+    TestTrue(TEXT("Quiet headquarters is no longer recommended"), War->GetPrioritySectorID() != Base);
+
+    auto* Reloaded = NewObject<UBHWarSubsystem>(NewObject<UGameInstance>());
+    const auto Restore = [&](const TArray<FBHWarSectorState>& Snapshot)
+    {
+        return Reloaded->RestoreWarState(Snapshot, War->GetSupplyConvoys(), War->GetRecentWarEvents(),
+            War->GetTurnNumber(), 0.f, BHSave::CurrentSchemaVersion);
+    };
+    Sectors = War->GetSectorStates();
+    if (!TestTrue(TEXT("Restore victory and event history"), Restore(Sectors))) { return false; }
+    TestEqual(TEXT("Reload preserves priority"), Reloaded->GetPrioritySectorID(), War->GetPrioritySectorID());
+    TestEqual(TEXT("Reload preserves order type"), Reloaded->GetPriorityType(), War->GetPriorityType());
+    TestEqual(TEXT("Reload preserves outstanding pressure"), Reloaded->GetSectorEnemyResponsePressure(Base), 49.f);
+    TestTrue(TEXT("Player can still order a defense"), Reloaded->SetCommittedOperation(Base, Defend));
+    TestEqual(TEXT("Manual order takes priority"), Reloaded->GetPrioritySectorID(), Base);
+    Reloaded->ClearCommittedOperation();
+    Reloaded->AdvanceWarTurn();
+    TestEqual(TEXT("Normal decay applies next turn"), Reloaded->GetSectorEnemyResponsePressure(Base), 41.f);
+    TestTrue(TEXT("Old victory no longer suppresses a sweep"), IsSweep(Reloaded, Base));
+
+    for (auto& Sector : Sectors)
+    {
+        if (Sector.SectorID == Village) { Sector.EnemyResponsePressure = 45.f; }
+    }
+    if (!TestTrue(TEXT("Restore concurrent threat"), Restore(Sectors))) { return false; }
+    TestTrue(TEXT("Another sector's lower-pressure sweep remains eligible"), IsSweep(Reloaded, Village));
+    for (auto& Sector : Sectors)
+    {
+        if (Sector.SectorID != Base) { continue; }
+        Sector.FriendlyStrength = 5.f;
+        Sector.EnemyStrength = 95.f;
+    }
+    if (!TestTrue(TEXT("Restore breakthrough at the cleared sector"), Restore(Sectors))) { return false; }
+    TestEqual(TEXT("Breakthrough takes precedence over the other sweep"), Reloaded->GetPrioritySectorID(), Base);
+    TestTrue(TEXT("Frontline defense remains eligible on the victory turn"), Reloaded->GetPriorityType() == Defend &&
+        Reloaded->GetPriorityReasonText().ToString().Contains(TEXT("BREAKTHROUGH THREAT")));
     return true;
 }
 

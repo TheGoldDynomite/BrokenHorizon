@@ -37,6 +37,8 @@
   Use `-SkipRefit` to check the first wave with the crate left unused.
   Use `-FromRefit Defense_<guid>` with the profile containing `Refit.png`
   to replay the defense and report from that checkpoint.
+  Use `-FromDefenseReport Defense_<guid>` with the fourth victory profile
+  containing `Report.png` to recheck command after a fresh launch.
   See `Docs/TEST_MATRIX.md` for engine selection, isolation and pass criteria.
 - Git change review with whitespace/conflict-marker checks, generated-output protection, and JSON summaries.
 - Full validation gate and JSON summaries.

@@ -5,6 +5,9 @@ param(
     [Parameter(Mandatory = $true, ParameterSetName = 'Resume')]
     [ValidatePattern('^Defense_[A-Fa-f0-9]{32}$')]
     [string]$FromRefit,
+    [Parameter(Mandatory = $true, ParameterSetName = 'FourthResult')]
+    [ValidatePattern('^Defense_[A-Fa-f0-9]{32}$')]
+    [string]$FromDefenseReport,
     [Parameter(ParameterSetName = 'NewOrder')]
     [switch]$SkipRefit,
     [string]$ProjectRoot,
@@ -165,7 +168,9 @@ function Invoke-BHBridgeDefensePhase {
     }
     else {
         $first = Get-BHBridgeDefenseState $events cold_report $log
-        if (!($events -match 'phase=next_orders sector=')) { throw "Strategic Command did not reopen in $log" }
+        if (!($events -match 'phase=next_orders sector=EasternDepot type=1 source=\S+ cost=10\.00 .*turn=4 ')) {
+            throw "Expected the next attack after breaking the bridge sweep in $log"
+        }
     }
     foreach ($frame in $frames) {
         $file = Get-Item -LiteralPath (Join-Path $dir "$frame.png")
@@ -175,6 +180,11 @@ function Invoke-BHBridgeDefensePhase {
     return [pscustomobject]@{ Id = $id; First = $first; Last = $last; Log = $log }
 }
 
+if ($PSCmdlet.ParameterSetName -eq 'FourthResult') {
+    $restored = Invoke-BHBridgeDefensePhase $FromDefenseReport Report
+    Write-Host "Fourth victory restored in $($restored.Id). Strategic Command reopened." -ForegroundColor Green
+    return
+}
 if ($PSCmdlet.ParameterSetName -eq 'NewOrder') {
     $prepared = Invoke-BHBridgeDefensePhase $FromBridge Prepare
     if ($SkipRefit) {
