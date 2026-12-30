@@ -55,6 +55,12 @@ public:
 
     bool SaveProgressForCharacter(ABHCharacter* Character);
 
+#if WITH_DEV_AUTOMATION_TESTS
+    // Inspect the isolated primary checkpoint with its normal integrity
+    // checks. Never silently recover from the backup during a disk assertion.
+    static UBHSaveGame* ReadPrimaryForTest();
+#endif
+
     bool SavePlayerResources();
 
     UFUNCTION(BlueprintCallable, Category = "Save")

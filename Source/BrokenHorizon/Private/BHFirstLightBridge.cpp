@@ -3,7 +3,9 @@
 #include "BHAmmoSupply.h"
 #include "BHCharacter.h"
 #include "BHMedicalSupply.h"
+#include "BHOpenWorldOperationDirector.h"
 #include "BHOperationSiteMarker.h"
+#include "BHSectorResupplyStation.h"
 #include "Components/BoxComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -341,6 +343,66 @@ FVector ABHFirstLightBridge::EnemyOffset(int32 Wave, int32 Index, int32 Attempt)
     const int32 Start = Wave <= 1 ? 0 : 4;
     const int32 Slot = Start + (First - Start + FMath::Max(0, Index) + FMath::Max(0, Attempt)) % 4;
     return Slots[Slot];
+}
+
+FVector ABHFirstLightBridge::CounterattackOffset(int32 Wave, int32 Index, int32 Attempt)
+{
+    // Slots start behind the east abutment. Each formation can retry
+    // within its lane before drawing from the other column.
+    static constexpr int32 Road[] = {0, 1, 2, 3, 4, 5};
+    static constexpr int32 Walkway[] = {3, 4, 5, 0, 1, 2};
+    static constexpr int32 Split[] = {1, 3, 0, 4, 2, 5};
+    static const FVector Slots[] = {
+        {3040, 330, 65}, {2740, 0, 65}, {3190, -245, 65},
+        {2540, -705, 65}, {2850, -820, 65}, {3030, -600, 65}
+    };
+    const int32* Order = Wave <= 1 ? Road : Wave == 2 ? Walkway : Split;
+    return Slots[Order[(FMath::Max(0, Index) + FMath::Max(0, Attempt)) % UE_ARRAY_COUNT(Slots)]];
+}
+
+ABHSectorResupplyStation* ABHFirstLightBridge::CreateDefenseStation(ABHOpenWorldOperationDirector& Director)
+{
+    if (!Director.IsDefendingCapturedBridge() || !bBuilt) { return nullptr; }
+    FActorSpawnParameters Params;
+    Params.Owner = &Director;
+    Params.ObjectFlags |= RF_Transient;
+    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    auto* Station = GetWorld()->SpawnActor<ABHSectorResupplyStation>(
+        GetActorLocation() + FVector(-154, -161, 48), FRotator::ZeroRotator, Params);
+    if (!IsValid(Station)) { return nullptr; }
+    Station->ConfigureStation(TEXT("SouthBridge"));
+    if (auto* Body = Station->FindComponentByClass<UStaticMeshComponent>())
+    {
+        Body->SetCanEverAffectNavigation(false);
+        Body->SetForceDisableNanite(true);
+        Body->SetRelativeScale3D(FVector(0.98, 1.26, 0.96));
+        Body->SetMaterial(0, Materials[BHBridge::Olive]);
+    }
+    for (double Y : {-45.0, 45.0})
+    {
+        auto* Band = NewObject<UStaticMeshComponent>(Station);
+        Band->SetupAttachment(Station->GetRootComponent());
+        Band->SetStaticMesh(Cube);
+        Band->SetForceDisableNanite(true);
+        Band->SetRelativeLocation(FVector(0, Y, 1));
+        Band->SetRelativeScale3D(FVector(1.005, 0.10, 0.98));
+        Band->SetMaterial(0, Materials[BHBridge::Yellow]);
+        Band->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Band->SetCanEverAffectNavigation(false);
+        Band->RegisterComponent();
+    }
+    auto* Label = NewObject<UTextRenderComponent>(Station);
+    Label->SetupAttachment(Station->GetRootComponent());
+    Label->SetRelativeLocation(FVector(-50, 0, 8));
+    Label->SetRelativeRotation(FRotator(0, 180, 0));
+    Label->SetHorizontalAlignment(EHTA_Center);
+    Label->SetVerticalAlignment(EVRTA_TextCenter);
+    Label->SetWorldSize(15);
+    Label->SetText(NSLOCTEXT("BrokenHorizon", "BridgeSupplyCase", "SQUAD\nSUPPLY"));
+    Label->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Label->SetCanEverAffectNavigation(false);
+    Label->RegisterComponent();
+    return Station;
 }
 
 FVector ABHFirstLightBridge::PatrolOffset(int32 Index)

@@ -794,6 +794,15 @@ FBHDeploymentTravelPreview BuildDeploymentTravelPreview(
         World, TargetSectorID, OperationType, Variation,
         PlayerLocation, Player->GetActorForwardVector());
 
+    if (Destination.bDefendingCapturedBridge)
+    {
+        Preview.Route = NSLOCTEXT("BrokenHorizon", "SouthBridgeDefenseRoute",
+            "ROUTE B // HOLD THE WEST BANK").ToString();
+        Preview.Text = NSLOCTEXT("BrokenHorizon", "SouthBridgeDefensePlan",
+            "20 S TO PREPARE   /   OPTIONAL SQUAD RESUPPLY").ToString();
+        return Preview;
+    }
+
     if (Destination.bBridgeAssault)
     {
         Preview.Route = NSLOCTEXT("BrokenHorizon", "SouthBridgeApproach",

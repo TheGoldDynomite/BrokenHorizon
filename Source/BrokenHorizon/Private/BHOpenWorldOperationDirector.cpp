@@ -17,6 +17,7 @@
 #include "BHRaidSabotageTarget.h"
 #include "BHSaveSubsystem.h"
 #include "BHSectorAnchor.h"
+#include "BHSectorResupplyStation.h"
 #include "BHWarGameState.h"
 #include "BHWarSubsystem.h"
 #include "BHWarOperationRules.h"
@@ -146,7 +147,8 @@ bool ABHOpenWorldOperationDirector::StartOperation(
     OperationCenter = Destination.Center;
     bDefendingCapturedCompound = Destination.bDefendingCapturedCompound;
     bBridgeAssault = Destination.bBridgeAssault;
-    if (bBridgeAssault && !ABHFirstLightBridge::PrepareForDeployment(GetWorld(), OperationCenter))
+    bDefendingCapturedBridge = Destination.bDefendingCapturedBridge;
+    if (IsBridgeOperation() && !ABHFirstLightBridge::PrepareForDeployment(GetWorld(), OperationCenter))
     {
         return false;
     }
@@ -167,7 +169,7 @@ bool ABHOpenWorldOperationDirector::StartOperation(
 
     // Fresh operations use a bounded tactical insertion; the final approach
     // remains physical while avoiding an unnecessary quarter-hour drive.
-    const bool bSiteInsertion = bDefendingCapturedCompound || bBridgeAssault;
+    const bool bSiteInsertion = bDefendingCapturedCompound || IsBridgeOperation();
     // Older paid South Bridge orders left the player on the disconnected
     // compound floor. A valid saved position on either bank or deck wins.
     const bool bRecoverStrandedOrder = bSuppressInitialCheckpoint && bBridgeAssault &&
@@ -176,11 +178,13 @@ bool ABHOpenWorldOperationDirector::StartOperation(
     {
         FVector InsertionLocation;
         FRotator InsertionRotation;
-        const float Distance = bBridgeAssault ? ABHFirstLightBridge::ApproachDistance :
+        const float Distance = bDefendingCapturedBridge ? ABHFirstLightBridge::DefenseDistance :
+            bBridgeAssault ? ABHFirstLightBridge::ApproachDistance :
             (bDefendingCapturedCompound ? 1000.0f : 40000.0f);
+        const FVector Approach = bDefendingCapturedBridge ? -FVector::ForwardVector :
+            bBridgeAssault ? FVector::ForwardVector : FVector::ZeroVector;
         if (BHOperationPlacement::TryFindGroundedInsertion(*PlayerCharacter,
-                OperationCenter, Distance, InsertionLocation, InsertionRotation,
-                bBridgeAssault ? FVector::ForwardVector : FVector::ZeroVector) &&
+                OperationCenter, Distance, InsertionLocation, InsertionRotation, Approach) &&
             PlayerCharacter->SetActorLocationAndRotation(InsertionLocation, InsertionRotation,
                 false, nullptr, ETeleportType::TeleportPhysics))
         {
@@ -934,6 +938,8 @@ ABHOpenWorldOperationDirector::CaptureSaveState() const
     State.bSecuringObjective = bSecuringObjective;
     State.bReturningToStaging = bReturningToStaging;
     State.bDefendingCapturedCompound = bDefendingCapturedCompound;
+    State.bDefendingCapturedBridge = bDefendingCapturedBridge;
+    State.bBridgeResupplied = bBridgeResupplied;
     State.bRaidTargetSabotaged = bRaidTargetSabotaged;
     State.bRaidDetectedBeforeSabotage =
         bRaidDetectedBeforeSabotage;
@@ -1191,8 +1197,12 @@ bool ABHOpenWorldOperationDirector::RestoreOperationState(
     // The map marker, order and variation identify the crossing on a reload.
     bBridgeAssault = bBridgeAssault && OperationVariationIndex == 1 &&
         OperationCenter.Equals(SavedState.OperationCenter, 1.0);
+    // A save from the old, separate Defense B pad keeps its saved site.
+    bDefendingCapturedBridge = bDefendingCapturedBridge && SavedState.bDefendingCapturedBridge &&
+        OperationVariationIndex == 1 && OperationCenter.Equals(SavedState.OperationCenter, 1.0);
+    bBridgeResupplied = bDefendingCapturedBridge && SavedState.bBridgeResupplied;
     OperationCenter = SavedState.OperationCenter;
-    if (bBridgeAssault && IsValid(PlayerCharacter) && IsValid(PlayerCharacter->GetController()))
+    if (IsBridgeOperation() && IsValid(PlayerCharacter) && IsValid(PlayerCharacter->GetController()))
     {
         // First-person movement reads controller yaw on the first frame.
         // Keep the saved facing even when loading halfway across the span.
@@ -1286,7 +1296,7 @@ bool ABHOpenWorldOperationDirector::RestoreOperationState(
             : 1 + EffectiveAttackReinforcementWaveCount;
     CurrentWave = FMath::Clamp(
         SavedState.CurrentWave,
-        1,
+        bDefendingCapturedBridge && SavedState.bWaitingForWave ? 0 : 1,
         TotalWaveCount
     );
     bWaitingForWave =
@@ -1399,18 +1409,22 @@ bool ABHOpenWorldOperationDirector::RestoreOperationState(
     }
     else
     {
-        NextWaveTime =
-            World->GetTimeSeconds() +
-            FMath::Max(
-                0.0f,
-                SavedState.SecondsUntilNextWave
-            );
+        const bool bPreparing = bDefendingCapturedBridge && CurrentWave == 0;
+        const float Remaining = bPreparing
+            ? FMath::Clamp(SavedState.SecondsUntilNextWave, 0.0f, ABHFirstLightBridge::PreparationSeconds)
+            : FMath::Max(0.0f, SavedState.SecondsUntilNextWave);
+        NextWaveTime = World->GetTimeSeconds() + Remaining;
+        if (bPreparing && !bBridgeResupplied && Remaining > 0.0f) { PrepareBridgeStation(); }
     }
 
     bSuppressProgressCheckpoint = false;
     SetActorTickEnabled(true);
     PlayerCharacter->ShowOperationPhaseNotification(
-        FText::Format(
+        bDefendingCapturedBridge && CurrentWave == 0
+        ? (bBridgeResupplied
+            ? NSLOCTEXT("BrokenHorizon", "BridgeRestoredReady", "WEST BANK // SQUAD RESTOCKED\nWatch the road for the first assault.")
+            : NSLOCTEXT("BrokenHorizon", "BridgeRestoredPreparing", "WEST BANK // PREPARATION RESUMED\nSquad supply is available until the attack."))
+        : FText::Format(
             NSLOCTEXT(
                 "BrokenHorizon",
                 "OpenWorldOperationResumed",
@@ -1660,7 +1674,7 @@ void ABHOpenWorldOperationDirector::Tick(float DeltaSeconds)
                 : bBridgeAssault ? FMath::Max(12.0f, AttackInterWaveDelay) : AttackInterWaveDelay;
         NextWaveTime =
             World->GetTimeSeconds() + InterWaveDelay;
-        if (bBridgeAssault) { PublishCurrentOperationSnapshot(); }
+        if (IsBridgeOperation()) { PublishCurrentOperationSnapshot(); }
         ShowOperationNotification(
             FText::Format(
                 OperationType == EBHWarPriorityType::Defend
@@ -1689,6 +1703,7 @@ void ABHOpenWorldOperationDirector::Tick(float DeltaSeconds)
 
     if (World->GetTimeSeconds() >= NextWaveTime)
     {
+        if (bDefendingCapturedBridge) { CloseBridgeStation(); }
         bWaitingForWave = false;
         ++CurrentWave;
         const int32 IncomingEnemyCount =
@@ -1696,10 +1711,13 @@ void ABHOpenWorldOperationDirector::Tick(float DeltaSeconds)
                 ? EffectiveDefenseEnemiesPerWave
                 : EffectiveAttackReinforcementsPerWave;
         SpawnEnemies(IncomingEnemyCount);
-        if (bBridgeAssault) { PublishCurrentOperationSnapshot(); }
+        if (IsBridgeOperation()) { PublishCurrentOperationSnapshot(); }
         ShowOperationNotification(
             FText::Format(
-                OperationType == EBHWarPriorityType::Defend
+                bDefendingCapturedBridge
+                    ? NSLOCTEXT("BrokenHorizon", "BridgeDefenseWaveArrived",
+                        "WEST BANK // WAVE {0}/{1}\n{2} hostiles approaching from the east.")
+                    : OperationType == EBHWarPriorityType::Defend
                     ? NSLOCTEXT(
                         "BrokenHorizon",
                         "OpenWorldDefenseWaveArrived",
@@ -1913,6 +1931,20 @@ void ABHOpenWorldOperationDirector::ActivateOperation()
     }
     PrepareAttackEntry();
     SpawnFriendlySupport(EffectiveFriendlySupportCount);
+    if (bDefendingCapturedBridge)
+    {
+        // Wave zero is the paid preparation window. Reuse the saved wave
+        // timer, so loading cannot replenish time or charge another order.
+        CurrentWave = 0;
+        bWaitingForWave = true;
+        NextWaveTime = GetWorld()->GetTimeSeconds() + ABHFirstLightBridge::PreparationSeconds;
+        PrepareBridgeStation();
+        ShowOperationNotification(NSLOCTEXT("BrokenHorizon", "BridgeDefensePreparation",
+            "HOLD THE WEST BANK\nWatch the road and covered walkway. Squad supply is on the left."));
+        PublishCurrentOperationSnapshot();
+        RequestOperationCheckpoint();
+        return;
+    }
     bool bUsingAuthoredAttackAGarrison = false;
     bool bUsingAuthoredDefenseAGarrison = false;
     if (OperationType == EBHWarPriorityType::Attack &&
@@ -2047,7 +2079,7 @@ void ABHOpenWorldOperationDirector::BuildOperationPatrolPoints()
     {
         FVector Candidate = OperationCenter;
 
-        if (bBridgeAssault)
+        if (IsBridgeOperation())
         {
             Candidate += ABHFirstLightBridge::PatrolOffset(Index);
         }
@@ -2122,8 +2154,57 @@ void ABHOpenWorldOperationDirector::DestroyOperationPatrolPoints()
     OperationPatrolPoints.Reset();
 }
 
+void ABHOpenWorldOperationDirector::PrepareBridgeStation()
+{
+    if (bBridgeResupplied || BridgeStation.IsValid()) { return; }
+    if (auto* Site = ABHFirstLightBridge::PrepareForDeployment(GetWorld(), OperationCenter))
+    {
+        BridgeStation = Site->CreateDefenseStation(*this);
+    }
+}
+
+void ABHOpenWorldOperationDirector::CloseBridgeStation()
+{
+    if (BridgeStation.IsValid()) { BridgeStation->Destroy(); }
+    BridgeStation.Reset();
+}
+
+bool ABHOpenWorldOperationDirector::CanUsePreparationStation(const ABHSectorResupplyStation& Station) const
+{
+    return IsValid(GetWorld()) && HasAuthority() && IsOperationInProgress() && bDefendingCapturedBridge && !bBridgeResupplied &&
+        bWaitingForWave && CurrentWave == 0 && NextWaveTime > GetWorld()->GetTimeSeconds() &&
+        BridgeStation.Get() == &Station;
+}
+
+TArray<ABHEnemySoldier*> ABHOpenWorldOperationDirector::GetSupportForResupply(
+    const ABHSectorResupplyStation& Station, float Radius) const
+{
+    TArray<ABHEnemySoldier*> Support;
+    if (!CanUsePreparationStation(Station)) { return Support; }
+    for (ABHEnemySoldier* Soldier : TrackedAllies)
+    {
+        if (IsValid(Soldier) && !Soldier->IsDead() && !Soldier->IsIncapacitated() &&
+            Soldier->NeedsCombatService() && FVector::DistSquared(Soldier->GetActorLocation(),
+                Station.GetActorLocation()) <= FMath::Square(Radius))
+        {
+            Support.Add(Soldier);
+        }
+    }
+    return Support;
+}
+
+void ABHOpenWorldOperationDirector::FinishBridgeResupply(const ABHSectorResupplyStation& Station)
+{
+    if (!CanUsePreparationStation(Station)) { return; }
+    bBridgeResupplied = true;
+    BridgeStation->SetActorHiddenInGame(true);
+    BridgeStation->SetActorEnableCollision(false);
+    PublishCurrentOperationSnapshot();
+}
+
 void ABHOpenWorldOperationDirector::DestroyTrackedUnits()
 {
+    CloseBridgeStation();
     for (ABHEnemySoldier* Enemy : TrackedEnemies)
     {
         if (!IsValid(Enemy))
@@ -3011,9 +3092,9 @@ void ABHOpenWorldOperationDirector::HandleEnemyDeath(
     ++EnemyCasualties;
 
     // The compound HUD already shows live losses. Avoid stale totals between waves.
-    if (bDefendingCapturedCompound || bBridgeAssault || (OperationType == EBHWarPriorityType::Attack && OperationVariationIndex == 0))
+    if (bDefendingCapturedCompound || IsBridgeOperation() || (OperationType == EBHWarPriorityType::Attack && OperationVariationIndex == 0))
     {
-        if (!bDefendingCapturedCompound && EnemyCasualties == 1)
+        if (OperationType == EBHWarPriorityType::Attack && EnemyCasualties == 1)
         {
             ShowOperationNotification(
                 NSLOCTEXT("BrokenHorizon", "AttackFirstContactDown", "HOSTILE CONTACT DOWN"));
@@ -4427,6 +4508,11 @@ FTransform ABHOpenWorldOperationDirector::BuildSpawnTransform(
     int32 AttemptIndex
 ) const
 {
+    if (bDefendingCapturedBridge)
+    {
+        const FVector Offset = ABHFirstLightBridge::CounterattackOffset(CurrentWave, EnemyIndex, AttemptIndex);
+        return FTransform(FRotator(0, 180, 0), OperationCenter + Offset);
+    }
     if (bBridgeAssault)
     {
         const FVector Location = OperationCenter + ABHFirstLightBridge::EnemyOffset(CurrentWave, EnemyIndex, AttemptIndex);
@@ -4691,7 +4777,7 @@ ABHOpenWorldOperationDirector::BuildFriendlySpawnTransform(
 
     // The bridge nav tiles can be building during insertion. A broad
     // projection must never place the squad on the disconnected compound.
-    const FVector ProjectionExtent = bBridgeAssault
+    const FVector ProjectionExtent = IsBridgeOperation()
         ? FVector(100, 100, 170) : FVector(3000, 3000, 20000);
     if (!bUseAuthoredAttackAFormation &&
         IsValid(NavigationSystem) &&

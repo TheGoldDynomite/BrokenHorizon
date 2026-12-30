@@ -32,6 +32,11 @@
   `-ThroughAssault` to play the covered walkway, west bank and third
   debrief in two more processes. To replay just the assault and debrief,
   use `-FromPaid Defense_<guid>` with the profile containing `Paid.png`.
+  Run `Tools/TestBridgeDefense.ps1 -FromBridge Defense_<guid>` using
+  the third victory profile with the original unacknowledged report.
+  Use `-SkipRefit` to check the first wave with the crate left unused.
+  Use `-FromRefit Defense_<guid>` with the profile containing `Refit.png`
+  to replay the defense and report from that checkpoint.
   See `Docs/TEST_MATRIX.md` for engine selection, isolation and pass criteria.
 - Git change review with whitespace/conflict-marker checks, generated-output protection, and JSON summaries.
 - Full validation gate and JSON summaries.

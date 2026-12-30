@@ -198,6 +198,32 @@ same operation, totals, supplies, roster and player inventory before and
 after Enter. Check `ColdBridgeReport.png` and `BridgeOrders.png`.
 Real weapons and damage remain enabled. A failed assault is a failed run.
 
+## Solo west bank defense
+
+    .\Tools\TestBridgeDefense.ps1 -FromBridge Defense_<guid>
+
+Supply the unacknowledged third victory from the walkway run. Check one
+or two original survivors. The wrapper accepts `-EngineRoot` and uses
+isolated profiles. In `Orders.png`, check the west bank and cost from
+Korona. Compare `Prepare.png` and `Paid.png` before and after loading.
+Verify two deployed support, zero hostiles and one crate. Confirm the
+price in `Station.png` matches the debit. Compare the kit, station use,
+balances and saved clock in `Refit.png` and the next process's
+`Resume.png`. A cold load must not repeat either charge.
+
+Use `-SkipRefit` with `-FromBridge` to leave the crate alone. Check
+`Skip.png` at wave one, with no supply spent and no active station.
+Use `-FromRefit Defense_<guid>` with the profile containing `Refit.png`
+for the last two processes only. Require all three approaches, nine
+enemies accounted for, a rifle kill and the full eight-second hold.
+Compare `Report.png` and `ColdReport.png` for the fourth result, roster,
+equipment, strategic turn, merit and balances. Check `NextOrders.png`.
+The test must reject duplicate rewards and unexpected casualties.
+
+The automation case `BrokenHorizon.Missions.Counterattack.BridgeDefense`
+covers the phase cues, spawn formations and save round trip. The rendered
+checks run separately from `Tools/Validate.ps1 -RequireTests`.
+
 ## NorthPass Attack A respawn
 
 After building the Development Editor, run this standalone check separately

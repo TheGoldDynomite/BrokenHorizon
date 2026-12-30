@@ -446,6 +446,15 @@ FString UBHSaveSubsystem::GetActiveSaveSlotName()
     return SaveSlotName;
 }
 
+#if WITH_DEV_AUTOMATION_TESTS
+UBHSaveGame* UBHSaveSubsystem::ReadPrimaryForTest()
+{
+    const FString Slot = GetActiveSaveSlotName();
+    if (Slot == SaveSlotName || Slot == BackupSaveSlotName) { return nullptr; }
+    return LoadProtectedCampaignSave(Slot, SaveUserIndex);
+}
+#endif
+
 FString UBHSaveSubsystem::GetActiveBackupSaveSlotName()
 {
 #if !UE_BUILD_SHIPPING

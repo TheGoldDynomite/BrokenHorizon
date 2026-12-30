@@ -3,6 +3,50 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## South Bridge defense on 2026-12-30
+
+In solo First Light, new orders to defend friendly South Bridge use the
+west bank of the crossing. `ABHOpenWorldOperationDirector` gives the
+player 20 seconds to prepare with the returning squad. Press **F** at
+the marked crate to repair armor, top up supplies and service nearby
+support, or let it close with no charge. The road, walkway and split
+waves end with an eight-second hold. No map or Blueprint steps.
+
+`Tools/TestBridgeDefense.ps1 -FromBridge` started with schema 62 profile
+`Defense_d8268e6ad265482da038ed79c5ab264b`. Both veterans and the
+player kept their injuries and kit through deployment and a reload.
+Korona spent ten supply once. In `Defense_d7e7a5050ca6453c8e5cc7927b9c3a5b`
+the crate quoted and charged 8.40, including the recovery perk, leaving
+34.60 at the bridge. The player kept 80.55 health and gained 90 rounds.
+Schema 63 preserved the closed crate and the remaining 18.48 seconds.
+
+The fresh process `Defense_943a3fdb71b44850a003bb6990f90328` resumed
+on the same paid order, defeated nine attackers and held the west bank.
+`Defense_c2193d90cc9c4d9885373ebe33b75ff5` reloaded only the primary
+result. Turn 4, four victories, 400 merit, 15/0 rounds, no medical
+supplies, both soldier IDs, their 138 rounds and sector balances matched.
+The scout returned at 56 health. The `-SkipRefit` run in
+`Defense_f4a5ab7f208f4aeda7b9b53b44981ca6` kept 43 local supply and
+both original loadouts through preparation. The crate closed at wave one.
+
+With one survivor from `Defense_c448d366519742fb8cc83deba10d211a`,
+`Defense_2ce13efe87704f5fbe23c339ae4d55c5` kept the 9-health scout's
+ID and assigned a fresh ID to the second support soldier. Only the
+scout needed service so the case cost 6.70. Both came back in
+`Defense_d2d279d6706e4cd8bf0b735e62294f76` with 392 merit, preserving
+the earlier casualty penalty. The rifleman remained absent. The cold
+report and next orders matched in `Defense_02e79d9072e7424dbdbc47a15d0dc634`.
+
+UE 5.9.0 passed `Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests`.
+All 170 cases passed, including the bridge defense test, with the same
+nine warnings as before. See `Saved/Logs/Codex/AutomationReport-20261230-082210`.
+The three attack, assignment and ballistics validators passed under
+`Saved/AttackPlayerQA/BridgeDefense_validate_*/Check.log`.
+Both fourth results recorded a broken sweep yet command recommended
+another sweep in the same turn. The next check is the priority decision
+with 49 pressure remaining. Interactive PIE, packaging and multiplayer
+are outside this rendered solo check.
+
 ## South Bridge assault on 2026-12-30
 
 In solo First Light, Strategic Command now sends the South Bridge attack
@@ -64,7 +108,8 @@ The original map still logs
 a pre-existing Nanite material warning for the keycard. The bridge
 uses static components for kit materials lacking instanced shaders.
 Interactive PIE, multiplayer and packaged play remain unverified.
-The next order still targets the separate defense pad, 45 m away.
+At this checkpoint, the next order still targeted the separate defense
+pad, 45 m away. The west bank defense above supersedes that route.
 
 ## Korona counterattack and second debrief on 2026-12-30
 

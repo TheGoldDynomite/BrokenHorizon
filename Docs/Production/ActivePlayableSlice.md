@@ -361,3 +361,22 @@ Clear the west bank and both reaction waves, then stand
 within 6.5 m of the objective for eight seconds. Check the result, supply
 change and returning soldiers. Reload the report and press **Enter** to
 return to Strategic Command. No map, input or Blueprint edits are needed.
+
+## Hold the captured crossing
+
+In solo First Light, continue from the South Bridge victory. Select
+**Defend South Bridge** and confirm **Route B // Hold the West Bank**.
+Check the staging cost and press **Enter**. You arrive beside the
+checkpoint facing east with 20 seconds before contact.
+
+Look down to the left at the green case with yellow bands. Check the
+price, then press **F** once to resupply or keep that stock for later.
+The case repairs armor, replenishes ammunition and field supplies,
+and services nearby support who need it. Check the new balance and
+use first aid for your own wounds. Reload to verify the same order,
+remaining countdown, roster and kit. A used case stays closed.
+
+Watch the road, then the covered walkway, then both. If overrun,
+return to the checkpoint and clear the attackers before the countdown
+ends. Hold the cleared west bank for eight seconds. Check the fourth
+debrief, reload and press **Enter** for the next orders.

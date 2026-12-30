@@ -135,6 +135,29 @@ FBHOperationDestination BHOperationRoute::Resolve(
         }
     }
 
+    // Keep the follow-up defense on the bridge that just changed hands.
+    // The generic Defense B pad is disconnected from both river banks.
+    if (!Result.Anchor && bAlternate && Type == EBHWarPriorityType::Defend &&
+        SectorID == TEXT("SouthBridge") && World->GetNetMode() == NM_Standalone)
+    {
+        const auto* Game = World->GetGameInstance();
+        const auto* War = IsValid(Game) ? Game->GetSubsystem<UBHWarSubsystem>() : nullptr;
+        if (IsValid(War) && War->GetSectorState(SectorID).Owner == EBHWarFaction::Friendly)
+        {
+            for (TActorIterator<ABHOperationSiteMarker> It(World); It; ++It)
+            {
+                if (ABHFirstLightBridge::Supports(**It))
+                {
+                    Result.Center = It->GetActorLocation();
+                    Result.bAuthored = true;
+                    Result.bDefendingCapturedBridge = true;
+                    Result.Variation = TEXT("B_WestBank");
+                    return Result;
+                }
+            }
+        }
+    }
+
     // An authored marker takes precedence even on maps without sector anchors.
     for (TActorIterator<ABHOperationSiteMarker> It(World); It; ++It)
     {

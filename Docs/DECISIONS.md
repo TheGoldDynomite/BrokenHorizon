@@ -142,3 +142,18 @@ This change is limited to the solo First Light prototype. It uses project
 materials and native components, so no binary map, asset conversion or
 save version change is required. Replace the temporary geometry and its
 navigation volume together when an authored crossing takes over.
+
+## D-014 - Prepare at the captured west bank
+
+Accepted 2026-12-30. A new solo First Light defense of friendly South
+Bridge reuses the captured checkpoint. The old Defense B marker is
+45 m away on a separate pad. Orders already saved there keep their site.
+
+The preparation window runs for 20 seconds on the existing wave timer.
+The squad may keep its current kit or pay for service once from South
+Bridge stock. Staging and service are separate transactions. Only living,
+nearby support who need service add to the price. The existing recovery
+discount and difficulty apply. Player health still requires first aid.
+The timer, two site and service flags, support state and balances travel
+in the checkpoint. Schema 63 defaults both new flags to false on older
+saves. A reload resumes the saved time and cannot reopen a used crate.

@@ -296,6 +296,13 @@ struct BROKENHORIZON_API FBHOpenWorldOperationState
     UPROPERTY(SaveGame)
     bool bDefendingCapturedCompound = false;
 
+    // CurrentWave == 0 while the captured bridge is being prepared.
+    UPROPERTY(SaveGame)
+    bool bDefendingCapturedBridge = false;
+
+    UPROPERTY(SaveGame)
+    bool bBridgeResupplied = false;
+
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "War")
     bool bRaidTargetSabotaged = false;
 

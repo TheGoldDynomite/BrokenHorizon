@@ -4,7 +4,7 @@
 
 struct FBHOpenWorldOperationState;
 
-// Local presentation of the friendly compound. No new save or replication fields.
+// Display data derived from the active defense and its saved wave clock.
 struct FBHCounterattackDisplay
 {
     FText Status;

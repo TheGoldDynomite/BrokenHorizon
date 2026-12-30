@@ -1,9 +1,12 @@
 #include "BHSectorResupplyStation.h"
 
 #include "BHCharacter.h"
+#include "BHEnemySoldier.h"
 #include "BHFieldTransport.h"
 #include "BHInjuryComponent.h"
+#include "BHOpenWorldOperationDirector.h"
 #include "BHSaveSubsystem.h"
+#include "BHUserSettingsSubsystem.h"
 #include "BHWarSubsystem.h"
 #include "BHWeaponComponent.h"
 #include "Components/SceneComponent.h"
@@ -96,6 +99,13 @@ void ABHSectorResupplyStation::Interact_Implementation(
         return;
     }
 
+    // A temporary preparation station serves only this operation. It
+    // cannot recall a remote vehicle or charge for a separate field squad.
+    auto* Director = Cast<ABHOpenWorldOperationDirector>(GetOwner());
+    if (Director && !Director->CanUsePreparationStation(*this)) { return; }
+    const auto Support = Director ? Director->GetSupportForResupply(*this, FireteamServiceRadius)
+                                  : TArray<ABHEnemySoldier*>();
+
     UBHWeaponComponent* WeaponComponent =
         Character->GetWeaponComponent();
     UBHInjuryComponent* InjuryComponent =
@@ -107,7 +117,7 @@ void ABHSectorResupplyStation::Interact_Implementation(
     float NearestRecoveryDistanceSquared =
         TNumericLimits<float>::Max();
 
-    for (TActorIterator<ABHFieldTransport> It(World); It; ++It)
+    for (TActorIterator<ABHFieldTransport> It(World); !Director && It; ++It)
     {
         ABHFieldTransport* Candidate = *It;
 
@@ -180,8 +190,9 @@ void ABHSectorResupplyStation::Interact_Implementation(
          InjuryComponent->GetBodyArmorDurabilityPercentage() < 0.999f);
     const bool bVehicleRecoveryNeeded =
         IsValid(RecoveryTransport);
-    TArray<ABHCharacter*> ServiceCharacters = {Character};
-    for (TActorIterator<ABHCharacter> It(World); It; ++It)
+    TArray<ABHCharacter*> ServiceCharacters;
+    if (!Director) { ServiceCharacters.Add(Character); }
+    for (TActorIterator<ABHCharacter> It(World); !Director && It; ++It)
     {
         ABHCharacter* Candidate = *It;
 
@@ -196,7 +207,7 @@ void ABHSectorResupplyStation::Interact_Implementation(
         }
     }
 
-    int32 FireteamMembersNeedingService = 0;
+    int32 FireteamMembersNeedingService = Support.Num();
     const bool bAtRescueTreatmentDestination =
         WarSubsystem->GetCommittedOperationType() ==
             EBHWarPriorityType::Rescue &&
@@ -282,30 +293,13 @@ void ABHSectorResupplyStation::Interact_Implementation(
         return;
     }
 
-    const float MedicalPressureMultiplier = FMath::Clamp(
-        WarSubsystem->GetCampaignDifficulty()
-            .MedicalPressureMultiplier,
-        0.5f,
-        2.0f
-    );
-    const float CasualtyRecoveryMultiplier =
-        WarSubsystem->HasCampaignCapability(
-            EBHCampaignCapability::CasualtyRecoveryNetwork)
-        ? 0.85f
-        : 1.0f;
     const float TransportSupportMultiplier =
         WarSubsystem->HasCampaignCapability(
             EBHCampaignCapability::TransportSupportNetwork)
         ? 0.75f
         : 1.0f;
     const float TotalStrategicSupplyCost =
-        StrategicSupplyCost +
-        CalculateFireteamServiceSupplyCost(
-            FireteamMembersNeedingService,
-            FireteamServiceSupplyCostPerMember *
-                MedicalPressureMultiplier *
-                CasualtyRecoveryMultiplier
-        ) +
+        GetResupplySupplyCost(FireteamMembersNeedingService) +
         (bVehicleRecoveryNeeded
             ? VehicleRecoverySupplyCost *
                 TransportSupportMultiplier
@@ -315,6 +309,13 @@ void ABHSectorResupplyStation::Interact_Implementation(
             SectorID,
             TotalStrategicSupplyCost))
     {
+        if (Director)
+        {
+            ShowUnavailableMessage(Character, FText::Format(
+                NSLOCTEXT("BrokenHorizon", "BridgeResupplyUnavailable", "SQUAD SUPPLY // NEED {0} SUPPLY AT SOUTH BRIDGE"),
+                FText::AsNumber(TotalStrategicSupplyCost)));
+            return;
+        }
         const int32 CurrentReserveAmmo = IsValid(WeaponComponent)
             ? WeaponComponent->GetReserveAmmo()
             : 0;
@@ -473,6 +474,10 @@ void ABHSectorResupplyStation::Interact_Implementation(
     int32 IncapacitatedOperativesBeforeService = 0;
     int32 EvacuationRequiredBeforeService = 0;
     int32 FireteamMembersServiced = 0;
+    for (ABHEnemySoldier* Soldier : Support)
+    {
+        if (IsValid(Soldier) && Soldier->ServiceCombatLoadout()) { ++FireteamMembersServiced; }
+    }
     for (ABHCharacter* ServiceCharacter : ServiceCharacters)
     {
         const int32 IncapacitatedBefore =
@@ -540,9 +545,23 @@ void ABHSectorResupplyStation::Interact_Implementation(
 
     const FBHWarSectorState UpdatedSector =
         WarSubsystem->GetSectorState(SectorID);
+    if (Director) { Director->FinishBridgeResupply(*this); }
     const bool bCheckpointSaved =
         IsValid(SaveSubsystem) &&
         SaveSubsystem->SaveProgressForCharacter(Character);
+    if (Director)
+    {
+        UE_LOG(LogTemp, Display,
+            TEXT("BH_BRIDGE_RESUPPLY cost=%.2f before=%.2f after=%.2f serviced=%d rounds=%d saved=%d"),
+            TotalStrategicSupplyCost, Sector.Supply, UpdatedSector.Supply, FireteamMembersServiced, AmmoAdded, bCheckpointSaved);
+        Character->ShowOperationPhaseNotification(FText::Format(
+            NSLOCTEXT("BrokenHorizon", "BridgeResupplied",
+                "SQUAD RESTOCKED // {0}\n+{1} rounds // {2} soldiers serviced // {3} supply spent"),
+            bCheckpointSaved ? NSLOCTEXT("BrokenHorizon", "BridgeStockSaved", "SAVED")
+                : NSLOCTEXT("BrokenHorizon", "BridgeStockNotSaved", "SAVE FAILED"),
+            FText::AsNumber(AmmoAdded), FText::AsNumber(FireteamMembersServiced), FText::AsNumber(TotalStrategicSupplyCost)));
+        return;
+    }
     Character->ShowStatusNotification(
         FText::Format(
             NSLOCTEXT(
@@ -649,11 +668,21 @@ float ABHSectorResupplyStation::GetResupplySupplyCost(
     int32 FireteamMembersNeedingService
 ) const
 {
+    // The waypoint, the interaction prompt and the debit must all quote
+    // the same price, including campaign difficulty and recovery perks.
+    const UGameInstance* Game = GetGameInstance();
+    const UBHWarSubsystem* War = IsValid(Game) ? Game->GetSubsystem<UBHWarSubsystem>() : nullptr;
+    float Rate = FireteamServiceSupplyCostPerMember;
+    if (IsValid(War))
+    {
+        Rate *= FMath::Clamp(War->GetCampaignDifficulty().MedicalPressureMultiplier, 0.5f, 2.0f);
+        if (War->HasCampaignCapability(EBHCampaignCapability::CasualtyRecoveryNetwork))
+        {
+            Rate *= 0.85f;
+        }
+    }
     return FMath::Max(0.0f, StrategicSupplyCost) +
-        CalculateFireteamServiceSupplyCost(
-            FireteamMembersNeedingService,
-            FireteamServiceSupplyCostPerMember
-        );
+        CalculateFireteamServiceSupplyCost(FireteamMembersNeedingService, Rate);
 }
 
 bool ABHSectorResupplyStation::IsRescueTreatmentDestination(
@@ -722,6 +751,17 @@ ABHSectorResupplyStation::GetInteractionText_Implementation() const
             "SectorResupplyLockedInteraction",
             "Sector Resupply Locked"
         );
+    }
+
+    if (const auto* Director = Cast<ABHOpenWorldOperationDirector>(GetOwner()))
+    {
+        if (!Director->CanUsePreparationStation(*this)) { return FText::GetEmpty(); }
+        const int32 Count = Director->GetSupportForResupply(*this, FireteamServiceRadius).Num();
+        const float Cost = GetResupplySupplyCost(Count);
+        const auto* Settings = GameInstance->GetSubsystem<UBHUserSettingsSubsystem>();
+        const FString Key = IsValid(Settings) ? Settings->GetInputBindingPrompt(TEXT("Interact")) : TEXT("F");
+        return FText::Format(NSLOCTEXT("BrokenHorizon", "BridgeUseStation",
+            "[{0}] Resupply squad // {1} supply"), FText::FromString(Key), FText::AsNumber(Cost));
     }
 
     if (World->GetTimeSeconds() < NextAvailableUseTime)

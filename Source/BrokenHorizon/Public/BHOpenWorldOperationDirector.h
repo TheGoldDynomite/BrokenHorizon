@@ -12,6 +12,7 @@ class ABHEnemySoldier;
 class ABHPatrolPoint;
 class ABHRaidSabotageTarget;
 class ABHSectorAnchor;
+class ABHSectorResupplyStation;
 enum class EBHActiveOperationPhase : uint8;
 
 UCLASS()
@@ -72,6 +73,11 @@ public:
     FName GetSupportSourceSectorID() const { return SupplySourceSectorID.IsNone() ? SectorID : SupplySourceSectorID; }
     bool IsDefendingCapturedCompound() const { return bDefendingCapturedCompound; }
     bool IsBridgeAssault() const { return bBridgeAssault; }
+    bool IsDefendingCapturedBridge() const { return bDefendingCapturedBridge; }
+    bool IsBridgeOperation() const { return bBridgeAssault || bDefendingCapturedBridge; }
+    bool CanUsePreparationStation(const ABHSectorResupplyStation& Station) const;
+    TArray<ABHEnemySoldier*> GetSupportForResupply(const ABHSectorResupplyStation& Station, float Radius) const;
+    void FinishBridgeResupply(const ABHSectorResupplyStation& Station);
     bool IsCompoundOperation() const { return bDefendingCapturedCompound || StagingShelter.IsValid(); }
     bool IsDefenseLineOverrun() const { return bDefenseLineOverrun; }
     bool IsHoldingDefenseCenter() const { return bHoldingDefenseCenter; }
@@ -311,6 +317,8 @@ private:
     void UpdateRaidDetectionState();
     void UpdateEnemyRouts();
     void DestroyTrackedUnits();
+    void PrepareBridgeStation();
+    void CloseBridgeStation();
     void RequestOperationCheckpoint(float DelaySeconds = 0.0f);
     void SaveOperationProgressNow();
     void SpawnEnemies(int32 EnemyCount);
@@ -392,6 +400,9 @@ private:
     bool bReturningToStaging = false;
     bool bDefendingCapturedCompound = false;
     bool bBridgeAssault = false;
+    bool bDefendingCapturedBridge = false;
+    bool bBridgeResupplied = false;
+    TWeakObjectPtr<ABHSectorResupplyStation> BridgeStation;
     bool bDefenseLineOverrun = false;
     bool bHoldingDefenseCenter = false;
     TArray<TWeakObjectPtr<ABHEnemySoldier>> PausedRouteGuards;

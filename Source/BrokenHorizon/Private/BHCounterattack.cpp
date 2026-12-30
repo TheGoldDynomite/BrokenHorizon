@@ -12,8 +12,14 @@ ECompoundApproach GetCompoundApproach(int32 Wave)
     return ECompoundApproach::Split;
 }
 
-FText GetApproachLabel(int32 Wave)
+FText GetApproachLabel(int32 Wave, bool bBridge)
 {
+    if (bBridge)
+    {
+        if (Wave <= 1) { return NSLOCTEXT("BrokenHorizon", "BridgeDefenseRoad", "ROAD"); }
+        if (Wave == 2) { return NSLOCTEXT("BrokenHorizon", "BridgeDefenseWalkway", "WALKWAY"); }
+        return NSLOCTEXT("BrokenHorizon", "BridgeDefenseSplit", "ROAD + WALKWAY");
+    }
     switch (GetCompoundApproach(Wave))
     {
     case ECompoundApproach::Flanks:
@@ -51,7 +57,8 @@ FBHCounterattackDisplay BHCounterattack::Describe(const FBHOpenWorldOperationSta
     float HoldDuration, float BreachDuration, bool bOverrun, bool bHoldingCenter)
 {
     FBHCounterattackDisplay Display;
-    if (!State.bDefendingCapturedCompound || !State.bOperationActivated)
+    const bool bBridge = State.bDefendingCapturedBridge;
+    if ((!State.bDefendingCapturedCompound && !bBridge) || !State.bOperationActivated)
     {
         return Display;
     }
@@ -60,6 +67,15 @@ FBHCounterattackDisplay BHCounterattack::Describe(const FBHOpenWorldOperationSta
     Display.ClearedWaves = (State.bWaitingForWave || State.bSecuringObjective) ? Wave : Wave - 1;
     const FText Support = FText::Format(NSLOCTEXT("BrokenHorizon", "KoronaSupport", "SUPPORT {0}/{1}"),
         FText::AsNumber(State.LivingAllyCount), FText::AsNumber(State.FriendlySupportCount));
+    if (bBridge && State.CurrentWave == 0 && State.bWaitingForWave)
+    {
+        Display.ClearedWaves = 0;
+        Display.Status = FText::Format(State.bBridgeResupplied
+            ? NSLOCTEXT("BrokenHorizon", "BridgeReady", "PREPARE WEST BANK // {0} s\nSQUAD RESTOCKED // WATCH ROAD // {1}")
+            : NSLOCTEXT("BrokenHorizon", "BridgePrepare", "PREPARE WEST BANK // {0} s\nSQUAD SUPPLY ON LEFT // {1}"),
+            FText::AsNumber(FMath::Max(0, FMath::CeilToInt(State.SecondsUntilNextWave))), Support);
+        return Display;
+    }
     if (bOverrun)
     {
         Display.bOverrun = true;
@@ -83,13 +99,13 @@ FBHCounterattackDisplay BHCounterattack::Describe(const FBHOpenWorldOperationSta
         Display.Status = FText::Format(NSLOCTEXT("BrokenHorizon", "KoronaPrepare",
             "WAVE {0}/{1} CLEAR // {2}\nNEXT ASSAULT IN {3} s // {4}"),
             FText::AsNumber(Wave), FText::AsNumber(Display.WaveCount), Support,
-            FText::AsNumber(FMath::Max(0, FMath::CeilToInt(State.SecondsUntilNextWave))), GetApproachLabel(Wave + 1));
+            FText::AsNumber(FMath::Max(0, FMath::CeilToInt(State.SecondsUntilNextWave))), GetApproachLabel(Wave + 1, bBridge));
     }
     else
     {
         Display.Status = FText::Format(NSLOCTEXT("BrokenHorizon", "KoronaCombat",
             "DEFEND // WAVE {0}/{1} // {2}\nHOSTILES {3} // LOSSES {4} // {5}"),
-            FText::AsNumber(Wave), FText::AsNumber(Display.WaveCount), GetApproachLabel(Wave),
+            FText::AsNumber(Wave), FText::AsNumber(Display.WaveCount), GetApproachLabel(Wave, bBridge),
             FText::AsNumber(State.LivingEnemyCount), FText::AsNumber(State.EnemyCasualties), Support);
     }
     return Display;

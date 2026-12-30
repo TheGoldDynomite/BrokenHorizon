@@ -5214,8 +5214,8 @@ void ABHCharacter::UpdateOperationWaypointHUD()
     FText OperationStatusText;
     FBHCounterattackDisplay Counterattack;
 
-    if (bSnapshotHasWaypoint && bOperationActivated && OperationSnapshot.OperationState.bDefendingCapturedCompound &&
-        IsValid(OpenWorldOperationDirector))
+    if (bSnapshotHasWaypoint && bOperationActivated && IsValid(OpenWorldOperationDirector) &&
+        (OperationSnapshot.OperationState.bDefendingCapturedCompound || OperationSnapshot.OperationState.bDefendingCapturedBridge))
     {
         Counterattack = BHCounterattack::Describe(OperationSnapshot.OperationState,
             OperationSnapshot.SecureSecondsRequired, OpenWorldOperationDirector->GetDefenseBreachDuration(),
@@ -5788,6 +5788,14 @@ void ABHCharacter::UpdateResupplyWaypointHUD(float DeltaTime)
         return;
     }
 
+    // The isolated west bank uses its own timed supply prompt. Remote
+    // vehicles and permanent stations cannot be reached from this site.
+    if (IsValid(OpenWorldOperationDirector) && OpenWorldOperationDirector->IsBridgeOperation())
+    {
+        ClearWaypoint();
+        return;
+    }
+
     const bool bNeedsAmmo =
         IsValid(WeaponComponent) &&
         WeaponComponent->GetReserveAmmo() <=
@@ -6254,7 +6262,7 @@ void ABHCharacter::UpdateTransportWaypointHUD(float DeltaTime)
 
             if (!IsValid(Candidate) ||
                 Candidate->IsImmobilized() ||
-                (IsValid(OpenWorldOperationDirector) && OpenWorldOperationDirector->IsBridgeAssault() &&
+                (IsValid(OpenWorldOperationDirector) && OpenWorldOperationDirector->IsBridgeOperation() &&
                     !ABHFirstLightBridge::ContainsPosition(Candidate->GetActorLocation(),
                         OpenWorldOperationDirector->GetOperationCenter())) ||
                 (IsValid(Candidate->GetOccupant()) &&
@@ -8225,6 +8233,10 @@ bool ABHCharacter::ResolveInteractionTarget(
             {
                 continue;
             }
+            if (Candidate->IsA<ABHSectorResupplyStation>() && !Candidate->GetActorEnableCollision())
+            {
+                continue;
+            }
 
             // Vehicle cameras and visual components extend far beyond the
             // hull. Only its collision should bring boarding within reach.
@@ -9533,7 +9545,7 @@ ABHCharacter::FindNearbyFriendlyResupplyStation() const
     {
         ABHSectorResupplyStation* Station = *It;
 
-        if (!IsValid(Station))
+        if (!IsValid(Station) || Cast<ABHOpenWorldOperationDirector>(Station->GetOwner()))
         {
             continue;
         }
@@ -13409,12 +13421,15 @@ bool ABHCharacter::ApplyRapidOperationRedeployment()
     }
 
     const FVector OperationCenter = OpenWorldOperationDirector->GetOperationCenter();
-    const bool bBridge = OpenWorldOperationDirector->IsBridgeAssault();
+    const bool bBridge = OpenWorldOperationDirector->IsBridgeOperation();
+    const bool bWestBank = OpenWorldOperationDirector->IsDefendingCapturedBridge();
+    const float BridgeDistance = bWestBank ? ABHFirstLightBridge::DefenseDistance : ABHFirstLightBridge::ApproachDistance;
+    const FVector Approach = bWestBank ? -FVector::ForwardVector : FVector::ForwardVector;
     FVector InsertionLocation;
     FRotator InsertionRotation;
     if (!BHOperationPlacement::TryFindGroundedInsertion(
-            *this, OperationCenter, bBridge ? ABHFirstLightBridge::ApproachDistance : 20000.0f,
-            InsertionLocation, InsertionRotation, bBridge ? FVector::ForwardVector : FVector::ZeroVector) ||
+            *this, OperationCenter, bBridge ? BridgeDistance : 20000.0f,
+            InsertionLocation, InsertionRotation, bBridge ? Approach : FVector::ZeroVector) ||
         !SetActorLocationAndRotation(InsertionLocation, InsertionRotation,
             false, nullptr, ETeleportType::TeleportPhysics))
     {
@@ -15033,7 +15048,7 @@ void ABHCharacter::ShowStatusNotification(
 void ABHCharacter::ShowOperationPhaseNotification(const FText& Message, bool bUrgent)
 {
     if (GetNetMode() == NM_Standalone && IsLocallyControlled() && IsValid(OpenWorldOperationDirector) &&
-        (OpenWorldOperationDirector->IsCompoundOperation() || OpenWorldOperationDirector->IsBridgeAssault()))
+        (OpenWorldOperationDirector->IsCompoundOperation() || OpenWorldOperationDirector->IsBridgeOperation()))
     {
         const auto Priority = bUrgent ? EBHNotificationPriority::Critical : EBHNotificationPriority::Normal;
         DisplayStatusNotificationLocally(Message, Priority,
@@ -16342,7 +16357,7 @@ void ABHCharacter::EnterMissionCompleteState(
         {
             return Member.bIncapacitated;
         });
-        const bool bBridge = OpenWorldOperationDirector->IsBridgeAssault();
+        const bool bBridge = OpenWorldOperationDirector->IsBridgeOperation();
         if (OpenWorldOperationDirector->IsDefendingCapturedCompound() || bBridge)
         {
             int32 Rounds = 0;
@@ -16357,7 +16372,10 @@ void ABHCharacter::EnterMissionCompleteState(
                 : FText::Format(NSLOCTEXT("BrokenHorizon", "KoronaCondition",
                     "LOWEST HEALTH {0} HP // SQUAD ROUNDS {1}"), FText::AsNumber(LowestHealth), FText::AsNumber(Rounds));
             const bool bWon = IsValid(ObjectiveComponent) && ObjectiveComponent->IsMissionComplete();
-            const FText Heading = bBridge
+            const FText Heading = OpenWorldOperationDirector->IsDefendingCapturedBridge()
+                ? (bWon ? NSLOCTEXT("BrokenHorizon", "BridgeHeld", "SOUTH BRIDGE HELD // COUNTERATTACK REPELLED")
+                        : NSLOCTEXT("BrokenHorizon", "BridgeOverrun", "SOUTH BRIDGE // DEFENSE WITHDRAWN"))
+                : bBridge
                 ? (bWon ? NSLOCTEXT("BrokenHorizon", "BridgeWon", "SOUTH BRIDGE SECURED // WEST BANK HELD")
                         : NSLOCTEXT("BrokenHorizon", "BridgeLost", "SOUTH BRIDGE // ASSAULT WITHDRAWN"))
                 : (bWon ? NSLOCTEXT("BrokenHorizon", "KoronaHeld", "COUNTERATTACK REPELLED // COMPOUND SECURE")

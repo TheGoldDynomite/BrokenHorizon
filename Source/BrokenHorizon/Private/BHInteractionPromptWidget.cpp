@@ -113,7 +113,7 @@ void UBHInteractionPromptWidget::BuildNativeLayout()
     }
 
     NativeBorder->SetPadding(FMargin(24.0f, 14.0f));
-    NativeBorder->SetHorizontalAlignment(HAlign_Center);
+    NativeBorder->SetHorizontalAlignment(HAlign_Fill);
     NativeBorder->SetVerticalAlignment(VAlign_Center);
 
     FSlateBrush BackgroundBrush =
@@ -131,6 +131,7 @@ void UBHInteractionPromptWidget::BuildNativeLayout()
     Font.Size = 20;
     NativeText->SetFont(Font);
     NativeText->SetJustification(ETextJustify::Center);
+    NativeText->SetWrapTextAt(712.0f);
     NativeText->SetAutoWrapText(true);
     NativeText->SetColorAndOpacity(FSlateColor(BHUIStyle::Gold));
     NativeText->SetShadowOffset(FVector2D(2.0f, 2.0f));

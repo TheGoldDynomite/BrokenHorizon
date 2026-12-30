@@ -271,6 +271,24 @@ the individual supply classes apply the inventory change. Loose runtime
 drops are local to the loaded world. The player's collected supplies are
 part of the normal checkpoint.
 
+### West bank defense and service
+
+For a friendly South Bridge defense in solo First Light,
+`BHOperationRoute::Resolve` selects the same marker. The character and
+director insert on the west bank facing east. The director creates
+support first and sets wave zero to waiting. On restore it uses the
+remaining time in `FBHOpenWorldOperationState` and checks the site flag
+and saved center before creating any temporary station.
+
+`ABHFirstLightBridge::CreateDefenseStation` gives ownership of the crate
+to `ABHOpenWorldOperationDirector`. Only that director may supply the list
+of nearby support for service. `ABHSectorResupplyStation` prices the
+request, charges the sector, repairs and replenishes kit, marks use and
+requests a checkpoint. Regular stations retain their transport and field
+squad rules. Wave one closes any remaining crate. The attack direction
+changes from road to walkway to both. `BHCounterattack::Describe` feeds
+the countdown, approach, losses, support and hold status to the waypoint.
+
 The current source already contains the weapon foundation. The next Codex
 slice should not recreate it; manual Blueprint/presentation review and the
 broader authored arsenal remain roadmap work.
