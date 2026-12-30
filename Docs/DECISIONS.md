@@ -180,3 +180,14 @@ rendering, collision, navigation and field pickup presentation with
 the bridge. A crate at the gate charges the friendly staging sector.
 The guards are already in position. The case closes after use or on
 clearing the first wave. Schema 64 tracks depot use independently.
+
+## D-017 - Hold the captured receiving bays
+
+Accepted 2026-12-30. The standard Defense B marker was 201 m from
+the fifth debrief with no connected approach. New solo First Light
+depot defenses reuse the yard. Keep the initial deployment charge,
+price optional squad service against the local depot, and preserve
+the actual preparation clock and station use across a restart.
+Schema 65 records the defensive site. Older paid orders keep their
+original objective. Preserve the campaign's wave count and enemy
+strength so that a fourth wave can attack through both gate lanes.

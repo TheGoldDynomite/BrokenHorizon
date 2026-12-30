@@ -239,38 +239,62 @@ void ABHFirstLightSite::NotifyActorBeginOverlap(AActor* OtherActor)
         Sky->SetupAttachment(GetRootComponent());
         Sky->RegisterComponent();
     }
-    // These isolated sites use the same strategic turn as the conditions
-    // HUD. The local effects end when the player leaves the bounds.
+    // The next order can start on this same floor without another overlap.
+    // Refresh it on turn changes so a cold load gives the same lighting.
     const auto* Game = GetGameInstance();
-    const auto* War = IsValid(Game) ? Game->GetSubsystem<UBHWarSubsystem>() : nullptr;
-    const auto Conditions = IsValid(War) ? UBHBattlefieldConditions::BuildProfileForTurn(War->GetTurnNumber()) :
+    ActiveWar = IsValid(Game) ? Game->GetSubsystem<UBHWarSubsystem>() : nullptr;
+    if (ActiveWar.IsValid())
+    {
+        ActiveWar->OnWarStateChanged.AddUniqueDynamic(this, &ABHFirstLightSite::RefreshConditions);
+    }
+    RefreshConditions(ActiveWar.IsValid() ? ActiveWar->GetTurnNumber() : 0, NAME_None, EBHWarPriorityType::None);
+}
+
+void ABHFirstLightSite::RefreshConditions(int32 TurnNumber, FName, EBHWarPriorityType)
+{
+    if (LastVisibleTurn == TurnNumber || !DropHandler.IsValid()) { return; }
+    LastVisibleTurn = TurnNumber;
+    const auto Conditions = ActiveWar.IsValid() ? UBHBattlefieldConditions::BuildProfileForTurn(TurnNumber) :
         UBHBattlefieldConditions::GetCurrentProfile(this);
     const bool bFog = Conditions.Weather == EBHBattlefieldWeather::Fog;
+    const bool bStorm = Conditions.Weather == EBHBattlefieldWeather::Storm;
+    const bool bRain = Conditions.Weather == EBHBattlefieldWeather::Rain;
     const bool bNight = Conditions.DayPhase == EBHDayPhase::Night;
     const bool bDusk = Conditions.DayPhase == EBHDayPhase::Dusk;
+    const bool bDawn = Conditions.DayPhase == EBHDayPhase::Dawn;
     if (!IsValid(Haze) && !TActorIterator<AExponentialHeightFog>(GetWorld()))
     {
         Haze = NewObject<UExponentialHeightFogComponent>(this);
         Haze->SetupAttachment(GetRootComponent());
-        Haze->SetFogDensity(bFog ? 0.18f : 0.032f);
         Haze->SetFogHeightFalloff(0.24f);
-        Haze->SetStartDistance(bFog ? 400.0f : 800.0f);
         Haze->SetFogInscatteringColor(FLinearColor(0.25f, 0.34f, 0.41f));
         Haze->RegisterComponent();
     }
-    if ((bDusk || bNight) && !IsValid(Grading))
+    if (IsValid(Haze))
+    {
+        Haze->SetFogDensity(bFog ? 0.18f : bStorm ? 0.12f : bRain ? 0.072f : 0.032f);
+        Haze->SetStartDistance(bFog || bStorm ? 400.0f : 800.0f);
+    }
+    if ((bDusk || bNight || bDawn) && !IsValid(Grading))
     {
         Grading = NewObject<UPostProcessComponent>(this);
         Grading->SetupAttachment(GetRootComponent());
         Grading->bUnbound = true;
         Grading->Priority = 2;
-        auto& Settings = Grading->Settings;
-        Settings.bOverride_AutoExposureBias = true;
-        Settings.AutoExposureBias = bNight ? -1.45f : -0.8f;
-        Settings.bOverride_ColorGain = true;
-        Settings.ColorGain = bNight ? FVector4(0.67, 0.82, 1.0, 0.88) : FVector4(1.0, 0.87, 0.83, 0.94);
         Grading->RegisterComponent();
     }
+    if (IsValid(Grading))
+    {
+        Grading->bEnabled = bDusk || bNight || bDawn;
+        auto& Settings = Grading->Settings;
+        Settings.bOverride_AutoExposureBias = true;
+        Settings.AutoExposureBias = bNight ? -1.45f : bDawn ? -0.45f : -0.8f;
+        Settings.bOverride_ColorGain = true;
+        Settings.ColorGain = bNight ? FVector4(0.67, 0.82, 1.0, 0.88) :
+            bDawn ? FVector4(0.84, 0.93, 1.0, 0.96) : FVector4(1.0, 0.87, 0.83, 0.94);
+    }
+    UE_LOG(LogTemp, Display, TEXT("BH_SITE_CONDITIONS site=%s turn=%d phase=%d weather=%d"),
+        *GetName(), TurnNumber, static_cast<int32>(Conditions.DayPhase), static_cast<int32>(Conditions.Weather));
 }
 
 void ABHFirstLightSite::OnActorSpawned(AActor* Actor)
@@ -335,7 +359,15 @@ void ABHFirstLightSite::NotifyActorEndOverlap(AActor* OtherActor)
     Super::NotifyActorEndOverlap(OtherActor);
     if (!Cast<ABHCharacter>(OtherActor)) { return; }
     SetActorHiddenInGame(true);
-    GetWorld()->RemoveOnActorSpawnedHandler(DropHandler);
+    LeaveSite();
+}
+
+void ABHFirstLightSite::LeaveSite()
+{
+    if (ActiveWar.IsValid()) { ActiveWar->OnWarStateChanged.RemoveDynamic(this, &ABHFirstLightSite::RefreshConditions); }
+    ActiveWar.Reset();
+    LastVisibleTurn = INDEX_NONE;
+    if (UWorld* World = GetWorld()) { World->RemoveOnActorSpawnedHandler(DropHandler); }
     DropHandler.Reset();
     if (IsValid(Sky)) { Sky->DestroyComponent(); Sky = nullptr; }
     if (IsValid(Grading)) { Grading->DestroyComponent(); Grading = nullptr; }
@@ -344,7 +376,7 @@ void ABHFirstLightSite::NotifyActorEndOverlap(AActor* OtherActor)
 
 void ABHFirstLightSite::EndPlay(const EEndPlayReason::Type Reason)
 {
-    if (UWorld* World = GetWorld()) { World->RemoveOnActorSpawnedHandler(DropHandler); }
+    LeaveSite();
     if (Reason == EEndPlayReason::Destroyed && IsValid(NavigationBounds))
     {
         NavigationBounds->Destroy();

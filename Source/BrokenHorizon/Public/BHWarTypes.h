@@ -306,6 +306,10 @@ struct BROKENHORIZON_API FBHOpenWorldOperationState
     UPROPERTY(SaveGame)
     bool bDepotResupplied = false;
 
+    // A paid defense on the old generic pad keeps its original location.
+    UPROPERTY(SaveGame)
+    bool bDefendingCapturedDepot = false;
+
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "War")
     bool bRaidTargetSabotaged = false;
 

@@ -318,6 +318,23 @@ friendly staging sector. The order pays for insertion once. The case
 charges separately on interaction and closes on use or after the
 first wave. Schema 64 saves `bDepotResupplied` with the operation.
 
+For a fresh solo depot defense, `BHOperationRoute` sends the squad back
+to the same receiving bays. `ABHOpenWorldOperationDirector` supplies
+the insertion offset to `ABHCharacter` and opens a new 20 second
+preparation window. The case draws from Eastern Depot even if a
+different sector staged the attack. `FBHOpenWorldOperationState`
+stores `bDefendingCapturedDepot` from schema 65. Restoration checks
+the saved center and the operation before reinstating the case.
+Bridge and depot share countdown and closure logic. Site flags
+determine the price source, display and enemy approach.
+`ABHFirstLightDepot::CounterattackOffset` keeps retries in the lane
+announced by `BHCounterattack::Describe`.
+
+While a player occupies a site, `ABHFirstLightSite::RefreshConditions`
+listens for `UBHWarSubsystem::OnWarStateChanged`. A turn change updates
+the sky, fog and exposure in place. `LeaveSite` unregisters the
+listener and releases local presentation on exit or shutdown.
+
 The outer sentries use the guard option on
 `ABHEnemyAIController::SetHoldPosition`. They can evade explosives
 and return to their posts. The inner pair retains normal investigation

@@ -1,5 +1,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "BHCounterattack.h"
 #include "BHFirstLightDepot.h"
 #include "BHSaveGame.h"
 #include "BHWarSubsystem.h"
@@ -58,6 +59,81 @@ bool FBHEasternDepotPlacementTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Depot refit persists independently of bridge service"),
         Loaded->SchemaVersion >= 64 && Restored.bDepotResupplied && !Restored.bBridgeResupplied &&
         Restored.OperationCenter == Center && Restored.CurrentWave == 1 && Restored.LivingEnemyCount == 4);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBHDepotDefenseTest,
+    "BrokenHorizon.Missions.EasternDepot.DefenseCheckpointAndApproaches",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FBHDepotDefenseTest::RunTest(const FString& Parameters)
+{
+    auto* Save = NewObject<UBHSaveGame>();
+    auto& State = Save->OpenWorldOperationState;
+    State.bHasSnapshot = State.bOperationActivated = State.bWaitingForWave = State.bDefendingCapturedDepot = true;
+    State.OperationCenter = FVector(9000, 5500, 40);
+    State.DefenseWaveCount = 4;
+    State.DefenseEnemiesPerWave = State.FriendlySupportCount = State.LivingAllyCount = 2;
+    State.SecondsUntilNextWave = ABHFirstLightSite::PreparationSeconds;
+    const auto ReadHUD = [](const FBHOpenWorldOperationState& Snapshot)
+    {
+        return BHCounterattack::Describe(Snapshot, 8.f, 10.f, false, true);
+    };
+    const auto Start = ReadHUD(State);
+    TestTrue(TEXT("Prepare the receiving bays before the first wave"), Start.ClearedWaves == 0 &&
+        Start.Status.ToString().Contains(TEXT("PREPARE BAYS // 20 s")) && Start.Status.ToString().Contains(TEXT("SQUAD SUPPLY ON LEFT")));
+
+    State.bDepotResupplied = true;
+    State.SecondsUntilNextWave = 14.25f;
+    TArray<uint8> Bytes;
+    if (!TestTrue(TEXT("Save the paid refit"), UGameplayStatics::SaveGameToMemory(Save, Bytes))) { return false; }
+    const auto* Loaded = Cast<UBHSaveGame>(UGameplayStatics::LoadGameFromMemory(Bytes));
+    if (!TestNotNull(TEXT("Restore depot preparation"), Loaded)) { return false; }
+    const auto& Restored = Loaded->OpenWorldOperationState;
+    const FString Ready = ReadHUD(Restored).Status.ToString();
+    TestTrue(TEXT("Defense and service flags survive without resetting the clock"), Loaded->SchemaVersion >= 65 &&
+        Restored.bDefendingCapturedDepot && Restored.bDepotResupplied && !Restored.bDefendingCapturedBridge &&
+        !Restored.bBridgeResupplied && Restored.bWaitingForWave && Restored.CurrentWave == 0 &&
+        Restored.SecondsUntilNextWave == 14.25f && Restored.DefenseWaveCount == 4 && Restored.DefenseEnemiesPerWave == 2 &&
+        Ready.Contains(TEXT("SQUAD RESTOCKED // WATCH FREIGHT")) && !Ready.Contains(TEXT("SUPPLY ON LEFT")));
+
+    const TCHAR* Lanes[] = {TEXT("FREIGHT LANE"), TEXT("RAIL SPUR"), TEXT("REAR ALLEYS"), TEXT("BOTH GATE LANES")};
+    for (int32 Wave = 1; Wave <= State.DefenseWaveCount; ++Wave)
+    {
+        State.CurrentWave = Wave;
+        State.bWaitingForWave = false;
+        State.LivingEnemyCount = 2;
+        const auto HUD = ReadHUD(State);
+        TestTrue(TEXT("Live wave announces the spawn lane"), HUD.ClearedWaves == Wave - 1 && HUD.Status.ToString().Contains(Lanes[Wave - 1]));
+        if (Wave < State.DefenseWaveCount)
+        {
+            State.bWaitingForWave = true;
+            State.LivingEnemyCount = 0;
+            const auto Next = ReadHUD(State);
+            TestTrue(TEXT("Break announces the next lane"), Next.ClearedWaves == Wave && Next.Status.ToString().Contains(Lanes[Wave]));
+        }
+        TSet<FVector> Slots;
+        for (int32 Unit = 0; Unit < 2; ++Unit)
+        {
+            const double Side = (Wave <= 2 ? Wave == 1 : Unit == 0) ? 1.0 : -1.0;
+            TSet<FVector> Retries;
+            for (int32 Attempt = 0; Attempt < 6; ++Attempt)
+            {
+                const FVector Offset = ABHFirstLightDepot::CounterattackOffset(Wave, Unit, Attempt);
+                if (!Attempt) { Slots.Add(Offset); }
+                Retries.Add(Offset);
+                TestTrue(TEXT("Retries stay in the advertised depot approach"), Offset.X * Side > 500 && Offset.Z > 0 &&
+                    (Wave == 3 ? Offset.Y < -1500 : Offset.Y > 2900) &&
+                    ABHFirstLightDepot::ContainsPosition(State.OperationCenter + Offset, State.OperationCenter));
+            }
+            TestEqual(TEXT("Six distinct spawn attempts"), Retries.Num(), 6);
+        }
+        TestEqual(TEXT("Separate default arrivals"), Slots.Num(), 2);
+    }
+    State.DefenseWaveCount = State.CurrentWave = 3;
+    State.LivingEnemyCount = 0;
+    State.bSecuringObjective = true;
+    TestTrue(TEXT("Short defense ends after the rear alleys"), ReadHUD(State).Status.ToString().Contains(TEXT("HOLD CENTER")));
     return true;
 }
 

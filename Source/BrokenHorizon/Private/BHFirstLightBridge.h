@@ -26,7 +26,6 @@ public:
     static constexpr double DeckEnd = 2320.0;
     static constexpr float ApproachDistance = 3200.0f;
     static constexpr float DefenseDistance = 310.0f;
-    static constexpr float PreparationSeconds = 20.0f;
 
 private:
     virtual void BuildSite() override;

@@ -44,6 +44,11 @@
   Use `-FromRefit Defense_<guid>` with the depot's `Refit.png` profile
   for combat and cold report, or `-FromDepotReport Defense_<guid>`
   with the fifth victory profile for the restart check alone.
+  Run `Tools/TestDepotDefense.ps1 -FromDepot Defense_<guid>` with
+  that fifth victory to prepare, defend and reopen the sixth report.
+  The depot and bridge defense scripts both support `-SkipRefit`,
+  `-FromRefit` and `-FromDefenseReport`. They share the profile,
+  event and screenshot checks in `Tools/BH.PreparedDefense.ps1`.
   See `Docs/TEST_MATRIX.md` for engine selection, isolation and pass criteria.
 - Git change review with whitespace/conflict-marker checks, generated-output protection, and JSON summaries.
 - Full validation gate and JSON summaries.

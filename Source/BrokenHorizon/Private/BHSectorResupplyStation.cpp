@@ -553,7 +553,7 @@ void ABHSectorResupplyStation::Interact_Implementation(
     {
         UE_LOG(LogTemp, Display,
             TEXT("%s cost=%.2f before=%.2f after=%.2f serviced=%d rounds=%d saved=%d"),
-            Director->IsDepotAssault() ? TEXT("BH_DEPOT_RESUPPLY") : TEXT("BH_BRIDGE_RESUPPLY"),
+            Director->IsDepotOperation() ? TEXT("BH_DEPOT_RESUPPLY") : TEXT("BH_BRIDGE_RESUPPLY"),
             TotalStrategicSupplyCost, Sector.Supply, UpdatedSector.Supply, FireteamMembersServiced, AmmoAdded, bCheckpointSaved);
         Character->ShowOperationPhaseNotification(FText::Format(
             NSLOCTEXT("BrokenHorizon", "BridgeResupplied",

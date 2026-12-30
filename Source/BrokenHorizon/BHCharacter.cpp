@@ -1,7 +1,6 @@
 #include "BHCharacter.h"
 #include "Private/BHOperationPlacement.h"
 #include "Private/BHFirstLightBridge.h"
-#include "Private/BHFirstLightDepot.h"
 #include "Private/BHOperationDestination.h"
 #include "Private/BHDefenseAMultiplayerTest.h"
 
@@ -5237,7 +5236,8 @@ void ABHCharacter::UpdateOperationWaypointHUD()
     FBHCounterattackDisplay Counterattack;
 
     if (bSnapshotHasWaypoint && bOperationActivated && IsValid(OpenWorldOperationDirector) &&
-        (OperationSnapshot.OperationState.bDefendingCapturedCompound || OperationSnapshot.OperationState.bDefendingCapturedBridge))
+        (OperationSnapshot.OperationState.bDefendingCapturedCompound || OperationSnapshot.OperationState.bDefendingCapturedBridge ||
+            OperationSnapshot.OperationState.bDefendingCapturedDepot))
     {
         Counterattack = BHCounterattack::Describe(OperationSnapshot.OperationState,
             OperationSnapshot.SecureSecondsRequired, OpenWorldOperationDirector->GetDefenseBreachDuration(),
@@ -13444,17 +13444,12 @@ bool ABHCharacter::ApplyRapidOperationRedeployment()
 
     const FVector OperationCenter = OpenWorldOperationDirector->GetOperationCenter();
     const bool bSite = OpenWorldOperationDirector->UsesFirstLightSite();
-    const bool bDepot = OpenWorldOperationDirector->IsDepotAssault();
-    const bool bWestBank = OpenWorldOperationDirector->IsDefendingCapturedBridge();
-    const float SiteDistance = bDepot ? ABHFirstLightDepot::ApproachDistance :
-        bWestBank ? ABHFirstLightBridge::DefenseDistance : ABHFirstLightBridge::ApproachDistance;
-    const FVector Approach = bDepot ? FVector::RightVector :
-        bWestBank ? -FVector::ForwardVector : FVector::ForwardVector;
+    const FVector Approach = OpenWorldOperationDirector->GetFirstLightInsertionOffset();
     FVector InsertionLocation;
     FRotator InsertionRotation;
     if (!BHOperationPlacement::TryFindGroundedInsertion(
-            *this, OperationCenter, bSite ? SiteDistance : 20000.0f,
-            InsertionLocation, InsertionRotation, bSite ? Approach : FVector::ZeroVector) ||
+            *this, OperationCenter, bSite ? static_cast<float>(Approach.Size()) : 20000.0f,
+            InsertionLocation, InsertionRotation, Approach) ||
         !SetActorLocationAndRotation(InsertionLocation, InsertionRotation,
             false, nullptr, ETeleportType::TeleportPhysics))
     {
@@ -16397,7 +16392,10 @@ void ABHCharacter::EnterMissionCompleteState(
                 : FText::Format(NSLOCTEXT("BrokenHorizon", "KoronaCondition",
                     "LOWEST HEALTH {0} HP // SQUAD ROUNDS {1}"), FText::AsNumber(LowestHealth), FText::AsNumber(Rounds));
             const bool bWon = IsValid(ObjectiveComponent) && ObjectiveComponent->IsMissionComplete();
-            const FText Heading = OpenWorldOperationDirector->IsDepotAssault()
+            const FText Heading = OpenWorldOperationDirector->IsDefendingCapturedDepot()
+                ? (bWon ? NSLOCTEXT("BrokenHorizon", "DepotHeld", "EASTERN DEPOT HELD // RECEIVING BAYS SECURE")
+                        : NSLOCTEXT("BrokenHorizon", "DepotOverrun", "EASTERN DEPOT // DEFENSE WITHDRAWN"))
+                : OpenWorldOperationDirector->IsDepotAssault()
                 ? (bWon ? NSLOCTEXT("BrokenHorizon", "DepotWon", "EASTERN DEPOT SECURED // FREIGHT YARD HELD")
                         : NSLOCTEXT("BrokenHorizon", "DepotLost", "EASTERN DEPOT // ASSAULT WITHDRAWN"))
                 : OpenWorldOperationDirector->IsDefendingCapturedBridge()

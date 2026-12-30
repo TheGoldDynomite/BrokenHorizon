@@ -150,8 +150,9 @@ bool ABHOpenWorldOperationDirector::StartOperation(
     bBridgeAssault = Destination.bBridgeAssault;
     bDefendingCapturedBridge = Destination.bDefendingCapturedBridge;
     bDepotAssault = Destination.bDepotAssault;
+    bDefendingCapturedDepot = Destination.bDefendingCapturedDepot;
     if ((IsBridgeOperation() && !ABHFirstLightBridge::PrepareForDeployment(GetWorld(), OperationCenter)) ||
-        (bDepotAssault && !ABHFirstLightDepot::PrepareForDeployment(GetWorld(), OperationCenter)))
+        (IsDepotOperation() && !ABHFirstLightDepot::PrepareForDeployment(GetWorld(), OperationCenter)))
     {
         return false;
     }
@@ -181,13 +182,9 @@ bool ABHOpenWorldOperationDirector::StartOperation(
     {
         FVector InsertionLocation;
         FRotator InsertionRotation;
-        const float Distance = bDepotAssault ? ABHFirstLightDepot::ApproachDistance :
-            bDefendingCapturedBridge ? ABHFirstLightBridge::DefenseDistance :
-            bBridgeAssault ? ABHFirstLightBridge::ApproachDistance :
+        const FVector Approach = GetFirstLightInsertionOffset();
+        const float Distance = UsesFirstLightSite() ? static_cast<float>(Approach.Size()) :
             (bDefendingCapturedCompound ? 1000.0f : 40000.0f);
-        const FVector Approach = bDepotAssault ? FVector::RightVector :
-            bDefendingCapturedBridge ? -FVector::ForwardVector :
-            bBridgeAssault ? FVector::ForwardVector : FVector::ZeroVector;
         if (BHOperationPlacement::TryFindGroundedInsertion(*PlayerCharacter,
                 OperationCenter, Distance, InsertionLocation, InsertionRotation, Approach) &&
             PlayerCharacter->SetActorLocationAndRotation(InsertionLocation, InsertionRotation,
@@ -945,7 +942,8 @@ ABHOpenWorldOperationDirector::CaptureSaveState() const
     State.bDefendingCapturedCompound = bDefendingCapturedCompound;
     State.bDefendingCapturedBridge = bDefendingCapturedBridge;
     State.bBridgeResupplied = bDefendingCapturedBridge && bPreparationSupplied;
-    State.bDepotResupplied = bDepotAssault && bPreparationSupplied;
+    State.bDefendingCapturedDepot = bDefendingCapturedDepot;
+    State.bDepotResupplied = IsDepotOperation() && bPreparationSupplied;
     State.bRaidTargetSabotaged = bRaidTargetSabotaged;
     State.bRaidDetectedBeforeSabotage =
         bRaidDetectedBeforeSabotage;
@@ -1208,8 +1206,10 @@ bool ABHOpenWorldOperationDirector::RestoreOperationState(
         OperationVariationIndex == 1 && OperationCenter.Equals(SavedState.OperationCenter, 1.0);
     bDepotAssault = bDepotAssault && OperationVariationIndex == 1 &&
         OperationCenter.Equals(SavedState.OperationCenter, 1.0);
+    bDefendingCapturedDepot = bDefendingCapturedDepot && SavedState.bDefendingCapturedDepot &&
+        OperationVariationIndex == 1 && OperationCenter.Equals(SavedState.OperationCenter, 1.0);
     bPreparationSupplied = (bDefendingCapturedBridge && SavedState.bBridgeResupplied) ||
-        (bDepotAssault && SavedState.bDepotResupplied);
+        (IsDepotOperation() && SavedState.bDepotResupplied);
     OperationCenter = SavedState.OperationCenter;
     if (UsesFirstLightSite() && IsValid(PlayerCharacter) && IsValid(PlayerCharacter->GetController()))
     {
@@ -1305,7 +1305,7 @@ bool ABHOpenWorldOperationDirector::RestoreOperationState(
             : 1 + EffectiveAttackReinforcementWaveCount;
     CurrentWave = FMath::Clamp(
         SavedState.CurrentWave,
-        bDefendingCapturedBridge && SavedState.bWaitingForWave ? 0 : 1,
+        HasDefensePreparation() && SavedState.bWaitingForWave ? 0 : 1,
         TotalWaveCount
     );
     bWaitingForWave =
@@ -1419,9 +1419,9 @@ bool ABHOpenWorldOperationDirector::RestoreOperationState(
     }
     else
     {
-        const bool bPreparing = bDefendingCapturedBridge && CurrentWave == 0;
+        const bool bPreparing = HasDefensePreparation() && CurrentWave == 0;
         const float Remaining = bPreparing
-            ? FMath::Clamp(SavedState.SecondsUntilNextWave, 0.0f, ABHFirstLightBridge::PreparationSeconds)
+            ? FMath::Clamp(SavedState.SecondsUntilNextWave, 0.0f, ABHFirstLightSite::PreparationSeconds)
             : FMath::Max(0.0f, SavedState.SecondsUntilNextWave);
         NextWaveTime = World->GetTimeSeconds() + Remaining;
         if (bPreparing && Remaining > 0.0f) { PrepareSupplyStation(); }
@@ -1430,7 +1430,11 @@ bool ABHOpenWorldOperationDirector::RestoreOperationState(
     bSuppressProgressCheckpoint = false;
     SetActorTickEnabled(true);
     PlayerCharacter->ShowOperationPhaseNotification(
-        bDefendingCapturedBridge && CurrentWave == 0
+        bDefendingCapturedDepot && CurrentWave == 0
+        ? (bPreparationSupplied
+            ? NSLOCTEXT("BrokenHorizon", "DepotRestoredReady", "BAYS // SQUAD RESTOCKED\nWatch the freight lane.")
+            : NSLOCTEXT("BrokenHorizon", "DepotRestoredPreparing", "BAYS // PREPARATION RESUMED\nSquad supply is on the left."))
+        : bDefendingCapturedBridge && CurrentWave == 0
         ? (bPreparationSupplied
             ? NSLOCTEXT("BrokenHorizon", "BridgeRestoredReady", "WEST BANK // SQUAD RESTOCKED\nWatch the road for the first assault.")
             : NSLOCTEXT("BrokenHorizon", "BridgeRestoredPreparing", "WEST BANK // PREPARATION RESUMED\nSquad supply is available until the attack."))
@@ -1717,7 +1721,7 @@ void ABHOpenWorldOperationDirector::Tick(float DeltaSeconds)
 
     if (World->GetTimeSeconds() >= NextWaveTime)
     {
-        if (bDefendingCapturedBridge) { CloseSupplyStation(); }
+        if (HasDefensePreparation()) { CloseSupplyStation(); }
         bWaitingForWave = false;
         ++CurrentWave;
         const int32 IncomingEnemyCount =
@@ -1728,7 +1732,10 @@ void ABHOpenWorldOperationDirector::Tick(float DeltaSeconds)
         if (UsesFirstLightSite()) { PublishCurrentOperationSnapshot(); }
         ShowOperationNotification(
             FText::Format(
-                bDefendingCapturedBridge
+                bDefendingCapturedDepot
+                    ? NSLOCTEXT("BrokenHorizon", "DepotDefenseWaveArrived",
+                        "RECEIVING BAYS // WAVE {0}/{1}\n{2} contacts approaching the depot.")
+                    : bDefendingCapturedBridge
                     ? NSLOCTEXT("BrokenHorizon", "BridgeDefenseWaveArrived",
                         "WEST BANK // WAVE {0}/{1}\n{2} hostiles approaching from the east.")
                     : OperationType == EBHWarPriorityType::Defend
@@ -1949,16 +1956,19 @@ void ABHOpenWorldOperationDirector::ActivateOperation()
     }
     PrepareAttackEntry();
     SpawnFriendlySupport(EffectiveFriendlySupportCount);
-    if (bDefendingCapturedBridge)
+    if (HasDefensePreparation())
     {
         // Wave zero is the paid preparation window. Reuse the saved wave
         // timer, so loading cannot replenish time or charge another order.
         CurrentWave = 0;
         bWaitingForWave = true;
-        NextWaveTime = GetWorld()->GetTimeSeconds() + ABHFirstLightBridge::PreparationSeconds;
+        NextWaveTime = GetWorld()->GetTimeSeconds() + ABHFirstLightSite::PreparationSeconds;
         PrepareSupplyStation();
-        ShowOperationNotification(NSLOCTEXT("BrokenHorizon", "BridgeDefensePreparation",
-            "HOLD THE WEST BANK\nWatch the road and covered walkway. Squad supply is on the left."));
+        ShowOperationNotification(bDefendingCapturedDepot
+            ? NSLOCTEXT("BrokenHorizon", "DepotDefensePreparation",
+                "HOLD THE RECEIVING BAYS\nWatch the freight lane first. Squad supply is on the left.")
+            : NSLOCTEXT("BrokenHorizon", "BridgeDefensePreparation",
+                "HOLD THE WEST BANK\nWatch the road and covered walkway. Squad supply is on the left."));
         PublishCurrentOperationSnapshot();
         RequestOperationCheckpoint();
         return;
@@ -2101,7 +2111,7 @@ void ABHOpenWorldOperationDirector::BuildOperationPatrolPoints()
     {
         FVector Candidate = OperationCenter;
 
-        if (bDepotAssault)
+        if (IsDepotOperation())
         {
             Candidate += ABHFirstLightDepot::PatrolOffset(Index);
         }
@@ -2180,16 +2190,25 @@ void ABHOpenWorldOperationDirector::DestroyOperationPatrolPoints()
     OperationPatrolPoints.Reset();
 }
 
+FVector ABHOpenWorldOperationDirector::GetFirstLightInsertionOffset() const
+{
+    if (bDepotAssault) { return FVector::RightVector * ABHFirstLightDepot::ApproachDistance; }
+    if (bDefendingCapturedDepot) { return -FVector::RightVector * ABHFirstLightDepot::DefenseDistance; }
+    if (bBridgeAssault) { return FVector::ForwardVector * ABHFirstLightBridge::ApproachDistance; }
+    if (bDefendingCapturedBridge) { return -FVector::ForwardVector * ABHFirstLightBridge::DefenseDistance; }
+    return FVector::ZeroVector;
+}
+
 bool ABHOpenWorldOperationDirector::ContainsSitePosition(const FVector& Location) const
 {
-    if (bDepotAssault) { return ABHFirstLightDepot::ContainsPosition(Location, OperationCenter); }
+    if (IsDepotOperation()) { return ABHFirstLightDepot::ContainsPosition(Location, OperationCenter); }
     return !IsBridgeOperation() || ABHFirstLightBridge::ContainsPosition(Location, OperationCenter);
 }
 
 void ABHOpenWorldOperationDirector::PrepareSupplyStation()
 {
     if (bPreparationSupplied || PreparationStation.IsValid()) { return; }
-    if (bDepotAssault)
+    if (IsDepotOperation())
     {
         if (auto* Site = ABHFirstLightDepot::PrepareForDeployment(GetWorld(), OperationCenter))
         {
@@ -2217,7 +2236,7 @@ bool ABHOpenWorldOperationDirector::CanUsePreparationStation(const ABHSectorResu
         return !bWaitingForWave && CurrentWave == 1 && GetLivingEnemyCount() > 0 &&
             Station.GetSectorID() == SupplySourceSectorID;
     }
-    return bDefendingCapturedBridge && bWaitingForWave && CurrentWave == 0 &&
+    return HasDefensePreparation() && Station.GetSectorID() == SectorID && bWaitingForWave && CurrentWave == 0 &&
         NextWaveTime > GetWorld()->GetTimeSeconds();
 }
 
@@ -4562,6 +4581,11 @@ FTransform ABHOpenWorldOperationDirector::BuildSpawnTransform(
         const FVector Offset = ABHFirstLightDepot::EnemyOffset(CurrentWave, EnemyIndex, AttemptIndex);
         return FTransform(FRotator(0, 90, 0), OperationCenter + Offset);
     }
+    if (bDefendingCapturedDepot)
+    {
+        const FVector Offset = ABHFirstLightDepot::CounterattackOffset(CurrentWave, EnemyIndex, AttemptIndex);
+        return FTransform(FRotator(0, Offset.Y > 0 ? -90 : 90, 0), OperationCenter + Offset);
+    }
     if (bDefendingCapturedBridge)
     {
         const FVector Offset = ABHFirstLightBridge::CounterattackOffset(CurrentWave, EnemyIndex, AttemptIndex);
@@ -4769,6 +4793,17 @@ ABHOpenWorldOperationDirector::BuildFriendlySpawnTransform(
     int32 AttemptIndex
 ) const
 {
+    // The generic formation behind the player would be inside the
+    // warehouse. Use the sheltered loading apron at the bay doors.
+    if (bDefendingCapturedDepot)
+    {
+        static const FVector Bays[] = {
+            {-465, -225, 65}, {465, -225, 65}, {-675, -80, 65},
+            {675, -80, 65}, {-300, 80, 65}, {340, 80, 65}
+        };
+        const FVector Offset = Bays[(FriendlyIndex + AttemptIndex) % UE_ARRAY_COUNT(Bays)];
+        return FTransform(FRotator(0, 90, 0), OperationCenter + Offset);
+    }
     FVector InsertionDirection = IsValid(PlayerCharacter)
         ? (PlayerCharacter->GetActorLocation() - OperationCenter).GetSafeNormal2D()
         : FVector::ForwardVector;

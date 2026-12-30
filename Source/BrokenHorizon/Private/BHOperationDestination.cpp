@@ -136,20 +136,25 @@ FBHOperationDestination BHOperationRoute::Resolve(
         }
     }
 
-    // The generic offset marker is the bridge itself. The depot apron
-    // shares the facility's world position with the authored raid, while
-    // retaining the attack's own forces, objective and reinforcement rules.
-    if (!Result.Anchor && bAlternate && Type == EBHWarPriorityType::Attack &&
+    // Keep the assault and subsequent defense on the same loading apron.
+    // The raid still uses its own marker and rules.
+    if (!Result.Anchor && bAlternate &&
+        (Type == EBHWarPriorityType::Attack || Type == EBHWarPriorityType::Defend) &&
         SectorID == TEXT("EasternDepot") && World->GetNetMode() == NM_Standalone)
     {
+        const bool bDefense = Type == EBHWarPriorityType::Defend;
+        const auto* Game = World->GetGameInstance();
+        const auto* War = IsValid(Game) ? Game->GetSubsystem<UBHWarSubsystem>() : nullptr;
         for (TActorIterator<ABHOperationSiteMarker> It(World); It; ++It)
         {
-            if (ABHFirstLightDepot::Supports(**It))
+            if (ABHFirstLightDepot::Supports(**It) && (!bDefense ||
+                (IsValid(War) && War->GetSectorState(SectorID).Owner == EBHWarFaction::Friendly)))
             {
                 Result.Center = ABHFirstLightDepot::ObjectiveFor(**It);
                 Result.bAuthored = true;
-                Result.bDepotAssault = true;
-                Result.Variation = TEXT("B_FreightYard");
+                Result.bDepotAssault = !bDefense;
+                Result.bDefendingCapturedDepot = bDefense;
+                Result.Variation = bDefense ? TEXT("B_ReceivingBays") : TEXT("B_FreightYard");
                 return Result;
             }
         }

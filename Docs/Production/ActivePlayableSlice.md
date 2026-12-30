@@ -398,3 +398,21 @@ entrances while the patrol can investigate noise. Clear the bays and
 watch both rear alleys for reinforcements. Use **H** for bleeding and
 **J** for wounds between waves. Secure the marked loading apron for
 eight seconds and compare the fifth debrief before and after restart.
+
+## Defend Eastern Logistics Depot
+
+Open Strategic Command with **Enter** or **M**. Select **Defend Eastern
+Logistics Depot** with **A** or **D** if another operation is highlighted.
+Check the cost and press **Enter**. Confirm any readiness warning. Face
+the south gate from inside the receiving bays. You have 20 seconds.
+Look left and press **F** for the displayed price to service the squad,
+or save that supply and let the case close when the fight starts.
+Check your magazine with **R**, use **H** to stop bleeding and **J**
+to treat wounds. Reload the game to check the remaining time and kit.
+
+Cover the freight lane on your left, then the rail spur on your right.
+Turn around for the third wave from both rear alleys. If command
+reports a fourth wave, return to the bays facing the gate and cover
+both lanes. Repel any breach and hold the cleared apron for eight
+seconds. Check the sector, supply, merit and returning soldiers in
+the sixth debrief. Restart and check them again before deploying.

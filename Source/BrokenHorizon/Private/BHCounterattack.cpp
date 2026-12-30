@@ -12,9 +12,16 @@ ECompoundApproach GetCompoundApproach(int32 Wave)
     return ECompoundApproach::Split;
 }
 
-FText GetApproachLabel(int32 Wave, bool bBridge)
+FText GetApproachLabel(int32 Wave, const FBHOpenWorldOperationState& State)
 {
-    if (bBridge)
+    if (State.bDefendingCapturedDepot)
+    {
+        if (Wave <= 1) { return NSLOCTEXT("BrokenHorizon", "DepotFreightPush", "FREIGHT LANE"); }
+        if (Wave == 2) { return NSLOCTEXT("BrokenHorizon", "DepotRailPush", "RAIL SPUR"); }
+        if (Wave == 3) { return NSLOCTEXT("BrokenHorizon", "DepotRearPush", "REAR ALLEYS"); }
+        return NSLOCTEXT("BrokenHorizon", "DepotGatePush", "BOTH GATE LANES");
+    }
+    if (State.bDefendingCapturedBridge)
     {
         if (Wave <= 1) { return NSLOCTEXT("BrokenHorizon", "BridgeDefenseRoad", "ROAD"); }
         if (Wave == 2) { return NSLOCTEXT("BrokenHorizon", "BridgeDefenseWalkway", "WALKWAY"); }
@@ -58,7 +65,8 @@ FBHCounterattackDisplay BHCounterattack::Describe(const FBHOpenWorldOperationSta
 {
     FBHCounterattackDisplay Display;
     const bool bBridge = State.bDefendingCapturedBridge;
-    if ((!State.bDefendingCapturedCompound && !bBridge) || !State.bOperationActivated)
+    const bool bDepot = State.bDefendingCapturedDepot;
+    if ((!State.bDefendingCapturedCompound && !bBridge && !bDepot) || !State.bOperationActivated)
     {
         return Display;
     }
@@ -67,12 +75,17 @@ FBHCounterattackDisplay BHCounterattack::Describe(const FBHOpenWorldOperationSta
     Display.ClearedWaves = (State.bWaitingForWave || State.bSecuringObjective) ? Wave : Wave - 1;
     const FText Support = FText::Format(NSLOCTEXT("BrokenHorizon", "KoronaSupport", "SUPPORT {0}/{1}"),
         FText::AsNumber(State.LivingAllyCount), FText::AsNumber(State.FriendlySupportCount));
-    if (bBridge && State.CurrentWave == 0 && State.bWaitingForWave)
+    if ((bBridge || bDepot) && State.CurrentWave == 0 && State.bWaitingForWave)
     {
         Display.ClearedWaves = 0;
-        Display.Status = FText::Format(State.bBridgeResupplied
-            ? NSLOCTEXT("BrokenHorizon", "BridgeReady", "PREPARE WEST BANK // {0} s\nSQUAD RESTOCKED // WATCH ROAD // {1}")
-            : NSLOCTEXT("BrokenHorizon", "BridgePrepare", "PREPARE WEST BANK // {0} s\nSQUAD SUPPLY ON LEFT // {1}"),
+        const FText Prompt = bDepot
+            ? (State.bDepotResupplied
+                ? NSLOCTEXT("BrokenHorizon", "DepotReady", "PREPARE BAYS // {0} s\nSQUAD RESTOCKED // WATCH FREIGHT // {1}")
+                : NSLOCTEXT("BrokenHorizon", "DepotPrepare", "PREPARE BAYS // {0} s\nSQUAD SUPPLY ON LEFT // {1}"))
+            : (State.bBridgeResupplied
+                ? NSLOCTEXT("BrokenHorizon", "BridgeReady", "PREPARE WEST BANK // {0} s\nSQUAD RESTOCKED // WATCH ROAD // {1}")
+                : NSLOCTEXT("BrokenHorizon", "BridgePrepare", "PREPARE WEST BANK // {0} s\nSQUAD SUPPLY ON LEFT // {1}"));
+        Display.Status = FText::Format(Prompt,
             FText::AsNumber(FMath::Max(0, FMath::CeilToInt(State.SecondsUntilNextWave))), Support);
         return Display;
     }
@@ -99,13 +112,13 @@ FBHCounterattackDisplay BHCounterattack::Describe(const FBHOpenWorldOperationSta
         Display.Status = FText::Format(NSLOCTEXT("BrokenHorizon", "KoronaPrepare",
             "WAVE {0}/{1} CLEAR // {2}\nNEXT ASSAULT IN {3} s // {4}"),
             FText::AsNumber(Wave), FText::AsNumber(Display.WaveCount), Support,
-            FText::AsNumber(FMath::Max(0, FMath::CeilToInt(State.SecondsUntilNextWave))), GetApproachLabel(Wave + 1, bBridge));
+            FText::AsNumber(FMath::Max(0, FMath::CeilToInt(State.SecondsUntilNextWave))), GetApproachLabel(Wave + 1, State));
     }
     else
     {
         Display.Status = FText::Format(NSLOCTEXT("BrokenHorizon", "KoronaCombat",
             "DEFEND // WAVE {0}/{1} // {2}\nHOSTILES {3} // LOSSES {4} // {5}"),
-            FText::AsNumber(Wave), FText::AsNumber(Display.WaveCount), GetApproachLabel(Wave, bBridge),
+            FText::AsNumber(Wave), FText::AsNumber(Display.WaveCount), GetApproachLabel(Wave, State),
             FText::AsNumber(State.LivingEnemyCount), FText::AsNumber(State.EnemyCasualties), Support);
     }
     return Display;

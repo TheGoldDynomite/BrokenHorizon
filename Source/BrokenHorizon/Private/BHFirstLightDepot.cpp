@@ -85,6 +85,17 @@ struct FYardLayout : FLayout
         Box(Yellow, {0, 2707, 274}, {754, 12, 6}, false);
         Box(Steel, {0, 2650, 385}, {810, 114, 18}, false);
         Box(Concrete, {0, 2650, 205}, {763, 104, 12}, false);
+        // Returning defenders see the reverse side of the gate. The
+        // overhead signs leave both access lanes clear for the assault.
+        Box(Steel, {0, 2610, 325}, {770, 24, 108}, false);
+        for (double Side : {-1.0, 1.0})
+        {
+            Box(Steel, {Side * 751, 2645, 389}, {808, 37, 24}, false);
+            Box(Blue, {Side * 761, 2645, 325}, {618, 31, 107}, false);
+            Box(Yellow, {Side * 761, 2645, 271}, {618, 37, 7}, false);
+            Box(Steel, {Side * 761, 2591, 399}, {146, 143, 13}, false);
+            Box(Plaster, {Side * 761, 2535, 390}, {126, 26, 10}, false);
+        }
         for (double X = -325; X < 360; X += 65)
         {
             Box(Olive, {X, 2699, 89}, {15, 8, 178}, false);
@@ -206,14 +217,13 @@ bool ABHFirstLightDepot::CanEnterSite() const
     const auto* Game = GetGameInstance();
     const auto* War = IsValid(Game) ? Game->GetSubsystem<UBHWarSubsystem>() : nullptr;
     if (!IsValid(War)) { return false; }
-    if (War->HasCommittedOperation())
-    {
-        return War->GetCommittedOperationSectorID() == TEXT("EasternDepot") &&
-            War->GetCommittedOperationType() == EBHWarPriorityType::Attack;
-    }
     // Restoring a terminal report has no active director to request the floor.
     const auto& Last = War->GetCampaignProgression().LastAfterAction;
-    return Last.SectorID == TEXT("EasternDepot") && Last.OperationType == EBHWarPriorityType::Attack;
+    const bool bActive = War->HasCommittedOperation();
+    const auto Sector = bActive ? War->GetCommittedOperationSectorID() : Last.SectorID;
+    const auto Type = bActive ? War->GetCommittedOperationType() : Last.OperationType;
+    return Sector == TEXT("EasternDepot") &&
+        (Type == EBHWarPriorityType::Attack || Type == EBHWarPriorityType::Defend);
 }
 
 FVector ABHFirstLightDepot::ObjectiveFor(const ABHOperationSiteMarker& Marker)
@@ -255,6 +265,27 @@ FVector ABHFirstLightDepot::EnemyOffset(int32 Wave, int32 Index, int32 Attempt)
         Rear[(Slot + (Wave % 2 == 0 ? 0 : 3)) % UE_ARRAY_COUNT(Rear)];
 }
 
+FVector ABHFirstLightDepot::CounterattackOffset(int32 Wave, int32 Index, int32 Attempt)
+{
+    // Spawn on the far side of the gate or warehouse. Stay in the
+    // announced lane on a retry, even if another soldier blocks a slot.
+    const int32 Unit = FMath::Max(0, Index);
+    const bool bSplit = Wave >= 3;
+    const double Side = (bSplit ? Unit % 2 == 0 : Wave <= 1) ? 1.0 : -1.0;
+    const int32 Slot = (bSplit ? Unit / 2 : Unit) + FMath::Max(0, Attempt);
+    static const FVector Gate[] = {
+        {760, 3100, 65}, {1020, 3300, 65}, {560, 3500, 65},
+        {960, 3660, 65}, {1150, 3040, 65}, {570, 3240, 65}
+    };
+    static const FVector Rear[] = {
+        {1250, -1790, 65}, {1030, -1980, 65}, {1440, -2130, 65},
+        {820, -1730, 65}, {710, -2100, 65}, {1600, -1770, 65}
+    };
+    FVector Offset = Wave == 3 ? Rear[Slot % UE_ARRAY_COUNT(Rear)] : Gate[Slot % UE_ARRAY_COUNT(Gate)];
+    Offset.X *= Side;
+    return Offset;
+}
+
 FVector ABHFirstLightDepot::PatrolOffset(int32 Index)
 {
     static const FVector Corners[] = {
@@ -266,6 +297,10 @@ FVector ABHFirstLightDepot::PatrolOffset(int32 Index)
 ABHSectorResupplyStation* ABHFirstLightDepot::CreateStagingStation(
     ABHOpenWorldOperationDirector& Director, FName StagingSector)
 {
+    if (Director.IsDefendingCapturedDepot())
+    {
+        return CreatePreparationStation(Director, TEXT("EasternDepot"), FVector(161, -104, 48), FRotator(0, 90, 0));
+    }
     if (!Director.IsDepotAssault()) { return nullptr; }
     return CreatePreparationStation(Director, StagingSector, FVector(-161, 3044, 48), FRotator(0, -90, 0));
 }
@@ -329,11 +364,16 @@ void ABHFirstLightDepot::BuildSite()
         }
         AddLamp({Side * 547, -120, 342}, true);
         AddLamp({Side * 281, 2900, 355}, false);
+        AddLamp({Side * 761, 2490, 378}, false);
         AddLamp({Side * 1200, -1090, 397}, true);
     }
     const int32 Pieces = BuildGeometry(Layout);
     AddFuelTanks();
     const FRotator Outward(0, 90, 0);
+    const FRotator Inward(0, -90, 0);
+    AddSign({0, 2594, 325}, Inward, 78, NSLOCTEXT("BrokenHorizon", "DepotSouthSign", "SOUTH GATE"));
+    AddSign({761, 2624, 325}, Inward, 76, NSLOCTEXT("BrokenHorizon", "DepotFreightSign", "FREIGHT"));
+    AddSign({-761, 2624, 325}, Inward, 76, NSLOCTEXT("BrokenHorizon", "DepotRailSign", "RAIL SPUR"));
     AddSign({0, 2711, 349}, Outward, 41,
         NSLOCTEXT("BrokenHorizon", "DepotGateSign", "EASTERN LOGISTICS"));
     AddSign({0, 2711, 303}, Outward, 27,

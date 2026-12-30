@@ -3,6 +3,63 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Eastern Logistics Depot defense on 2026-12-30
+
+Fresh solo First Light orders to defend a friendly Eastern Depot
+deploy on the apron 2.6 m behind the objective. The previous Defense B
+pad was 201 m away. `ABHOpenWorldOperationDirector` starts 20 seconds
+of preparation. Use **F** at the case on the left to spend local supply
+once or let the case close at wave one. Defend freight, rail and the
+rear alleys, then both gate lanes if a fourth wave is assigned.
+Hold for eight seconds. `ABHFirstLightSite` updates conditions while
+occupied, including the transition from night to dawn. Schema 65
+preserves the active defensive site and paid orders keep their center.
+No map or Blueprint setup is required.
+
+- `Tools/TestDepotDefense.ps1 -FromDepot Defense_c9b042c417284f3fbd2adb325ca26b33`
+  spent 10 for deployment and 8.40 to service two soldiers and the
+  player's kit. `Defense_318b8d12d91e419095bb9b54933a6a9b` saved
+  18.44 seconds remaining and 53.10 depot supply. In
+  `Defense_ba271af3f1ee47dbaca658b82927d27d` the case stayed closed
+  after loading. Through turns five to seven the sky changed from a
+  storm at night to rainy dawn and then daylight. All eight attackers
+  fell. The debrief and `Defense_9ffa0556da6345f184ac7f596857b41e`
+  matched at 600 merit, 54.10 depot supply and 33.30 at Dovren. The
+  soldiers retained their IDs, 85 and 50 HP and 137 total rounds.
+- The campaign with a previous loss used
+  `-FromDepot Defense_eece1f06655a4d40be3bc20855008139`.
+  In `Defense_743496d9182441508c34554d79afe261` and
+  `Defense_993714decf4e4eceb114579516e8c5e8` the squad faced six
+  attackers in three waves. Both scouts survived at 50 and 80 HP.
+  `Defense_bd577084d5a44367acd23bf54c1f6963` restored the sixth
+  success, 592 merit, 67.10 depot supply, 36.60 at Dovren and 30/101
+  player rounds. Both campaigns reached turn seven with five of six
+  sectors held. Command recommended defending South Bridge while
+  North Pass was enemy held.
+- `-FromDepot Defense_b30fd167c5084d70b5f8bdb4fcdfc190 -SkipRefit`
+  confirmed the station closed as the first pair attacked with
+  71.50 supply still available in `Defense_81e9e08d51d94e7d8c63c267049ac1ca`.
+
+The rendered regression held the bridge against nine attackers in
+`Defense_abf532225dfd445bb6fab3b2d9fe200c`. Unreal crashed in
+`UnrealEditor-ShaderCompilerCommon.dll` on Background Worker 17
+after loading the report in `Defense_81c78e3470b249a9979db280badfe096`.
+Two clean runs of `TestBridgeDefense.ps1 -FromDefenseReport` against
+the same file restored the field inventory and next orders in
+`Defense_4ae4dfa8c249429d8990d3e6a5ead3c0` and
+`Defense_c247a015683745da92db10da15ae1934`. The cause remains
+unknown. The unused bridge crate test passed. The depot assault
+with smoke and the turn change from night to dawn passed in
+`Defense_5a218de616c640d189d90873772e9b77` with a matching fifth
+report in `Defense_2144208bd56245b480c133ade5560a9a`.
+
+UE 5.9.0 passed `BuildEditor.ps1`, `Validate.ps1 -RequireTests`
+and the four attack/defense, mission assignment, ballistics and
+tactical AI commandlets. `AutomationReport-20261230-094029`
+contains 174 passing cases with the same nine warnings by test name.
+Hands-on PIE and multiplayer remain unverified. The next solo goal
+is the North Pass checkpoint and a saved campaign victory.
+
 ## Eastern Logistics Depot assault on 2026-12-30
 
 The fifth solo First Light order reaches a separate freight yard at
@@ -73,9 +130,7 @@ order also passed again through a cold restart in
 rendered standalone game in separate test profiles. Hands-on PIE and
 multiplayer remain unverified.
 
-After a fifth win Strategic Command recommends defending the depot but
-still points 201 m away to the isolated Defense B marker. The next
-playable step is holding the receiving bays and saving the sixth result.
+The follow-up defense now uses the same site as detailed above.
 
 ## Campaign orders after a broken sweep on 2026-12-30
 

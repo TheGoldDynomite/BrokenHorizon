@@ -263,6 +263,30 @@ existing unacknowledged fifth result alone.
 round trips, one counteroffensive across a load and subsequent supply
 transactions, and the fully secured campaign outcome.
 
+## Solo defense of the receiving bays
+
+    .\Tools\TestDepotDefense.ps1 -FromDepot Defense_<guid>
+
+Use a fifth victory with the original unacknowledged `Report.png`.
+Exercise both outcomes of the depot assault. With North Pass still
+neutral, expect the counteroffensive with four waves of two. With
+the pass lost during the assault, expect three waves of two. Compare
+`Fifth.png` and `Orders.png`. Check both soldiers, the player kit
+and the debit of ten from the depot itself. `Prepare.png` and
+`Paid.png` must both show preparation in front of the warehouse with
+no live enemy. Check that **F** charges the displayed amount once.
+
+Use `-SkipRefit` with `-FromDepot` to check wave one closes the case
+and leaves the balance intact. Use `-FromRefit Defense_<guid>` with
+the paid `Refit.png` profile to replay combat. Compare `Resume.png`
+and the time remaining, station, campaign turn, local weather, both
+balances, injuries, equipment and roster. Expect the freight lane,
+rail spur and rear alleys, then both gate lanes for a fourth wave.
+Check the rifle hit and eight-second hold. Compare the sixth report
+with `ColdReport.png` and look for `NextOrders.png`. Use
+`-FromDefenseReport Defense_<guid>` to reopen the report alone.
+All modes use fresh test profiles and accept `-EngineRoot`.
+
 ## NorthPass Attack A respawn
 
 After building the Development Editor, run this standalone check separately

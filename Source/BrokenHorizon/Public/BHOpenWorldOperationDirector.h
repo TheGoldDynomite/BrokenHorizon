@@ -76,7 +76,10 @@ public:
     bool IsDefendingCapturedBridge() const { return bDefendingCapturedBridge; }
     bool IsBridgeOperation() const { return bBridgeAssault || bDefendingCapturedBridge; }
     bool IsDepotAssault() const { return bDepotAssault; }
-    bool UsesFirstLightSite() const { return IsBridgeOperation() || bDepotAssault; }
+    bool IsDefendingCapturedDepot() const { return bDefendingCapturedDepot; }
+    bool IsDepotOperation() const { return bDepotAssault || bDefendingCapturedDepot; }
+    bool UsesFirstLightSite() const { return IsBridgeOperation() || IsDepotOperation(); }
+    FVector GetFirstLightInsertionOffset() const;
     bool ContainsSitePosition(const FVector& Location) const;
     bool CanUsePreparationStation(const ABHSectorResupplyStation& Station) const;
     TArray<ABHEnemySoldier*> GetSupportForResupply(const ABHSectorResupplyStation& Station, float Radius) const;
@@ -405,6 +408,8 @@ private:
     bool bBridgeAssault = false;
     bool bDefendingCapturedBridge = false;
     bool bDepotAssault = false;
+    bool bDefendingCapturedDepot = false;
+    bool HasDefensePreparation() const { return bDefendingCapturedBridge || bDefendingCapturedDepot; }
     bool bPreparationSupplied = false;
     TWeakObjectPtr<ABHSectorResupplyStation> PreparationStation;
     bool bDefenseLineOverrun = false;

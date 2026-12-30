@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "BHWarTypes.h"
 #include "GameFramework/Actor.h"
 #include "BHFirstLightSite.generated.h"
 
@@ -13,6 +14,7 @@ class UExponentialHeightFogComponent;
 class USkyAtmosphereComponent;
 class UPostProcessComponent;
 class UStaticMesh;
+class UBHWarSubsystem;
 namespace BHFirstLight { struct FLayout; }
 
 // Only the trigger exists until deployment or a saved player enters the
@@ -24,6 +26,7 @@ class ABHFirstLightSite : public AActor
 
 public:
     ABHFirstLightSite();
+    static constexpr float PreparationSeconds = 20.0f;
     ABHSectorResupplyStation* CreatePreparationStation(ABHOpenWorldOperationDirector& Director,
         FName SourceSector, const FVector& LocalPosition, FRotator Facing);
 
@@ -49,6 +52,12 @@ private:
     void OnActorSpawned(AActor* Actor);
     void PlaceSupply(TWeakObjectPtr<ABHSupplyBase> Drop);
     FDelegateHandle DropHandler;
+    TWeakObjectPtr<UBHWarSubsystem> ActiveWar;
+    int32 LastVisibleTurn = INDEX_NONE;
+    void LeaveSite();
+
+    UFUNCTION()
+    void RefreshConditions(int32 TurnNumber, FName PrioritySectorID, EBHWarPriorityType PriorityType);
 
     UPROPERTY()
     TObjectPtr<UStaticMesh> Cube;
