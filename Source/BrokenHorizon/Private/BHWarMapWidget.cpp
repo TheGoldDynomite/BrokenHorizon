@@ -371,6 +371,54 @@ void DrawLabel(
     );
 }
 
+void DrawFinalSquad(FSlateWindowElementList& Elements, int32 Layer, const FGeometry& Geometry,
+    FVector2D Origin, float Width, const TArray<FBHFieldSquadMemberState>& Roster,
+    const FSlateFontInfo& Header, const FSlateFontInfo& Body)
+{
+    const FLinearColor Gold(0.92f, 0.66f, 0.18f);
+    const FLinearColor White(0.92f, 0.95f, 0.94f);
+    const FLinearColor Edge(0.16f, 0.24f, 0.23f);
+    DrawPanel(Elements, Layer, Geometry, Origin, {Width, 102}, FLinearColor(0.025f, 0.043f, 0.046f));
+    DrawPanel(Elements, Layer + 1, Geometry, Origin, {6, 102}, Gold);
+
+    int32 Rounds = 0;
+    for (const auto& Member : Roster)
+    {
+        Rounds += FMath::Max(0, Member.MagazineAmmo) + FMath::Max(0, Member.ReserveAmmo);
+    }
+    const float SummaryWidth = Width * 0.28f;
+    DrawLabel(Elements, Layer + 2, Geometry, Origin + FVector2D(24, 17),
+        NSLOCTEXT("BrokenHorizon", "FinalSquadHeading", "FINAL SQUAD").ToString(), Header, Gold, SummaryWidth - 40);
+    const FText Summary = Roster.IsEmpty()
+        ? NSLOCTEXT("BrokenHorizon", "FinalSquadNone", "NO SURVIVING SUPPORT")
+        : FText::Format(NSLOCTEXT("BrokenHorizon", "FinalSquadTotal", "SUPPORT {0}   //   {1} ROUNDS"),
+            Roster.Num(), Rounds);
+    DrawLabel(Elements, Layer + 2, Geometry, Origin + FVector2D(24, 57), Summary.ToString(),
+        Body, White, SummaryWidth - 40);
+
+    if (Roster.IsEmpty()) { return; }
+    const float Column = (Width - SummaryWidth) / Roster.Num();
+    for (int32 Index = 0; Index < Roster.Num(); ++Index)
+    {
+        const auto& Member = Roster[Index];
+        const FVector2D Corner = Origin + FVector2D(SummaryWidth + Index * Column, 0);
+        DrawPanel(Elements, Layer + 1, Geometry, Corner + FVector2D(0, 15), {2, 72}, Edge);
+        const FText Role = Member.Archetype == EBHCombatantArchetype::Scout
+            ? NSLOCTEXT("BrokenHorizon", "FinalScout", "SCOUT")
+            : Member.Archetype == EBHCombatantArchetype::Gunner
+            ? NSLOCTEXT("BrokenHorizon", "FinalGunner", "GUNNER")
+            : NSLOCTEXT("BrokenHorizon", "FinalRifleman", "RIFLEMAN");
+        const FText Title = FText::Format(NSLOCTEXT("BrokenHorizon", "FinalMember", "{0}   //   {1} HP"),
+            Role, FMath::Max(1, FMath::RoundToInt(Member.Health)));
+        DrawLabel(Elements, Layer + 2, Geometry, Corner + FVector2D(24, 17), Title.ToString(),
+            Header, Member.Health < 40.f ? FLinearColor(1.f, 0.46f, 0.2f) : White, Column - 42);
+        const FText Kit = FText::Format(NSLOCTEXT("BrokenHorizon", "FinalMemberKit",
+            "MAG {0}   /   RESERVE {1}   /   FRAGS {2}"), FMath::Max(0, Member.MagazineAmmo),
+            FMath::Max(0, Member.ReserveAmmo), FMath::Max(0, Member.FragGrenades));
+        DrawLabel(Elements, Layer + 2, Geometry, Corner + FVector2D(24, 57), Kit.ToString(), Body, White, Column - 42);
+    }
+}
+
 FString JoinSectorIDs(const TArray<FName>& SectorIDs)
 {
     FString Result;
@@ -1440,13 +1488,31 @@ FReply UBHWarMapWidget::NativeOnKeyDown(
 {
     const FKey Key = InKeyEvent.GetKey();
 
-    // The acknowledged campaign map is a record of the outcome. Leave
-    // the final difficulty and plan intact when the player reviews it.
+    // The outcome is read-only. Travel can be requested once from the
+    // isolated battlefield, without reopening the deployment controls.
     if (!bDeploymentMode && IsValid(WarSubsystem) && WarSubsystem->IsCampaignResolved())
     {
-        if (Key == EKeys::M || Key == EKeys::Escape || Key == EKeys::Gamepad_FaceButton_Right)
+        const auto* Settings = GetGameInstance() ? GetGameInstance()->GetSubsystem<UBHUserSettingsSubsystem>() : nullptr;
+        const bool bGamepad = Key.IsGamepadKey();
+        const FKey MapKey = IsValid(Settings) ? Settings->GetInputBinding(TEXT("WarMap"), bGamepad)
+            : (bGamepad ? EKeys::Gamepad_Special_Left : EKeys::M);
+        const FKey ReturnKey = IsValid(Settings) ? Settings->GetInputBinding(TEXT("Reload"), bGamepad)
+            : (bGamepad ? EKeys::Gamepad_FaceButton_Left : EKeys::R);
+        if (Key == MapKey || Key == EKeys::Escape || Key == EKeys::Gamepad_FaceButton_Right)
         {
             OnCloseRequested.Broadcast();
+        }
+        else if (Key == ReturnKey && !InKeyEvent.IsRepeat() && OnReturnToShelter.IsBound())
+        {
+            FText Failure;
+            if (OnReturnToShelter.Execute(Failure))
+            {
+                OnCloseRequested.Broadcast();
+            }
+            else
+            {
+                SetStrategicActionFeedback(Failure.ToString());
+            }
         }
         return FReply::Handled();
     }
@@ -1804,8 +1870,9 @@ int32 UBHWarMapWidget::NativePaint(
         return BaseLayer;
     }
 
-    // Keep both rows of sectors and the deployment controls together in short windows.
-    const float Scale = bDeploymentMode
+    // Keep the command panels and all six sectors together in short windows.
+    const bool bReviewingOutcome = !bDeploymentMode && IsValid(WarSubsystem) && WarSubsystem->IsCampaignResolved();
+    const float Scale = bDeploymentMode || bReviewingOutcome
         ? FMath::Min3(1.0, Available.X / 1500.0, Available.Y / 1020.0)
         : 1.0;
     const FVector2D ViewSize = Available / Scale;
@@ -2260,9 +2327,7 @@ int32 UBHWarMapWidget::NativePaint(
     const float CardGap = 20.0f;
     const float RowGap = 18.0f;
     const float CardTop = 224.0f;
-    const float FooterHeight = bDeploymentMode
-        ? 300.0f
-        : 78.0f;
+    const float FooterHeight = bDeploymentMode ? 300.0f : bReviewingOutcome ? 184.0f : 78.0f;
     const int32 ColumnCount = FMath::Clamp(
         SectorStates.Num(),
         1,
@@ -3444,6 +3509,14 @@ int32 UBHWarMapWidget::NativePaint(
     const FString PausePrompt = bDeploymentMode && IsValid(UserSettings)
         ? UserSettings->GetInputBindingPrompt(FName(TEXT("Pause")))
         : FString();
+    if (bReviewingOutcome && OnReturnToShelter.IsBound() && !IsStrategicActionFeedbackActive())
+    {
+        const FString ReturnKey = IsValid(UserSettings)
+            ? UserSettings->GetInputBindingPrompt(TEXT("Reload")) : FString();
+        FooterText = FText::Format(NSLOCTEXT("BrokenHorizon", "WarMapReturnAndSave",
+            "[{0}] RETURN TO STAGING AND SAVE      [M / ESC] STAY IN THE FIELD"),
+            FText::FromString(ReturnKey.IsEmpty() ? TEXT("R") : ReturnKey)).ToString();
+    }
     FooterText.ReplaceInline(
         TEXT("[M / ESC]"),
         *FString::Printf(TEXT("[%s / %s]"),
@@ -3510,8 +3583,18 @@ int32 UBHWarMapWidget::NativePaint(
     }
     else
     {
+        if (bReviewingOutcome)
+        {
+            if (const auto* Player = Cast<ABHCharacter>(GetOwningPlayerPawn()); IsValid(Player))
+            {
+                DrawFinalSquad(OutDrawElements, BaseLayer + 3, AllottedGeometry,
+                    FVector2D(OuterMargin, ViewSize.Y - FooterHeight + 18.0f), ViewSize.X - OuterMargin * 2,
+                    Player->GetOperationSupportRoster(), HeaderFont, BodyFont);
+            }
+        }
         DrawLabel(OutDrawElements, BaseLayer + 6, AllottedGeometry,
-            FVector2D(50.0f, ViewSize.Y - 48.0f), FooterText, SmallFont, Muted);
+            FVector2D(OuterMargin, ViewSize.Y - 48.0f), FooterText, SmallFont,
+            bReviewingOutcome ? Gold : Muted, ViewSize.X - OuterMargin * 2);
     }
     return BaseLayer + 6;
 }

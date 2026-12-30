@@ -33,11 +33,13 @@ public:
 protected:
     float DaylightExposureBias = 0.0f;
     void ConfigureArea(const FVector& Center, const FVector& Extent);
-    bool EnsureBuilt();
+    bool EnsureBuilt(bool bAddNavigation = true);
+    void ShowScene();
     virtual bool CanEnterSite() const { return true; }
     virtual void BuildSite() PURE_VIRTUAL(ABHFirstLightSite::BuildSite, );
     int32 BuildGeometry(const BHFirstLight::FLayout& Layout);
     UMaterialInterface* GetSurfaceMaterial(int32 Index) const;
+    UStaticMesh* GetBlockMesh() const { return Cube.Get(); }
     void AddSign(const FVector& Location, FRotator Facing, float Size, const FText& Message,
         FColor Tint = FColor(255, 230, 146));
 

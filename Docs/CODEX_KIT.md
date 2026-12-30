@@ -51,9 +51,10 @@
   event and screenshot checks in `Tools/BH.PreparedDefense.ps1`.
   Run `Tools/TestNorthPass.ps1 -FromDepotDefense Defense_<guid>`
   with the sixth report. The script selects the pass, deploys, fights,
-  reloads before transmission and checks the victory and epilogue
-  on separate launches. Use `-FromRefit`, `-FromRadio`, `-FromVictory`
-  or `-FromEpilogue` with the corresponding test profile to resume.
+  reloads before transmission and checks victory, the return to
+  staging and the restored shelter on separate launches. Use
+  `-FromRefit`, `-FromRadio`, `-FromVictory`, `-FromEpilogue`
+  or `-FromHome` with the corresponding test profile to resume.
   See `Docs/TEST_MATRIX.md` for engine selection, isolation and pass criteria.
 - Git change review with whitespace/conflict-marker checks, generated-output protection, and JSON summaries.
 - Full validation gate and JSON summaries.

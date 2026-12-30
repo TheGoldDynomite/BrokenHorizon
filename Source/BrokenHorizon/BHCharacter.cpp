@@ -2,6 +2,7 @@
 #include "Private/BHOperationPlacement.h"
 #include "Private/BHFirstLightBridge.h"
 #include "Private/BHFirstLightSite.h"
+#include "Private/BHFirstLightShelter.h"
 #include "Private/BHOperationDestination.h"
 #include "Private/BHDefenseAMultiplayerTest.h"
 
@@ -6296,7 +6297,8 @@ void ABHCharacter::UpdateTransportWaypointHUD(float DeltaTime)
 
     TransportWaypointRefreshRemaining = 0.25f;
 
-    if (Cast<ABHFieldTransport>(GetAttachParentActor()) || IsReviewingIsolatedBattlefield(*this))
+    if (Cast<ABHFieldTransport>(GetAttachParentActor()) || IsReviewingIsolatedBattlefield(*this) ||
+        ABHFirstLightShelter::IsInsideShelter(*this))
     {
         CombatStatusWidget->SetTransportWaypoint(
             false,
@@ -11160,6 +11162,10 @@ void ABHCharacter::OpenWarMap(bool bDeploymentMode)
 
     WarMapWidget->InitializeWarMap(WarSubsystem);
     WarMapWidget->SetDeploymentMode(bDeploymentMode);
+    if (!bDeploymentMode && CanReturnToStagingShelter())
+    {
+        WarMapWidget->OnReturnToShelter.BindUObject(this, &ABHCharacter::TryReturnToStagingShelter);
+    }
     WarMapWidget->OnCloseRequested.AddDynamic(
         this,
         &ABHCharacter::CloseWarMap
@@ -11221,6 +11227,66 @@ void ABHCharacter::OpenWarMap(bool bDeploymentMode)
     );
 }
 
+bool ABHCharacter::CanReturnToStagingShelter() const
+{
+    if (!bCampaignEpilogueAcknowledged || bRuntimeWarOperation || !HasAuthority() ||
+        GetNetMode() != NM_Standalone || !IsLocallyControlled() || !IsReviewingIsolatedBattlefield(*this))
+    {
+        return false;
+    }
+    const auto* War = GetGameInstance() ? GetGameInstance()->GetSubsystem<UBHWarSubsystem>() : nullptr;
+    return IsValid(War) && War->GetCampaignOutcome() == EBHWarCampaignOutcome::FriendlyVictory &&
+        !War->HasCommittedOperation();
+}
+
+bool ABHCharacter::TryReturnToStagingShelter(FText& Failure)
+{
+    APlayerController* PC = ResolveOwningPlayerController();
+    UCharacterMovementComponent* Movement = GetCharacterMovement();
+    if (!bWarMapOpen || bWarMapDeploymentMode || !CanReturnToStagingShelter() ||
+        !IsValid(PC) || !IsValid(HealthComponent) || HealthComponent->IsDead() ||
+        bIsHandlingDeath || bPlayerIncapacitated || bIsHandlingMissionComplete)
+    {
+        Failure = NSLOCTEXT("BrokenHorizon", "ReturnUnavailable", "SHELTER RETURN UNAVAILABLE");
+        return false;
+    }
+    if (!IsValid(Movement) || !Movement->IsMovingOnGround() || GetAttachParentActor() ||
+        bIsTraversing || bIsCrouched || bIsProne)
+    {
+        Failure = NSLOCTEXT("BrokenHorizon", "ReturnStand", "STAND ON LEVEL GROUND TO RETURN TO STAGING");
+        return false;
+    }
+
+    FVector Arrival;
+    FRotator Facing;
+    if (!BHOperationRoute::TryFindShelterArrival(*this, Arrival, Facing))
+    {
+        UE_LOG(LogTemp, Display, TEXT("BH_SHELTER_RETURN result=blocked"));
+        Failure = NSLOCTEXT("BrokenHorizon", "ReturnBlocked", "STAGING SHELTER BLOCKED // STAY IN THE FIELD AND TRY AGAIN");
+        return false;
+    }
+
+    // The survivor manifest and campaign are already final. Only the player's
+    // position and facing change. Do not close the map until the checkpoint is durable.
+    const FTransform Previous = GetActorTransform();
+    auto* Save = GetGameInstance()->GetSubsystem<UBHSaveSubsystem>();
+    if (!SetActorLocationAndRotation(Arrival, Facing, false, nullptr, ETeleportType::TeleportPhysics) ||
+        !IsValid(Save) || !Save->SaveProgressForCharacter(this))
+    {
+        SetActorTransform(Previous, false, nullptr, ETeleportType::TeleportPhysics);
+        UE_LOG(LogTemp, Warning, TEXT("BH_SHELTER_RETURN result=failed"));
+        Failure = NSLOCTEXT("BrokenHorizon", "ReturnFailed", "RETURN CANCELLED // COULD NOT SAVE AT STAGING");
+        return false;
+    }
+    Movement->StopMovementImmediately();
+    PC->SetControlRotation(Facing);
+    UE_LOG(LogTemp, Display, TEXT("BH_SHELTER_RETURN result=success support=%d saved=1 location=%s"),
+        StagedOperationSupport.Num(), *GetActorLocation().ToCompactString());
+    ABHFirstLightShelter::Present(*this);
+    ShowStatusNotification(NSLOCTEXT("BrokenHorizon", "ReturnHome", "HOME // CAMPAIGN SAVED"));
+    return true;
+}
+
 void ABHCharacter::CloseWarMap()
 {
     if (!bWarMapOpen && !IsValid(WarMapWidget))
@@ -11240,6 +11306,7 @@ void ABHCharacter::CloseWarMap()
 
     if (IsValid(WarMapWidget))
     {
+        WarMapWidget->OnReturnToShelter.Unbind();
         WarMapWidget->OnCloseRequested.RemoveDynamic(
             this,
             &ABHCharacter::CloseWarMap
@@ -16745,6 +16812,7 @@ void ABHCharacter::EnterCampaignEpilogueFreeRoam(
         PlayerController->bShowMouseCursor = false;
     }
 
+    ABHFirstLightShelter::Present(*this);
     UE_LOG(
         LogTemp,
         Display,

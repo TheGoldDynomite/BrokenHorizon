@@ -3,6 +3,7 @@
 #include "BHSaveSubsystem.h"
 #include "BHSaveGame.h"
 #include "BHSaveLoadTestObserver.h"
+#include "BHSaveTestScope.h"
 #include "BHDoor.h"
 #include "UObject/UnrealType.h"
 #include "BHCharacter.h"
@@ -27,6 +28,7 @@ struct FBHSaveSubsystemTestAccess
     static void Apply(UBHSaveSubsystem& Save, FGuid ID, UWorld* World) { Save.ApplyPendingSave(ID, TWeakObjectPtr<UWorld>(World)); }
     static ABHCharacter* FindPlayer(const UBHSaveSubsystem& Save, UWorld* World) { return Save.FindPlayerCharacter(World); }
     static bool Protected(const UBHSaveSubsystem& Save) { return Save.bCheckpointWritesProtected; }
+    static bool& WriteProtection(UBHSaveSubsystem& Save) { return Save.bCheckpointWritesProtected; }
     static bool Active(const UBHSaveSubsystem& Save, FGuid ID) { return Save.ActiveLoadRequestID == ID; }
     static bool Applying(const UBHSaveSubsystem& Save) { return Save.LoadPhase == UBHSaveSubsystem::ELoadProgressPhase::Applying; }
     static int32 Attempts(const UBHSaveSubsystem& Save) { return Save.PendingSaveApplyAttempts; }
@@ -40,6 +42,12 @@ struct FBHSaveSubsystemTestAccess
             !Save.LoadDeadlineTicker.IsValid() && Save.PendingPlayerDeathAttritionSectorID.IsNone();
     }
 };
+
+bool BHSaveTest::WithCheckpointWritesProtected(UBHSaveSubsystem& Save, TFunctionRef<bool()> Action)
+{
+    TGuardValue<bool> Protect(FBHSaveSubsystemTestAccess::WriteProtection(Save), true);
+    return Action();
+}
 
 namespace
 {

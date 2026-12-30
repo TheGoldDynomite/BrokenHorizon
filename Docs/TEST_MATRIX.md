@@ -294,7 +294,7 @@ All modes use fresh test profiles and accept `-EngineRoot`.
 Start with the sixth `Report.png` from the receiving bays, with two
 returning soldiers and the South Bridge defense recommended. Only
 the primary isolated checkpoint is copied to each fresh process.
-Use the default Standard plan. The five stages check the following.
+Use the default Standard plan. The six stages check the following.
 
 1. Select Attack North Pass with **D**. Compare the roster and player
    kit across the order, the ten-supply debit and a reload. Use **F**
@@ -310,12 +310,25 @@ Use the default Standard plan. The five stages check the following.
 4. Restore the victory, its score and final roster. Require six friendly
    sectors, one victory event, no active order and no new priority.
    Acknowledge the result to open the post-campaign map.
-5. Restart after acknowledgement. Check free movement on the same floor,
+5. Restart after acknowledgement. Check free movement at the post,
    the saved kit and squad, and the absence of a second debrief or radio.
+   Open **M** and press **R** with the shelter obstructed. After clearing
+   the obstruction, refuse checkpoint writes for one attempt. Both
+   attempts must leave the map open and the player at the post with
+   identical primary save bytes. Retry normally and require one saved
+   return on the original floor with the same six sector balances, merit,
+   kit, support IDs and ammunition. Inspect `FreeRoam.png`, `ReturnMap.png`,
+   `Blocked.png`, `SaveRefused.png` and `Home.png`.
+6. Restore the shelter in a new process. Check the sky, lighting, floor
+   and one idle mesh for each surviving ID. Press **R** on the final map
+   again and require no travel or save change. Close **M** and walk at
+   least one metre on the road. Inspect `ColdHome.png`, `HomeMap.png`
+   and `Walk.png`.
 
 Each stage saves frames below `Saved/TestUsers/Defense_<guid>`.
-Use `-FromRefit`, `-FromRadio`, `-FromVictory` or `-FromEpilogue` with
-the previous stage's profile to repeat the remaining stages. Check the
+Use `-FromRefit`, `-FromRadio`, `-FromVictory`, `-FromEpilogue` or
+`-FromHome` with the previous stage's profile to repeat the remaining
+stages. Check the
 `BH_TEST_NORTH_PASS` records in `Saved/Logs/Codex/Defense_<guid>.log`.
 Editor coverage under `BrokenHorizon.Missions.NorthPass` checks placement,
 spawn retries and the pre-transmission checkpoint. Also repeat the

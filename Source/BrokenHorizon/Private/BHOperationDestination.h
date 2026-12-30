@@ -3,7 +3,10 @@
 #include "CoreMinimal.h"
 #include "BHWarTypes.h"
 
+class ACharacter;
+class ABHDoor;
 class ABHSectorAnchor;
+class APlayerStart;
 struct FBHWarOperationForcePackage;
 
 // A point-in-time lookup for deployment planning and initial activation only.
@@ -28,6 +31,10 @@ struct FBHOperationDestination
 namespace BHOperationRoute
 {
     bool IsKoronaCompoundHeld(const UWorld* World);
+
+    // Both the assault extraction and the postwar trip use the same side of the security door.
+    APlayerStart* FindStagingShelter(const UWorld* World, const FVector& CompoundCenter, ABHDoor*& OutDoor);
+    bool TryFindShelterArrival(ACharacter& Player, FVector& OutLocation, FRotator& OutRotation);
 
     FBHOperationDestination Resolve(
         const UWorld* World,

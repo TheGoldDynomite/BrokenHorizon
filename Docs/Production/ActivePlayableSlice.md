@@ -438,6 +438,25 @@ Check both sides of the mast for reinforcements. Hold the cleared
 post for eight seconds. When **Link Ready** appears, the order
 is saved. Aim at the blue radio and press **F**. If you hold all six
 sectors, check the campaign outcome, final roster and merit. Press
-**Enter** to acknowledge the report. Close the map with **M** or
-**Esc**. A subsequent load should restore control without repeating
-the victory or opening new deployment orders.
+**Enter** to acknowledge the report.
+
+## Take the squad home
+
+The final map shows the surviving squad members' roles, health,
+magazines, reserve ammunition and grenades. Choose one of two actions.
+
+- Press **M** or **Esc** to stay at the post. Walk around and press
+  **M** when you are ready to return.
+- Stand upright on solid ground and press **R** while viewing the
+  final map to return to staging and save. This uses your Reload
+  binding, by default the left face button on a controller.
+
+If the arrival is blocked or the save fails, the map stays open at
+the post. Read the message along the bottom and retry when clear.
+On success look for **HOME // CAMPAIGN SAVED**. Your surviving squad
+appears under the numbered bays at Korona. Their signs show their
+remaining health. The figures are idle and the road is open.
+
+Load again. Check the same roster on **M**, close the map and walk
+forward. You should start at the shelter with the same wounds and
+supplies. There is no second travel offer, victory or new order.

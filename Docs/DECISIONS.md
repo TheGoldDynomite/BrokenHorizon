@@ -208,3 +208,18 @@ interaction completes the operation. Campaign victory requires all
 sectors to be friendly, regardless of which operation was last.
 Restoring the sector graph can rediscover the outcome, so preserve
 the existing campaign end record when rebuilding the event log.
+
+## D-019 - Offer a saved return to staging after victory
+
+Accepted on 2026-12-30. The elevated sites have no walking route to
+the staging shelter. Let the player stay in the field to review the
+battle or use the configured Reload action on the final map to return.
+The action is available only after acknowledging a solo victory,
+while on an isolated site with no active order.
+
+Reuse the original staging point and checkpoint. Require a clear
+arrival on the floor and a successful write before closing the map.
+Keep the last operation, sector balances, injuries, kit and surviving
+roster. This trip grants no resupply or new turn. Build the idle squad
+from the saved roster on arrival or load. These figures cannot be
+commanded or counted as additional combatants.

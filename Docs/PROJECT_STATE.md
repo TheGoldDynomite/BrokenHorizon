@@ -3,6 +3,75 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Returning the squad to Korona on 2026-12-30
+
+After an acknowledged solo victory on an isolated First Light site,
+**M** opens the final command map. Review the sector balances and
+each survivor's role, health, rounds and grenades. Press **M** or
+**Esc** to remain in the field. With the player standing on the
+ground, press **R** on the map to return and save. The prompt uses
+the configured Reload binding. At the shelter the travel action is
+gone. `ABHFirstLightShelter` builds the idle squad, numbered health
+signs and approach on the existing ground. The figures represent
+saved survivors and accept no orders. No Editor asset changes are
+needed. The save format remains at 66.
+
+The following isolated runs used the original squad from the campaign
+below. Starting at the sixth report in
+`Defense_544123da66884ac8841bc71ebc7ccc8c`,
+`Tools/TestNorthPass.ps1 -FromDepotDefense` completed all six stages.
+The second check used `-FromEpilogue` to exercise checkpoint refusal.
+
+| Step | Profile |
+|---|---|
+| Pay for the order, reload and refit | `Defense_edc0dad055b64fa5b6a3461413dc9fb3` |
+| Hold the post and save the radio | `Defense_68021b7a10e645d5b37fe289f7c3eeb8` |
+| Reload and transmit once | `Defense_320772b1ce3849e2a5c3a7a6470a5576` |
+| Acknowledge the seventh victory | `Defense_1c5190db7d9e415986d26b013cb19d3a` |
+| Reach the staging shelter | `Defense_bb7ce34bb3ba4dba859caf50426c3ffe` |
+| Restore the squad and walk | `Defense_cf1c053f94124f4ba33006477a9c50ca` |
+| Block the landing, refuse a write and retry | `Defense_36f2fef845e24b15917615cea48939bf` |
+| Restore after the retry | `Defense_f3ea13ffed1746c497bee74e9ae5cb11` |
+
+The rifleman returned with 16 HP, 18/60 rounds and one grenade.
+The scout had 7 HP, 4/45 rounds and no grenades. The player had
+78.55 HP, 89.75 body armor, 20/121 rounds, the red keycard, one
+dressing, one medkit, two grenades, two charges and no smoke.
+Both field IDs, all six sector balances, the eighth turn, seven
+successes, 700 merit and a single victory event survived the trip.
+In a different campaign, the two scouts had 65 and 33.54 HP and
+112 total rounds. The shelter restored that roster and 692 merit
+in `Defense_d39d8aa23cd3430dbd1581f6eb89c6c6`.
+
+The refused write used the existing checkpoint protection flag for
+one key press in a test build. The player reached staging and rolled
+back to a walkable floor at North Pass with the map open, the site
+visible and the primary save byte-identical. This checks refusal
+before disk I/O. It does not simulate a partial disk write. A normal
+retry saved at the shelter. After the restart another **R** on the
+map did nothing. Walking 124.5 cm left the primary save unchanged.
+
+The original Attack A recovery passed in `Attack_6bf9022cc12a482a8809ad294b0c12c2`.
+In the first rendered opening assault, `Deployment_24462cdffde64316b79148439c708e79`,
+a grenade killed a squadmate in wave three. The two-survivor check
+stopped there. A fresh run of `TestAttackDeployment.ps1 -ThroughContinuation`
+in `Deployment_556b6a1e396b4c668674e69b45dc2bf1` recorded nine hostile
+casualties, both allies through the security door and home, and 100
+merit at debrief. A fresh process in
+`Deployment_876786f0ecd5479187b7cac1caf0da55` restored the same Korona
+defense order 10 m from the center, two allies and 60 supply after
+a single debit of 10.
+
+`BuildEditor.ps1` and `Validate.ps1 -RequireTests` passed on the
+installed UE 5.9.0 with the 5.8 project association unchanged.
+`AutomationReport-20261230-110025` recorded 176 passes with warnings
+in the same nine cases as the baseline. The attack/defense, mission
+assignment, enemy ballistics and tactical AI commandlets passed.
+These checks used rendered standalone games and isolated profiles
+for the campaign. Interactive PIE and multiplayer remain unverified.
+The next check is a solo death, redeployment and restart during
+a paid order before the player transmits from North Pass.
+
 ## North Pass and campaign victory on 2026-12-30
 
 In solo First Light, after Korona is held, select **Attack North Pass**
@@ -113,7 +182,6 @@ both new North Pass cases. The same nine cases had warnings as in
 the baseline. Attack/defense, mission assignment, ballistics and
 tactical AI commandlets passed. The campaign runs used offscreen
 standalone Unreal. Interactive PIE and multiplayer remain unverified.
-The next step is a voluntary route home from the isolated post.
 
 ## Eastern Logistics Depot defense on 2026-12-30
 

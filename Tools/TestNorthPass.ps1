@@ -14,6 +14,9 @@ param(
     [Parameter(Mandatory = $true, ParameterSetName = 'Epilogue')]
     [ValidatePattern('^Defense_[a-fA-F0-9]{32}$')]
     [string]$FromEpilogue,
+    [Parameter(Mandatory = $true, ParameterSetName = 'Home')]
+    [ValidatePattern('^Defense_[a-fA-F0-9]{32}$')]
+    [string]$FromHome,
     [string]$ProjectRoot,
     [string]$EngineRoot
 )
@@ -85,8 +88,17 @@ function Get-BHPassState {
     }
 }
 
+function Get-BHShelterSectors {
+    param([string[]]$Events, [string]$Stage, [string]$Log)
+    $rows = @($Events | ForEach-Object {
+        if ($_ -match "phase=sector stage=$Stage (sector=\S+ owner=\d+ supply=\d+\.\d+)\s*$") { $Matches[1] }
+    } | Sort-Object -Unique)
+    if ($rows.Count -ne 6) { throw "Incomplete sector balances at $Stage in $Log" }
+    return ($rows -join ' ')
+}
+
 function Invoke-BHPassPhase {
-    param([string]$Source, [ValidateSet('Enter','Fight','Transmit','Report','Epilogue')][string]$Phase)
+    param([string]$Source, [ValidateSet('Enter','Fight','Transmit','Report','Epilogue','Home')][string]$Phase)
 
     if ($Source -notmatch $profilePattern) { throw 'An isolated campaign profile is required' }
     # Only an isolated test profile can be used as input. A fresh directory
@@ -132,15 +144,20 @@ function Invoke-BHPassPhase {
         }
         'Epilogue' {
             $arguments += @('-BHNorthPassEpilogue','-seconds=100')
-            $frames = @('FreeRoam')
-            $detail = 'north_pass_epilogue'
+            $frames = @('FreeRoam','ReturnMap','Blocked','SaveRefused','Home')
+            $detail = 'north_pass_home'
+        }
+        'Home' {
+            $arguments += @('-BHNorthPassHome','-seconds=100')
+            $frames = @('ColdHome','HomeMap','Walk')
+            $detail = 'north_pass_home_restored'
         }
     }
     Write-Host "Testing North Pass $Phase from $Source. Log is $log"
     $run = Start-BHProcessWithTimeout -FilePath $editor -Arguments $arguments -TimeoutMinutes 5 -StdOutPath "$prefix.stdout.log" -StdErrPath "$prefix.stderr.log"
     Write-Host ('"{0}" {1}' -f $editor, $run.ArgumentLine)
     if ($run.TimedOut) { throw "Timed out during $Phase. See $log" }
-    $events = @(Select-String -LiteralPath $log -Pattern 'BH_TEST_NORTH_PASS |BH_PASS_SITE |BH_SMOKE_THROWN |BH_SMOKE_GRENADE_EXPLODED |BH_PASS_RESUPPLY |BH_PASS_RADIO_READY |BH_PASS_TRANSMITTED |BH_CAMPAIGN_EPILOGUE_ENTERED |BH_WAR_EVENT .*type=CampaignVictory |BH_WAR_OPERATION_COMMITTED |BH_CHECKPOINT_LOAD_FINISHED |BH_OPERATION_(RAPID_INSERTION|SUPPLY_COMMITTED|OBJECTIVE_SECURED|RESULT_CHECKPOINT_SAVED|CASUALTIES_APPLIED|FORCE_SHORTFALL|UNIT_SPAWN_EXHAUSTED)|Mission victory applied to war sector |: Error:|Fatal error:|Ensure condition failed:|M_BH_.*missing usage flag InstancedStaticMeshes' |
+    $events = @(Select-String -LiteralPath $log -Pattern 'BH_TEST_NORTH_PASS |BH_PASS_SITE |BH_SHELTER_RETURN |BH_SMOKE_THROWN |BH_SMOKE_GRENADE_EXPLODED |BH_PASS_RESUPPLY |BH_PASS_RADIO_READY |BH_PASS_TRANSMITTED |BH_CAMPAIGN_EPILOGUE_ENTERED |BH_WAR_EVENT .*type=CampaignVictory |BH_WAR_OPERATION_COMMITTED |BH_CHECKPOINT_LOAD_FINISHED |BH_OPERATION_(RAPID_INSERTION|SUPPLY_COMMITTED|OBJECTIVE_SECURED|RESULT_CHECKPOINT_SAVED|CASUALTIES_APPLIED|FORCE_SHORTFALL|UNIT_SPAWN_EXHAUSTED)|Mission victory applied to war sector |: Error:|Fatal error:|Ensure condition failed:|M_BH_.*missing usage flag InstancedStaticMeshes' |
         ForEach-Object { $_.Line })
     $events -notmatch 'phase=(sample|search|aim|guard|ally) ' | ForEach-Object { Write-Host $_ }
     $result = @($events -match 'BH_TEST_NORTH_PASS result=')
@@ -148,7 +165,7 @@ function Invoke-BHPassPhase {
         $result.Count -ne 1 -or $result[0] -notmatch "result=success detail=$detail\b" -or
         @($events -match 'BH_CHECKPOINT_LOAD_FINISHED ').Count -ne $loads -or
         @($events -match 'BH_CHECKPOINT_LOAD_FINISHED .*result=0 ').Count -ne $loads -or
-        !($events -match 'BH_PASS_SITE ')) {
+        ($Phase -ne 'Home' -and !($events -match 'BH_PASS_SITE '))) {
         throw "Unreal exit $($run.ExitCode). Expected $loads successful loads and one $detail in $log"
     }
     foreach ($marker in 'BH_WAR_OPERATION_COMMITTED ', 'BH_OPERATION_SUPPLY_COMMITTED ', 'BH_OPERATION_RAPID_INSERTION result=success', 'BH_PASS_RESUPPLY ') {
@@ -167,7 +184,15 @@ function Invoke-BHPassPhase {
             throw "The restored player does not face the desk with the saved inventory in $log"
         }
     }
+    # Only the epilogue probe intentionally blocks the floor, refuses a
+    # checkpoint write for one key press and then repeats the trip normally.
+    foreach ($resultType in 'blocked','failed','success') {
+        if (@($events -match "BH_SHELTER_RETURN result=$resultType\b").Count -ne [int]($Phase -eq 'Epilogue')) {
+            throw "Unexpected shelter travel at $Phase in $log"
+        }
+    }
     $last = $null
+    $sectors = $null
     switch ($Phase) {
         'Enter' {
             $sixth = Get-BHPassState $events sixth $log
@@ -226,7 +251,33 @@ function Invoke-BHPassPhase {
         }
         'Epilogue' {
             $first = Get-BHPassState $events free_roam $log
-            if (!($events -match 'BH_CAMPAIGN_EPILOGUE_ENTERED strategic_map=0')) { throw "Free roam missing in $log" }
+            $last = Get-BHPassState $events home $log
+            $sectors = Get-BHShelterSectors $events home $log
+            $sequence = 'BH_CAMPAIGN_EPILOGUE_ENTERED strategic_map=0 .*phase=free_roam ' +
+                '.*BH_SHELTER_RETURN result=blocked .*phase=return_blocked map=1 same_location=1 same_save=1 ' +
+                '.*BH_SHELTER_RETURN result=failed .*phase=return_failed map=1 same_location=1 same_save=1 overlap=1 ' +
+                '.*BH_SHELTER_RETURN result=success .*saved=1 .*phase=shelter stage=home grounded=1 saved=1 controls=1 '
+            if ($first.Signature -cne $last.Signature -or $sectors -cne (Get-BHShelterSectors $events free_roam $log) -or
+                ($events -join ' ') -notmatch $sequence) {
+                throw "Shelter return, rollback or retry changed the campaign, squad or kit in $log"
+            }
+        }
+        'Home' {
+            $first = Get-BHPassState $events cold_home $log
+            $sectors = Get-BHShelterSectors $events cold_home $log
+            if (($events -join ' ') -notmatch 'BH_CAMPAIGN_EPILOGUE_ENTERED strategic_map=0 .*phase=shelter stage=cold_home grounded=1 saved=1 controls=1 .*phase=return_ignored map=1 same_location=1 same_save=1') {
+                throw "The shelter did not restore or allowed a second return in $log"
+            }
+        }
+    }
+    if ($Phase -in 'Epilogue','Home') {
+        $stage = if ($Phase -eq 'Epilogue') { 'home' } else { 'cold_home' }
+        $members = @($events -match "phase=survivor stage=$stage ").Count
+        if (@($events -match "phase=shelter_scene stage=$stage members=$members sky=1 floor=1 post=1").Count -ne 1) {
+            throw "Shelter presentation or survivor count did not match at $stage in $log"
+        }
+        if ($Phase -eq 'Home' -and !($events -match 'phase=walk grounded=1 same_save=1 distance_cm=1\d\d\.\d')) {
+            throw "The player could not walk from the restored checkpoint in $log"
         }
     }
     foreach ($frame in $frames) {
@@ -234,25 +285,27 @@ function Invoke-BHPassPhase {
         if ($file.Length -eq 0) { throw "Empty frame at $($file.FullName)" }
     }
     Write-Host "Screenshots are in $dir"
-    return [pscustomobject]@{ Id = $id; First = $first; Last = $last; Log = $log }
+    return [pscustomobject]@{ Id = $id; First = $first; Last = $last; Log = $log; Sectors = $sectors }
 }
 
-$stages = 'Enter','Fight','Transmit','Report','Epilogue'
+$stages = 'Enter','Fight','Transmit','Report','Epilogue','Home'
 $start = switch ($PSCmdlet.ParameterSetName) {
     'NewOrder' { 0 }
     'Combat' { 1 }
     'Transmit' { 2 }
     'Report' { 3 }
     'Epilogue' { 4 }
+    'Home' { 5 }
 }
-$source = @($FromDepotDefense, $FromRefit, $FromRadio, $FromVictory, $FromEpilogue)[$start]
+$source = @($FromDepotDefense, $FromRefit, $FromRadio, $FromVictory, $FromEpilogue, $FromHome)[$start]
 $previous = $null
 for ($i = $start; $i -lt $stages.Count; $i++) {
     $current = Invoke-BHPassPhase $source $stages[$i]
-    if ($previous -and $current.First.Signature -cne $previous.Last.Signature) {
+    if ($previous -and ($current.First.Signature -cne $previous.Last.Signature -or
+        ($previous.Sectors -and $previous.Sectors -cne $current.Sectors))) {
         throw "The primary checkpoint changed at $($stages[$i]). Compare $($previous.Log) and $($current.Log)"
     }
     $source = $current.Id
     $previous = $current
 }
-Write-Host "North Pass verified through free roam. All six sectors friendly, $($current.First.Merit) merit." -ForegroundColor Green
+Write-Host "North Pass verified through return to staging and reload. All six sectors friendly, $($current.First.Merit) merit." -ForegroundColor Green

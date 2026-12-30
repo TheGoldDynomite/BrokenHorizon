@@ -1190,6 +1190,8 @@ protected:
     );
 
     void OpenWarMap(bool bDeploymentMode);
+    bool CanReturnToStagingShelter() const;
+    bool TryReturnToStagingShelter(FText& Failure);
 
     UFUNCTION()
     void HandleMissionContinueRequested();

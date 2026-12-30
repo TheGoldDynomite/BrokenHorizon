@@ -6021,7 +6021,11 @@ void ABHWarGameState::HandleWarStateChanged(
             FMath::RoundToInt(Conditions.MovementNoiseMultiplier * 100.0f),
             FMath::RoundToInt(Conditions.MortarDispersionMultiplier * 100.0f)
         );
-        for (TActorIterator<ABHCharacter> It(GetWorld()); It; ++It)
+        // Keep weather and ambience active, but do not replay a combat
+        // briefing over the final report or returning squad after victory.
+        const bool bSoloVictory = GetNetMode() == NM_Standalone && IsValid(BoundWarSubsystem) &&
+            BoundWarSubsystem->GetCampaignOutcome() == EBHWarCampaignOutcome::FriendlyVictory;
+        for (TActorIterator<ABHCharacter> It(GetWorld()); !bSoloVictory && It; ++It)
         {
             if (It->IsPlayerControlled())
             {

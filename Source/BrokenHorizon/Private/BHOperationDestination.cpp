@@ -1,8 +1,10 @@
 #include "BHOperationDestination.h"
 
+#include "BHDoor.h"
 #include "BHFirstLightBridge.h"
 #include "BHFirstLightDepot.h"
 #include "BHFirstLightPass.h"
+#include "BHOperationPlacement.h"
 #include "BHOperationSiteMarker.h"
 #include "BHSectorAnchor.h"
 #include "BHWarOperationRules.h"
@@ -10,6 +12,8 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/PlayerStart.h"
 
 namespace
 {
@@ -50,6 +54,60 @@ bool BHOperationRoute::IsKoronaCompoundHeld(const UWorld* World)
     return IsValid(War) &&
         War->GetSectorState(TEXT("KoronaCrossroads")).Owner == EBHWarFaction::Friendly &&
         War->GetCampaignProgression().SuccessfulOperations > 0;
+}
+
+APlayerStart* BHOperationRoute::FindStagingShelter(
+    const UWorld* World, const FVector& CompoundCenter, ABHDoor*& OutDoor)
+{
+    OutDoor = nullptr;
+    if (!IsValid(World)) { return nullptr; }
+    for (TActorIterator<ABHDoor> It(World); It; ++It)
+    {
+        if (It->GetPersistenceID() == TEXT("FirstLightSecurityDoor"))
+        {
+            OutDoor = *It;
+            break;
+        }
+    }
+    if (!IsValid(OutDoor)) { return nullptr; }
+
+    // The strategic FOB is outside the walkable part of First Light.
+    for (TActorIterator<APlayerStart> It(World); It; ++It)
+    {
+        if (OutDoor->IsAcrossDoorway(It->GetActorLocation(), CompoundCenter))
+        {
+            return *It;
+        }
+    }
+    return nullptr;
+}
+
+bool BHOperationRoute::TryFindShelterArrival(ACharacter& Player, FVector& OutLocation, FRotator& OutRotation)
+{
+    UWorld* World = Player.GetWorld();
+    const auto Compound = Resolve(World, TEXT("KoronaCrossroads"), EBHWarPriorityType::Defend,
+        0, Player.GetActorLocation(), Player.GetActorForwardVector());
+    if (!Compound.bDefendingCapturedCompound) { return false; }
+    ABHDoor* Door = nullptr;
+    const APlayerStart* Shelter = FindStagingShelter(World, Compound.Center, Door);
+    if (!IsValid(Shelter)) { return false; }
+
+    const FVector Start = Shelter->GetActorLocation();
+    const FVector Approach = Start - Compound.Center;
+    FVector Location;
+    FRotator Facing;
+    // Reuse the capsule sweep and walkable-floor test. Reject alternative
+    // insertion angles outside the shelter, including a roof above it.
+    if (!BHOperationPlacement::TryFindGroundedInsertion(Player, Compound.Center,
+            static_cast<float>(Approach.Size2D()), Location, Facing, Approach) ||
+        FVector::DistSquared2D(Start, Location) > FMath::Square(100.0) ||
+        FMath::Abs(Start.Z - Location.Z) > 75.0)
+    {
+        return false;
+    }
+    OutLocation = Location;
+    OutRotation = Facing;
+    return true;
 }
 
 FBHOperationDestination BHOperationRoute::ResolveDeployment(

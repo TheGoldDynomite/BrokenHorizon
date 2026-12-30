@@ -114,7 +114,7 @@ ABHSectorResupplyStation* ABHFirstLightSite::CreatePreparationStation(ABHOpenWor
     return Station;
 }
 
-bool ABHFirstLightSite::EnsureBuilt()
+bool ABHFirstLightSite::EnsureBuilt(bool bAddNavigation)
 {
     // A hidden nav island can still attract a formation projection from
     // the adjacent compound. Register it only when this site is in use.
@@ -122,7 +122,7 @@ bool ABHFirstLightSite::EnsureBuilt()
     if (!IsValid(Cube) || !GetWorld()->IsGameWorld()) { return false; }
     bBuilt = true;
     BuildSite();
-    AddNavigationBounds();
+    if (bAddNavigation) { AddNavigationBounds(); }
     return true;
 }
 
@@ -227,12 +227,17 @@ void ABHFirstLightSite::NotifyActorBeginOverlap(AActor* OtherActor)
     // while the local player is at the site, respecting authored lighting.
     // A terminal debrief can restore a player here without a director.
     if (!Cast<ABHCharacter>(OtherActor) || (!bBuilt && !CanEnterSite()) || !EnsureBuilt()) { return; }
-    SetActorHiddenInGame(false);
     if (!DropHandler.IsValid())
     {
         DropHandler = GetWorld()->AddOnActorSpawnedHandler(
             FOnActorSpawned::FDelegate::CreateUObject(this, &ABHFirstLightSite::OnActorSpawned));
     }
+    ShowScene();
+}
+
+void ABHFirstLightSite::ShowScene()
+{
+    SetActorHiddenInGame(false);
     if (!IsValid(Sky) && !TActorIterator<ASkyAtmosphere>(GetWorld()))
     {
         Sky = NewObject<USkyAtmosphereComponent>(this);
@@ -252,7 +257,7 @@ void ABHFirstLightSite::NotifyActorBeginOverlap(AActor* OtherActor)
 
 void ABHFirstLightSite::RefreshConditions(int32 TurnNumber, FName, EBHWarPriorityType)
 {
-    if (LastVisibleTurn == TurnNumber || !DropHandler.IsValid()) { return; }
+    if (LastVisibleTurn == TurnNumber || IsHidden()) { return; }
     LastVisibleTurn = TurnNumber;
     const auto Conditions = ActiveWar.IsValid() ? UBHBattlefieldConditions::BuildProfileForTurn(TurnNumber) :
         UBHBattlefieldConditions::GetCurrentProfile(this);
@@ -368,7 +373,10 @@ void ABHFirstLightSite::LeaveSite()
     if (ActiveWar.IsValid()) { ActiveWar->OnWarStateChanged.RemoveDynamic(this, &ABHFirstLightSite::RefreshConditions); }
     ActiveWar.Reset();
     LastVisibleTurn = INDEX_NONE;
-    if (UWorld* World = GetWorld()) { World->RemoveOnActorSpawnedHandler(DropHandler); }
+    if (UWorld* World = GetWorld(); IsValid(World) && DropHandler.IsValid())
+    {
+        World->RemoveOnActorSpawnedHandler(DropHandler);
+    }
     DropHandler.Reset();
     if (IsValid(Sky)) { Sky->DestroyComponent(); Sky = nullptr; }
     if (IsValid(Grading)) { Grading->DestroyComponent(); Grading = nullptr; }

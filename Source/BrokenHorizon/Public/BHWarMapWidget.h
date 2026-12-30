@@ -7,6 +7,8 @@
 
 class UBHWarSubsystem;
 
+DECLARE_DELEGATE_RetVal_OneParam(bool, FBHOnWarMapReturnToShelter, FText&);
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(
     FBHOnWarMapCloseRequested
 );
@@ -77,6 +79,9 @@ public:
 
     UPROPERTY(BlueprintAssignable, Category = "Persistent War")
     FBHOnWarMapCloseRequested OnCloseRequested;
+
+    // Only bound for an eligible solo epilogue. A failed trip keeps the map open.
+    FBHOnWarMapReturnToShelter OnReturnToShelter;
 
     UPROPERTY(BlueprintAssignable, Category = "Persistent War")
     FBHOnWarMapDeployRequested OnDeployRequested;

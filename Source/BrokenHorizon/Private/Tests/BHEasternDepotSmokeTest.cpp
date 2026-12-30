@@ -4,6 +4,7 @@
 #include "BHEnemySoldier.h"
 #include "BHFirstLightDepot.h"
 #include "BHFirstLightPass.h"
+#include "BHFirstLightShelter.h"
 #include "BHHealthComponent.h"
 #include "BHHitMarkerWidget.h"
 #include "BHInjuryComponent.h"
@@ -14,6 +15,7 @@
 #include "BHRifle.h"
 #include "BHSaveGame.h"
 #include "BHSaveSubsystem.h"
+#include "BHSaveTestScope.h"
 #include "BHSectorResupplyStation.h"
 #include "BHTacticalSupportZone.h"
 #include "BHWarGameState.h"
@@ -21,7 +23,12 @@
 #include "BHWarSubsystem.h"
 #include "BHWeaponComponent.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/PostProcessComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/TextBlock.h"
 #include "Containers/Ticker.h"
 #include "Engine/GameInstance.h"
@@ -31,6 +38,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerStart.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMisc.h"
@@ -38,7 +46,9 @@
 #include "HighResScreenshot.h"
 #include "Input/Events.h"
 #include "InputKeyEventArgs.h"
+#include "Materials/Material.h"
 #include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Guid.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -53,7 +63,8 @@ struct FFirstLightAssaultProbe
     explicit FFirstLightAssaultProbe(bool bUsePass) : bPass(bUsePass) {}
 
     enum class EPhase { Boot, Load, Report, Continue, Orders, Select, Deploy, Confirm, Inspect, Reload, Aim, Interact,
-        Nav, Flank, Fight, Radio, AimRadio, Transmit, Victory, Epilogue, FreeRoam, End };
+        Nav, Flank, Fight, Radio, AimRadio, Transmit, Victory, Epilogue, FreeRoam, OpenReturn, ReturnMap, TryReturn,
+        CheckReturn, RefuseSave, CheckRefusal, RetryReturn, Home, CloseReview, HomeWalk, WalkStopped, End };
     EPhase Phase = EPhase::Boot, AfterLoad = EPhase::Report;
     const bool bPass;
     const TCHAR* const Prefix = bPass ? TEXT("BH_TEST_NORTH_PASS") : TEXT("BH_TEST_EASTERN_DEPOT");
@@ -61,7 +72,8 @@ struct FFirstLightAssaultProbe
     const bool bResume = FParse::Param(FCommandLine::Get(), *(Flag + TEXT("Resume")));
     const bool bReview = FParse::Param(FCommandLine::Get(), *(Flag + TEXT("Report")));
     const bool bTransmit = bPass && FParse::Param(FCommandLine::Get(), TEXT("BHNorthPassTransmit"));
-    const bool bFreeRoam = bPass && FParse::Param(FCommandLine::Get(), TEXT("BHNorthPassEpilogue"));
+    const bool bColdHome = bPass && FParse::Param(FCommandLine::Get(), TEXT("BHNorthPassHome"));
+    const bool bFreeRoam = bColdHome || (bPass && FParse::Param(FCommandLine::Get(), TEXT("BHNorthPassEpilogue")));
     const FName Objective = bPass ? TEXT("NorthPass") : TEXT("EasternDepot");
     FName Source = TEXT("DovrenVillage"), EnemySource = TEXT("EasternDepot");
     const FVector Center = bPass ? FVector(-17500, -4500, 40) : FVector(9000, 5500, 40);
@@ -89,6 +101,10 @@ struct FFirstLightAssaultProbe
     TWeakObjectPtr<ABHEnemySoldier> Target;
     TWeakObjectPtr<UBHHitMarkerWidget> HitMarker;
     TStrongObjectPtr<UBHSaveGame> Original;
+    TWeakObjectPtr<APlayerStart> Shelter;
+    TWeakObjectPtr<AActor> Obstacle;
+    TArray<uint8> PrimaryBytes;
+    FTransform BeforeReturn;
     FString Folder, Shot, CrateName;
     FName Order;
     bool bReloaded = false, bServiced = false, bMoving = false, bRunning = false, bFiring = false;
@@ -123,6 +139,7 @@ struct FFirstLightAssaultProbe
         FString Suffix, Token;
         FGuid ID;
         if (!FirstLight(W) || bResume + bReview + bTransmit + bFreeRoam > 1 || !FParse::Param(Args, TEXT("game")) ||
+            (bColdHome && FParse::Param(Args, TEXT("BHNorthPassEpilogue"))) ||
             !FParse::Param(Args, TEXT("unattended")) || !FParse::Param(Args, TEXT("RenderOffscreen")) || FParse::Param(Args, TEXT("NullRHI")) ||
             !FParse::Value(Args, TEXT("UserDir="), Folder) || FPaths::IsRelative(Folder) ||
             !FParse::Value(Args, TEXT("BHTestSaveSlotSuffix="), Suffix) || !Suffix.StartsWith(TEXT("Defense_")) ||
@@ -133,7 +150,7 @@ struct FFirstLightAssaultProbe
             if ((Token.StartsWith(TEXT("-BH")) || Token.StartsWith(TEXT("/BH")) || Token.StartsWith(TEXT("BH"))) &&
                 Token != TEXT("-BHTestSaveSlotSuffix=") + Suffix && Token != TEXT("-") + Flag + TEXT("Resume") &&
                 Token != TEXT("-") + Flag + TEXT("Report") && !(bTransmit && Token == TEXT("-BHNorthPassTransmit")) &&
-                !(bFreeRoam && Token == TEXT("-BHNorthPassEpilogue")))
+                !(bFreeRoam && Token == TEXT("-BHNorthPassEpilogue")) && !(bColdHome && Token == TEXT("-BHNorthPassHome")))
             {
                 return false;
             }
@@ -151,6 +168,7 @@ struct FFirstLightAssaultProbe
 
     bool Finish(const TCHAR* Detail, bool bOk = false) const
     {
+        if (Obstacle.IsValid()) { Obstacle->Destroy(); }
         UE_LOG(LogTemp, Display, TEXT("%s result=%s detail=%s operation=%s step=%d wave=%d"), Prefix,
             bOk ? TEXT("success") : TEXT("failure"), Detail, *Order.ToString(), static_cast<int32>(Phase), Wave);
         FPlatformMisc::RequestExitWithStatus(false, bOk ? 0 : 1);
@@ -180,7 +198,7 @@ struct FFirstLightAssaultProbe
     bool MenuKey(FKey Button = EKeys::Enter) const
     {
         const uint32 FunctionCode = Button == EKeys::F6 ? 0x75u : Button == EKeys::F7 ? 0x76u : 0u;
-        const uint32 Code = Button == EKeys::D ? 68u : 13u;
+        const uint32 Code = Button == EKeys::D ? 68u : Button == EKeys::M ? 77u : Button == EKeys::R ? 82u : 13u;
         const FKeyEvent Key(Button, FModifierKeysState(), 0u, false, FunctionCode ? 0u : Code, FunctionCode ? FunctionCode : Code);
         const bool bHandled = FSlateApplication::Get().ProcessKeyDownEvent(Key);
         FSlateApplication::Get().ProcessKeyUpEvent(Key);
@@ -239,6 +257,18 @@ struct FFirstLightAssaultProbe
             I->GetFieldDressingCount() == Saved.SavedFieldDressingCount && I->GetMedkitCount() == Saved.SavedMedkitCount &&
             Pawn->GetFragGrenadeCount() == Saved.SavedFragGrenadeCount && Pawn->GetSmokeGrenadeCount() == Saved.SavedSmokeGrenadeCount &&
             Pawn->GetEngineeringChargeCount() == Saved.SavedEngineeringChargeCount;
+        if (bFreeRoam)
+        {
+            bValid &= Saved.SavedHealth == Original->SavedHealth && Saved.SavedBodyArmorDurability == Original->SavedBodyArmorDurability &&
+                Saved.SavedHelmetDurability == Original->SavedHelmetDurability && Saved.SavedMagazineAmmo == Original->SavedMagazineAmmo &&
+                Saved.SavedReserveAmmo == Original->SavedReserveAmmo && Saved.SavedFieldDressingCount == Original->SavedFieldDressingCount &&
+                Saved.SavedMedkitCount == Original->SavedMedkitCount && Saved.SavedFragGrenadeCount == Original->SavedFragGrenadeCount &&
+                Saved.SavedSmokeGrenadeCount == 0 && Original->SavedSmokeGrenadeCount == 0 &&
+                Saved.SavedEngineeringChargeCount == Original->SavedEngineeringChargeCount &&
+                Saved.OwnedKeycardIDs.Contains(FName(TEXT("RedKeycard"))) &&
+                Saved.CollectedKeycardPersistenceIDs.Contains(FName(TEXT("FirstLightRedKeycard"))) &&
+                Saved.OperationSupportRoster.Num() == Original->OperationSupportRoster.Num();
+        }
         if (bActive && !bResume)
         {
             bValid &= FMath::IsNearlyEqual(Saved.SavedHealth, Original->SavedHealth, 0.01f) && Saved.SavedMagazineAmmo == Original->SavedMagazineAmmo &&
@@ -264,7 +294,7 @@ struct FFirstLightAssaultProbe
             bValid &= !M.MemberID.IsNone() && !Seen.Contains(M.MemberID) &&
                 ((!M.bIncapacitated && M.Health > 0) || (bPass && Phase == EPhase::Radio && M.bIncapacitated)) &&
                 Saved.OperationSupportRoster.ContainsByPredicate(Exact) && Original->OperationSupportRoster.ContainsByPredicate(Match);
-            if (bActive && (!bFull || bResume)) { bValid &= Original->OperationSupportRoster.ContainsByPredicate(Exact); }
+            if (bFreeRoam || (bActive && (!bFull || bResume))) { bValid &= Original->OperationSupportRoster.ContainsByPredicate(Exact); }
             Seen.Add(M.MemberID);
         }
         return bValid && Members.Num() == Saved.OperationSupportRoster.Num() && (!bActive || Members.Num() == 2);
@@ -1124,6 +1154,110 @@ struct FFirstLightAssaultProbe
             War.GetTurnNumber() == Original->WarTurnNumber && Liberated(War);
     }
 
+    bool ReturnCampaign(const TCHAR* Stage, const UBHWarSubsystem& War, const UBHSaveGame& Save) const
+    {
+        const auto Results = War.GetCampaignProgression();
+        const auto* ProgressionStruct = FBHCampaignProgressionState::StaticStruct();
+        const auto Victory = [](const auto& Event) { return Event.EventType == TEXT("CampaignVictory"); };
+        const auto* Expected = Original->WarEventHistory.FindByPredicate(Victory);
+        const auto Events = Save.WarEventHistory.FilterByPredicate(Victory);
+        if (!Save.bCampaignEpilogueAcknowledged || !Save.WarCommittedOperationID.IsNone() ||
+            Save.WarTurnNumber != Original->WarTurnNumber || Save.CampaignDifficulty.Preset != Original->CampaignDifficulty.Preset ||
+            !ProgressionStruct->CompareScriptStruct(&Original->CampaignProgression, &Results, 0) ||
+            !ProgressionStruct->CompareScriptStruct(&Original->CampaignProgression, &Save.CampaignProgression, 0) ||
+            !Expected || Events.Num() != 1 || !FBHWarEventRecord::StaticStruct()->CompareScriptStruct(Expected, &Events[0], 0) ||
+            Save.WarSectorStates.Num() != 6 || Original->WarSectorStates.Num() != 6) { return false; }
+        TSet<FName> Seen;
+        for (const auto& Sector : War.GetSectorStates())
+        {
+            const auto Same = [&](const auto& Other) { return Sector.SectorID == Other.SectorID && Sector.Owner == Other.Owner &&
+                FMath::IsNearlyEqual(Sector.Supply, Other.Supply, 0.001f); };
+            if (Sector.SectorID.IsNone() || Seen.Contains(Sector.SectorID) || Sector.Owner != EBHWarFaction::Friendly ||
+                !Save.WarSectorStates.ContainsByPredicate(Same) || !Original->WarSectorStates.ContainsByPredicate(Same)) { return false; }
+            Seen.Add(Sector.SectorID);
+            if (Stage)
+            {
+                UE_LOG(LogTemp, Display, TEXT("%s phase=sector stage=%s sector=%s owner=%d supply=%.2f"), Prefix, Stage,
+                    *Sector.SectorID.ToString(), static_cast<int32>(Sector.Owner), Sector.Supply);
+            }
+        }
+        return Seen.Num() == 6;
+    }
+
+    bool FreeControls() const
+    {
+        return !Screen<UBHWarMapWidget>() && !Pawn->IsWarMapOpen() && Pawn->InputEnabled() &&
+            !PC->IsMoveInputIgnored() && !PC->IsLookInputIgnored();
+    }
+
+    bool ShelterScene(const TCHAR* Stage = nullptr) const
+    {
+        const ABHFirstLightShelter* Scene = nullptr;
+        for (TActorIterator<ABHFirstLightShelter> It(World.Get()); It; ++It)
+        {
+            if (It->IsHidden()) { continue; }
+            if (Scene || !Stage) { return false; }
+            Scene = *It;
+        }
+        if (!Stage) { return true; }
+        if (!Scene) { return false; }
+        const auto* Sky = Scene->FindComponentByClass<USkyAtmosphereComponent>();
+        const auto* Grade = Scene->FindComponentByClass<UPostProcessComponent>();
+        const bool bSky = IsValid(Sky) && Sky->IsRegistered() && Sky->ShouldRender();
+        const bool bPost = IsValid(Grade) && Grade->IsRegistered() && Grade->bEnabled && Grade->BlendWeight > 0;
+        const auto* Movement = Pawn->GetCharacterMovement();
+        const auto* Ground = IsValid(Movement) ? Cast<UStaticMeshComponent>(Movement->CurrentFloor.HitResult.GetComponent()) : nullptr;
+        const auto* Surface = IsValid(Ground) ? Ground->GetMaterial(0) : nullptr;
+        const bool bFloor = IsValid(Surface) && IsValid(Surface->GetMaterial()) && !Surface->GetMaterial()->IsDefaultMaterial() &&
+            Ground->GetOwner() != Scene && Ground->ShouldRender() && Movement->CurrentFloor.IsWalkableFloor();
+        TSet<FName> Seen;
+        TInlineComponentArray<USkeletalMeshComponent*> Visuals(Scene);
+        for (const auto* Mesh : Visuals)
+        {
+            if (!Mesh->ComponentHasTag(TEXT("BHStagedSurvivor"))) { continue; }
+            FName MemberID;
+            for (const auto& Member : Original->OperationSupportRoster)
+            {
+                if (!Mesh->ComponentHasTag(Member.MemberID)) { continue; }
+                if (!MemberID.IsNone()) { return false; }
+                MemberID = Member.MemberID;
+            }
+            const bool bVisible = Mesh->IsRegistered() && Mesh->ShouldRender() && Mesh->GetSkeletalMeshAsset();
+            const bool bAnimated = Mesh->GetSingleNodeInstance() && Mesh->IsPlaying();
+            if (MemberID.IsNone() || Seen.Contains(MemberID) || !bVisible || !bAnimated ||
+                Mesh->GetCollisionEnabled() != ECollisionEnabled::NoCollision)
+            {
+                UE_LOG(LogTemp, Display, TEXT("%s phase=invalid_visual stage=%s id=%s visible=%d animated=%d collision=%d"), Prefix,
+                    Stage, *MemberID.ToString(), bVisible, bAnimated, static_cast<int32>(Mesh->GetCollisionEnabled()));
+                return false;
+            }
+            Seen.Add(MemberID);
+        }
+        UE_LOG(LogTemp, Display, TEXT("%s phase=shelter_scene stage=%s members=%d sky=%d floor=%d post=%d"), Prefix,
+            Stage, Seen.Num(), bSky, bFloor, bPost);
+        return bSky && bFloor && bPost && Seen.Num() == Original->OperationSupportRoster.Num();
+    }
+
+    bool AtShelter(const TCHAR* Stage, const UBHSaveGame& Save) const
+    {
+        if (!Shelter.IsValid()) { return false; }
+        const auto* Movement = Pawn->GetCharacterMovement();
+        const bool bGround = IsValid(Movement) && Movement->IsMovingOnGround() && Movement->CurrentFloor.IsWalkableFloor() &&
+            IsValid(Movement->CurrentFloor.HitResult.GetActor()) && !Pawn->GetAttachParentActor();
+        const FVector Location = Pawn->GetActorLocation(), Start = Shelter->GetActorLocation();
+        const FVector Disk = Save.PlayerTransform.GetLocation();
+        const double Distance = FVector::Dist2D(Location, Start);
+        const double Yaw = PC->GetControlRotation().GetNormalized().Yaw;
+        const bool bSaved = FVector::Dist2D(Disk, Start) <= 100 && FMath::Abs(Disk.Z - Start.Z) <= 75 &&
+            FVector::Dist2D(Disk, Location) <= 10 && FMath::Abs(Save.PlayerTransform.Rotator().Yaw) <= 3;
+        const bool bControls = FreeControls();
+        UE_LOG(LogTemp, Display, TEXT("%s phase=shelter stage=%s grounded=%d saved=%d controls=%d distance_cm=%.1f yaw=%.1f"),
+            Prefix, Stage, bGround, bSaved, bControls, Distance, Yaw);
+        return bGround && bSaved && bControls && Distance <= 100 && FMath::Abs(Location.Z - Start.Z) <= 75 &&
+            FMath::Abs(Yaw) <= 3 && FMath::Abs(Pawn->GetActorRotation().GetNormalized().Yaw) <= 3 && !OnSite(Location) &&
+            ShelterScene(Stage);
+    }
+
     bool VerifyEpilogue(const UBHWarSubsystem& War)
     {
         if (!TerminalOrdersUnchanged(War)) { return Finish(TEXT("terminal_orders_changed")); }
@@ -1147,13 +1281,14 @@ struct FFirstLightAssaultProbe
         const auto* Save = UBHSaveSubsystem::ReadPrimaryForTest();
         const auto Results = War.GetCampaignProgression();
         const auto* MapWidget = Screen<UBHWarMapWidget>();
-        const bool bPresentation = bFreeRoam
-            ? !MapWidget && !Pawn->IsWarMapOpen() && Pawn->InputEnabled() && !PC->IsMoveInputIgnored() && !PC->IsLookInputIgnored() &&
-                Grounded(*Pawn.Get()) && OnSite(Pawn->GetActorLocation())
+        const bool bHome = Phase == EPhase::Home;
+        const TCHAR* Stage = bHome ? (bColdHome ? TEXT("cold_home") : TEXT("home")) : bFreeRoam ? TEXT("free_roam") : TEXT("epilogue");
+        const bool bPresentation = bHome ? Save && AtShelter(Stage, *Save) : bFreeRoam
+            ? FreeControls() && Grounded(*Pawn.Get()) && OnSite(Pawn->GetActorLocation())
             : MapWidget && MapWidget->IsVisible() && MapWidget->HasKeyboardFocus() && Pawn->IsWarMapOpen();
-        const TCHAR* Stage = bFreeRoam ? TEXT("free_roam") : TEXT("epilogue");
         if (!Save || !Save->bCampaignEpilogueAcknowledged || !Liberated(War) || !Pawn->IsCampaignEpilogueAcknowledged() ||
-            !FacingRadio(Stage, *Save) || !Save->WarCommittedOperationID.IsNone() ||
+            (!bHome && (!FacingRadio(Stage, *Save) || !ShelterScene())) || !Save->WarCommittedOperationID.IsNone() ||
+            (bFreeRoam && !ReturnCampaign(Stage, War, *Save)) ||
             Save->CampaignDifficulty.Preset != Original->CampaignDifficulty.Preset ||
             Save->CampaignProgression.ActiveTacticalOption != Original->CampaignProgression.ActiveTacticalOption ||
             Save->CampaignProgression.CampaignMerit != Original->CampaignProgression.CampaignMerit ||
@@ -1165,7 +1300,101 @@ struct FFirstLightAssaultProbe
             !Kit(Stage, *Save, false, false)) { return Finish(TEXT("epilogue_changed")); }
         UE_LOG(LogTemp, Display, TEXT("%s phase=%s operation=%s turn=%d completed=7 successful=7 merit=%d support=%d acknowledged=1 map=%d committed=0"),
             Prefix, Stage, *Order.ToString(), War.GetTurnNumber(), Results.CampaignMerit, Save->OperationSupportRoster.Num(), Pawn->IsWarMapOpen());
-        return Go(EPhase::End, bFreeRoam ? TEXT("FreeRoam.png") : TEXT("Epilogue.png"));
+        if (bHome) { return bColdHome ? Go(EPhase::OpenReturn, TEXT("ColdHome.png")) : Go(EPhase::End, TEXT("Home.png")); }
+        return bFreeRoam ? Go(EPhase::OpenReturn, TEXT("FreeRoam.png")) : Go(EPhase::End, TEXT("Epilogue.png"));
+    }
+
+    bool LoadPrimaryBytes(TArray<uint8>& Bytes) const
+    {
+        const FString File = TEXT("BrokenHorizon_Checkpoint_") + FPaths::GetCleanFilename(Folder) + TEXT(".sav");
+        return FFileHelper::LoadFileToArray(Bytes, *(FPaths::ProjectSavedDir() / TEXT("SaveGames") / File)) && !Bytes.IsEmpty();
+    }
+
+    bool BlockShelter()
+    {
+        FActorSpawnParameters Spawn;
+        Spawn.ObjectFlags |= RF_Transient;
+        Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        Obstacle = World->SpawnActor<AActor>(FVector::ZeroVector, FRotator::ZeroRotator, Spawn);
+        if (!Obstacle.IsValid() || !Shelter.IsValid()) { return false; }
+        auto* Box = NewObject<UBoxComponent>(Obstacle.Get(), NAME_None, RF_Transient);
+        Obstacle->SetRootComponent(Box);
+        Box->SetCanEverAffectNavigation(false);
+        Box->SetMobility(EComponentMobility::Static);
+        Box->SetWorldLocation(Shelter->GetActorLocation());
+        Box->InitBoxExtent(FVector(550, 550, 250));
+        Box->SetGenerateOverlapEvents(false);
+        Box->SetCollisionObjectType(ECC_WorldStatic);
+        Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+        Box->SetCollisionResponseToAllChannels(ECR_Ignore);
+        Box->SetCollisionResponseToChannel(Pawn->GetCapsuleComponent()->GetCollisionObjectType(), ECR_Block);
+        Box->RegisterComponent();
+        return Box->IsRegistered() && Box->IsQueryCollisionEnabled();
+    }
+
+    bool CheckReturnKey(const UBHWarSubsystem& War)
+    {
+        const auto* MapWidget = Screen<UBHWarMapWidget>();
+        if (!MapWidget || !MapWidget->IsVisible() || !MapWidget->HasKeyboardFocus() || !Pawn->IsWarMapOpen())
+        {
+            return Finish(TEXT("return_map_unfocused"));
+        }
+        if (Phase == EPhase::ReturnMap)
+        {
+            BeforeReturn = Pawn->GetActorTransform();
+            if (!LoadPrimaryBytes(PrimaryBytes) || (!bColdHome && !BlockShelter())) { return Finish(TEXT("return_fixture_failed")); }
+            return Go(EPhase::TryReturn, bColdHome ? TEXT("HomeMap.png") : TEXT("ReturnMap.png"));
+        }
+        if (Phase == EPhase::TryReturn) { return MenuKey(EKeys::R) && Go(EPhase::CheckReturn); }
+        TArray<uint8> CurrentBytes;
+        const bool bSameSave = LoadPrimaryBytes(CurrentBytes) && CurrentBytes == PrimaryBytes;
+        const bool bSameLocation = Pawn->GetActorLocation().Equals(BeforeReturn.GetLocation(), 0.5) &&
+            Pawn->GetActorRotation().Equals(BeforeReturn.Rotator(), 0.5) && OnSite(Pawn->GetActorLocation()) != bColdHome;
+        if (!bSameSave || !bSameLocation || (!bColdHome && !ShelterScene()) || !TerminalOrdersUnchanged(War) ||
+            !ReturnCampaign(nullptr, War, *Original.Get())) { return Finish(TEXT("invalid_return_changed_state")); }
+        if (Phase == EPhase::CheckReturn || Phase == EPhase::CheckRefusal)
+        {
+            const TCHAR* Stage = bColdHome ? TEXT("ignored") : Phase == EPhase::CheckRefusal ? TEXT("failed") : TEXT("blocked");
+            if (!Kit(Stage, *Original.Get(), false, false)) { return Finish(TEXT("invalid_return_changed_loadout")); }
+            if (Phase == EPhase::CheckRefusal)
+            {
+                // A refused checkpoint must restore the pass trigger as well as the transform.
+                TArray<AActor*> Sites;
+                Pawn->GetOverlappingActors(Sites, ABHFirstLightPass::StaticClass());
+                if (Sites.Num() != 1 || Sites[0]->IsHidden() || !Grounded(*Pawn.Get()))
+                {
+                    return Finish(TEXT("return_rollback_lost_site"));
+                }
+                UE_LOG(LogTemp, Display, TEXT("%s phase=return_failed map=1 same_location=1 same_save=1 overlap=1"), Prefix);
+                return Go(EPhase::RetryReturn, TEXT("SaveRefused.png"));
+            }
+            UE_LOG(LogTemp, Display, TEXT("%s phase=return_%s map=1 same_location=1 same_save=1"), Prefix, Stage);
+            if (bColdHome) { return MenuKey(EKeys::M) && Go(EPhase::CloseReview); }
+            return Go(EPhase::RefuseSave, TEXT("Blocked.png"));
+        }
+        if (Phase == EPhase::RefuseSave)
+        {
+            if (!Obstacle.IsValid() || !Obstacle->Destroy()) { return Finish(TEXT("return_fixture_lost")); }
+            Obstacle.Reset();
+            auto* Save = Game->GetSubsystem<UBHSaveSubsystem>();
+            auto* Root = Pawn->GetRootComponent();
+            if (!IsValid(Save) || !IsValid(Root) || !Shelter.IsValid()) { return Finish(TEXT("return_save_unavailable")); }
+            // Observe actual travel so a second collision rejection cannot count as a rollback.
+            bool bReachedShelter = false;
+            const FVector Start = Shelter->GetActorLocation();
+            const FDelegateHandle Watch = Root->TransformUpdated.AddLambda(
+                [Start, &bReachedShelter](USceneComponent* Component, EUpdateTransformFlags, ETeleportType)
+                {
+                    const FVector Delta = Component->GetComponentLocation() - Start;
+                    bReachedShelter |= Delta.Size2D() <= 100 && FMath::Abs(Delta.Z) <= 75;
+                });
+            // Only this synchronous R press and release run with writes disabled.
+            const bool bHandled = BHSaveTest::WithCheckpointWritesProtected(*Save, [this]() { return MenuKey(EKeys::R); });
+            Root->TransformUpdated.Remove(Watch);
+            if (!bHandled) { return false; }
+            return bReachedShelter ? Go(EPhase::CheckRefusal) : Finish(TEXT("checkpoint_refusal_not_exercised"));
+        }
+        return MenuKey(EKeys::R) && Go(EPhase::Home);
     }
 
     bool Poll(float)
@@ -1227,6 +1456,17 @@ struct FFirstLightAssaultProbe
             World = Current;
             Pawn = Character;
             PC = Controller;
+            if (bFreeRoam)
+            {
+                for (TActorIterator<APlayerStart> It(Current); It; ++It)
+                {
+                    if (!It->GetActorLocation().Equals(FVector(0, 0, 120), 5)) { continue; }
+                    if (Shelter.IsValid()) { return Finish(TEXT("ambiguous_shelter")); }
+                    Shelter = *It;
+                }
+                if (!Shelter.IsValid()) { return Finish(TEXT("missing_shelter")); }
+                if (bColdHome) { return Go(EPhase::Home); }
+            }
             return Go(AfterLoad);
         }
         if (!Current || Current != World.Get() || !PC.IsValid() || !Pawn.IsValid() || PC->GetPawn() != Pawn.Get() ||
@@ -1259,12 +1499,59 @@ struct FFirstLightAssaultProbe
             if (Time - Since > 5) { return Finish(TEXT("transmission_unconfirmed")); }
             return Time - Since < 0.6 || !Pawn->IsMissionComplete() || Report(*War);
         case EPhase::Epilogue:
+        case EPhase::Home:
         case EPhase::FreeRoam: return Time - Since < 0.8 || VerifyEpilogue(*War);
+        case EPhase::OpenReturn: Press(EKeys::M); return Go(EPhase::ReturnMap);
+        case EPhase::ReturnMap:
+        case EPhase::TryReturn:
+        case EPhase::CheckReturn:
+        case EPhase::RefuseSave:
+        case EPhase::CheckRefusal:
+        case EPhase::RetryReturn: return Time - Since < 0.4 || CheckReturnKey(*War);
+        case EPhase::CloseReview:
+            if (Time - Since < 0.4) { return true; }
+            if (!FreeControls() || !TerminalOrdersUnchanged(*War) || !Pawn->GetActorTransform().Equals(BeforeReturn, 0.5))
+            {
+                return Finish(TEXT("shelter_map_not_closed"));
+            }
+            Previous = Pawn->GetActorLocation();
+            Hold(EKeys::W, bMoving, true);
+            return Go(EPhase::HomeWalk);
+        case EPhase::HomeWalk:
+        case EPhase::WalkStopped:
+        {
+            const auto* Movement = Pawn->GetCharacterMovement();
+            const FVector Location = Pawn->GetActorLocation();
+            const FVector Delta = Location - BeforeReturn.GetLocation();
+            if (!FreeControls() || !IsValid(Movement) || !Movement->IsMovingOnGround() || !Movement->CurrentFloor.IsWalkableFloor() ||
+                Pawn->GetAttachParentActor() || FVector::Dist2D(Previous, Location) > 60 || FMath::Abs(Delta.Y) > 20 || Time - Since > 3)
+            {
+                Hold(EKeys::W, bMoving, false);
+                return Finish(TEXT("shelter_walk_interrupted"));
+            }
+            Previous = Location;
+            if (Phase == EPhase::HomeWalk)
+            {
+                if (Delta.X < 100) { return true; }
+                Hold(EKeys::W, bMoving, false);
+                return Go(EPhase::WalkStopped);
+            }
+            if (Time - Since < 0.25 || Pawn->GetVelocity().Size2D() > 5) { return true; }
+            TArray<uint8> CurrentBytes;
+            if (Delta.X < 100 || Delta.X > 175 || !LoadPrimaryBytes(CurrentBytes) || CurrentBytes != PrimaryBytes ||
+                !TerminalOrdersUnchanged(*War) || !Kit(TEXT("walk"), *Original.Get(), false, false))
+            {
+                return Finish(TEXT("shelter_walk_changed_state"));
+            }
+            UE_LOG(LogTemp, Display, TEXT("%s phase=walk grounded=1 same_save=1 distance_cm=%.1f"), Prefix, Delta.X);
+            return Go(EPhase::End, TEXT("Walk.png"));
+        }
         case EPhase::End:
             if (bPass)
             {
                 return Finish(bResume ? TEXT("north_pass_radio_ready") : bTransmit ? TEXT("north_pass_victory") :
-                    bReview ? TEXT("north_pass_acknowledged") : bFreeRoam ? TEXT("north_pass_epilogue") : TEXT("north_pass_refit"), true);
+                    bReview ? TEXT("north_pass_acknowledged") : bColdHome ? TEXT("north_pass_home_restored") :
+                    bFreeRoam ? TEXT("north_pass_home") : TEXT("north_pass_refit"), true);
             }
             return Finish(bResume ? TEXT("eastern_depot_secured") : bReview ? TEXT("eastern_depot_restored") : TEXT("eastern_depot_refit"), true);
         default: return Finish(TEXT("invalid_phase"));

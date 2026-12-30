@@ -374,6 +374,32 @@ returning roster and presents the final outcome. Acknowledgement
 opens the strategic map in review mode and persists the epilogue.
 `EnterCampaignEpilogueFreeRoam` restores player controls on later loads.
 
+### Return from an isolated battlefield
+
+`UBHWarMapWidget` renders the final deployed roster and handles the
+configured War Map and Reload bindings in campaign review. The widget
+can request travel only through the delegate that
+`ABHCharacter::OpenWarMap` binds for acknowledged solo victories on
+a detached First Light site. `TryReturnToStagingShelter` checks the
+campaign, pawn and movement state again on the key press.
+
+`BHOperationRoute::FindStagingShelter` serves the compound director
+and the return trip. It locates the PlayerStart across the security
+door from the compound. `TryFindShelterArrival` checks the ground
+and capsule clearance near that start. The character moves, writes
+the ordinary campaign checkpoint and closes the map on success.
+A refused write restores the field transform. The saved location,
+facing, final support roster and acknowledgement already exist in
+schema 66.
+
+`ABHFirstLightShelter::Present` dresses the original corridor on
+arrival and on a subsequent load. It reuses the lighting and geometry
+helpers in `ABHFirstLightSite` without adding another navigation
+volume or drop handler. Idle meshes carry their member IDs and have
+no collision or AI. The character hides the transport marker inside
+the shelter. `ABHWarGameState` still applies ambient conditions
+while suppressing the combat briefing after solo victory.
+
 ## Verified class inventory
 
 | System | Class/file | Owner | Inputs | Outputs/events | Assets/contracts | Status |

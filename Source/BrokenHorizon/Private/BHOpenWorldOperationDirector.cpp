@@ -2834,28 +2834,12 @@ void ABHOpenWorldOperationDirector::PrepareAttackEntry()
         return;
     }
 
-    for (TActorIterator<ABHDoor> It(World); It; ++It)
-    {
-        if (It->GetPersistenceID() == FName(TEXT("FirstLightSecurityDoor")))
-        {
-            EntryDoor = *It;
-            break;
-        }
-    }
+    ABHDoor* Door = nullptr;
+    StagingShelter = BHOperationRoute::FindStagingShelter(World, OperationCenter, Door);
+    EntryDoor = Door;
     if (!EntryDoor.IsValid())
     {
         return;
-    }
-
-    // The shelter on the approach road is First Light's playable staging
-    // point. The strategic FOB kit is outside this map's walkable ground.
-    for (TActorIterator<APlayerStart> It(World); It; ++It)
-    {
-        if (EntryDoor->IsAcrossDoorway(It->GetActorLocation(), OperationCenter))
-        {
-            StagingShelter = *It;
-            break;
-        }
     }
 
     // The tutorial and the operation share this compound. Only the operation
