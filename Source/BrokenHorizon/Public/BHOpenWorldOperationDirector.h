@@ -75,9 +75,12 @@ public:
     bool IsBridgeAssault() const { return bBridgeAssault; }
     bool IsDefendingCapturedBridge() const { return bDefendingCapturedBridge; }
     bool IsBridgeOperation() const { return bBridgeAssault || bDefendingCapturedBridge; }
+    bool IsDepotAssault() const { return bDepotAssault; }
+    bool UsesFirstLightSite() const { return IsBridgeOperation() || bDepotAssault; }
+    bool ContainsSitePosition(const FVector& Location) const;
     bool CanUsePreparationStation(const ABHSectorResupplyStation& Station) const;
     TArray<ABHEnemySoldier*> GetSupportForResupply(const ABHSectorResupplyStation& Station, float Radius) const;
-    void FinishBridgeResupply(const ABHSectorResupplyStation& Station);
+    void FinishPreparationResupply(const ABHSectorResupplyStation& Station);
     bool IsCompoundOperation() const { return bDefendingCapturedCompound || StagingShelter.IsValid(); }
     bool IsDefenseLineOverrun() const { return bDefenseLineOverrun; }
     bool IsHoldingDefenseCenter() const { return bHoldingDefenseCenter; }
@@ -317,8 +320,8 @@ private:
     void UpdateRaidDetectionState();
     void UpdateEnemyRouts();
     void DestroyTrackedUnits();
-    void PrepareBridgeStation();
-    void CloseBridgeStation();
+    void PrepareSupplyStation();
+    void CloseSupplyStation();
     void RequestOperationCheckpoint(float DelaySeconds = 0.0f);
     void SaveOperationProgressNow();
     void SpawnEnemies(int32 EnemyCount);
@@ -401,8 +404,9 @@ private:
     bool bDefendingCapturedCompound = false;
     bool bBridgeAssault = false;
     bool bDefendingCapturedBridge = false;
-    bool bBridgeResupplied = false;
-    TWeakObjectPtr<ABHSectorResupplyStation> BridgeStation;
+    bool bDepotAssault = false;
+    bool bPreparationSupplied = false;
+    TWeakObjectPtr<ABHSectorResupplyStation> PreparationStation;
     bool bDefenseLineOverrun = false;
     bool bHoldingDefenseCenter = false;
     TArray<TWeakObjectPtr<ABHEnemySoldier>> PausedRouteGuards;

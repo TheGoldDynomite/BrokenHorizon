@@ -1,5 +1,6 @@
 """Validate Broken Horizon tactical AI defaults and morale behavior."""
 
+import re
 from pathlib import Path
 
 import unreal
@@ -140,13 +141,10 @@ def _validate_defaults():
         raise RuntimeError("Invalid retreat health threshold.")
     if not 0.0 < retreat_suppression_threshold <= 1.0:
         raise RuntimeError("Invalid retreat suppression threshold.")
-    if retreat_distance < 100.0 or retreat_duration <= 0.0:
-        raise RuntimeError("Tactical withdrawal is disabled.")
-    if (
-        normal_movement_speed <= 0.0
-        or retreat_movement_speed <= normal_movement_speed
-    ):
-        raise RuntimeError("Retreat movement is not faster than patrol.")
+    if not (100.0 <= retreat_distance <= 1200.0 and retreat_duration >= 18.0):
+        raise RuntimeError("Expected withdrawal of 100 to 1200 cm for at least 18 s.")
+    if normal_movement_speed != 300.0 or not 0.0 < retreat_movement_speed <= 260.0:
+        raise RuntimeError("Expected patrol at 300 cm/s and withdrawal up to 260 cm/s.")
     if ally_casualty_morale_radius <= 0.0:
         raise RuntimeError("Ally casualty morale radius is disabled.")
     if not 0.0 < ally_casualty_suppression <= 1.0:
@@ -235,6 +233,22 @@ def _validate_defaults():
             grenade_friendly_safety_radius,
         )
     )
+
+
+def _require_method(source, method, *fragments):
+    """Scope each check to one native definition, ignoring line wrapping."""
+    match = re.search(
+        r"::\s*" + re.escape(method) + r"\s*\([^;{}]*\)\s*(?:const\s*)?\{(.*?)^\}",
+        source,
+        re.MULTILINE | re.DOTALL,
+    )
+    if not match:
+        raise RuntimeError("Missing tactical AI method: " + method)
+    body = re.sub(r"//[^\n]*|/\*.*?\*/", "", match.group(1), flags=re.DOTALL)
+    compact = "".join(body.split())
+    for fragment in fragments:
+        if "".join(fragment.split()) not in compact:
+            raise RuntimeError("Missing behavior in %s: %s" % (method, fragment))
 
 
 def _validate_source_contract():
@@ -401,19 +415,63 @@ def _validate_source_contract():
                 "Missing AI line-of-fire declaration: " + fragment
             )
 
-    for fragment in (
-        "Soldier->IsOutOfAmmunition()",
-        "Enemy->HasCombatAmmunition()",
-        "Ally->HasCombatAmmunition()",
+    _require_method(
+        soldier_source, "ConfigureOperationCombatPacing",
+        "RetreatDistance = FMath::Min(RetreatDistance, 1200.0f);",
+        "RetreatDuration = FMath::Max(RetreatDuration, 18.0f);",
+        "RetreatMovementSpeed = FMath::Min(RetreatMovementSpeed, 260.0f);",
+    )
+    for method in ("ActivateOperation", "ConfigureAuthoredDefenseAGarrison"):
+        _require_method(
+            operation_source, method, "AuthoredEnemy->ConfigureOperationCombatPacing();",
+        )
+    _require_method(
+        operation_source, "SpawnEnemies",
+        "Enemy->ConfigureOperationCombatPacing();",
+        "const bool bGuardPost = bDepotAssault && CurrentWave == 1 && Index >= 2;",
+        "EnemyController->SetHoldPosition(Enemy->GetActorLocation(), bGuardPost);",
+    )
+    _require_method(controller_source, "SetHoldPosition", "bGuardingPost = bGuardPost;")
+    _require_method(controller_source, "ClearHoldPosition", "bGuardingPost = false;")
+    _require_method(
+        controller_source, "IsHoldingHere",
+        "(bGuardingPost || Soldier->GetCombatFaction() == EBHCombatFaction::Friendly)",
+    )
+    _require_method(
+        controller_source, "EnterInvestigate",
+        "if (!IsValid(Enemy) || IsHoldingHere(Enemy)) { return; }",
+    )
+    _require_method(
+        controller_source, "EnterSearch",
+        "if (IsHoldingHere(Enemy)) { EnterReturnToPatrol(); return; }",
+    )
+    _require_method(
+        soldier_source, "HasCombatAmmunition",
+        "return GetCurrentMagazineAmmo() > 0 || GetCurrentReserveAmmo() > 0;",
+    )
+    _require_method(
+        soldier_source, "IsOutOfAmmunition", "return !HasCombatAmmunition();",
+    )
+    for method, faction in (
+        ("IsSecureAreaContested", "Hostile"),
+        ("HasLivingDefenderInSecureArea", "Friendly"),
     ):
-        if (
-            fragment not in operation_source and
-            fragment not in ambient_source
-        ):
-            raise RuntimeError(
-                "Missing war-logistics resolution behavior: " +
-                fragment
-            )
+        _require_method(
+            operation_source, method,
+            "|| Soldier->IsOutOfAmmunition() || "
+            "Soldier->GetCombatFaction() != EBHCombatFaction::%s) { continue; }" % faction,
+        )
+    _require_method(
+        operation_source, "GetLivingAllyCount",
+        "&& (bReturningToStaging || Ally->HasCombatAmmunition())) { ++LivingAllyCount; }",
+    )
+    for faction in ("Friendly", "Enemy"):
+        _require_method(
+            ambient_source, "UpdatePatrolLifecycle",
+            "if (Soldier->IsOutOfAmmunition() || (IsValid(AIController) && "
+            "AIController->GetCurrentState() == EBHEnemyAIState::Retreat)) "
+            "{ ++Retreating%sCount; }" % faction,
+        )
 
     for fragment in (
         "UpdateFieldSquadStatusHUD();",
@@ -524,6 +582,7 @@ def _validate_source_contract():
             )
 
     _log("PASS tactical withdrawal source contract.")
+    _log("PASS depot sentries hold posts during investigation and search.")
     _log("PASS casualty morale propagates valid contact alerts.")
     _log("PASS AI checks weapon line of fire before shooting.")
     _log("PASS AI rounds damage the hostile actor actually hit.")

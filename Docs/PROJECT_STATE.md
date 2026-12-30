@@ -3,6 +3,80 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Eastern Logistics Depot assault on 2026-12-30
+
+The fifth solo First Light order reaches a separate freight yard at
+`FirstLightRaidA`. `ABHFirstLightDepot` builds a 32 m approach to
+three receiving bays. **Enter** deploys the squad at the south gate.
+**F** spends the displayed amount from Dovren Village while the initial
+guards are active. The left rail spur and right freight lane reach the
+apron. Two sentries guard the outer bays, two defenders can investigate
+and two more pairs arrive from behind the warehouse. Hold for eight
+seconds after the last wave. No Blueprint or map edits are needed.
+Schema 64 stores depot case use separately from bridge service.
+
+The original fourth win with 400 merit spent ten supply to deploy
+and 6.70 for one returning soldier and the player's kit. The two-scout
+campaign with an earlier loss kept 392 merit, 66.95 player health
+and 26/9 rounds at insertion. In `Defense_1548c23388d8488ea0b82a1503c8c40c`
+the gate case serviced both scouts and took 8.40, leaving Dovren at 36.60.
+After a restart, the player used a medkit and **K** to cover the
+freight lane. Both scouts returned on turn six with 492 merit,
+80.60 player health, 30/58 rounds and no smoke grenades left. North
+Pass had fallen during the battle, so no counteroffensive was needed.
+The depot kept 81.50 supply across `Defense_5be7a97087f04a968386e31f315b3b1a`
+and `Defense_11afbdaff27140ae87596dc55da060ef`.
+The full three-process smoke and service check then passed in
+`Defense_e962ed53206a45a0b6253db53d8b5706`,
+`Defense_eece1f06655a4d40be3bc20855008139` and
+`Defense_c483c46b52cb4c898333c130bb1a92f4`. The scouts returned
+with 45 and 40 HP, both IDs and their exact remaining ammunition.
+
+The veteran run in `Defense_d147c2b5ff884cca93ab52a84ad68571`,
+`Defense_b30fd167c5084d70b5f8bdb4fcdfc190` and
+`Defense_47ddeb020cc9443bb4ee47bb5be68b9e` retained 500 merit,
+59.25 player health, 30/30 rounds and two soldiers at 70 and 80 HP
+on turn six. An earlier, faster capture on turn five left North Pass
+neutral and triggered exactly one counteroffensive. The result in
+`Defense_c9b042c417284f3fbd2adb325ca26b33` and
+`Defense_348a8a1732f747bbb23d01b559bae6c1` kept 71.50 depot supply.
+
+The fifth win exposed a duplicate debit in earlier code.
+`UBHWarSubsystem` now triggers the counteroffensive on a transfer of
+territory. Reopening the older `Defense_596c0207734f406b876c43ed96909f8e`
+result in `Defense_3e8e193cb8d045b3a334a13237c5ff5f` preserved 61.50
+depot supply, 38.30 at Dovren, 500 merit, the exact player inventory
+and both soldiers. The previous code left 51.50 at the depot after load.
+
+UE 5.9.0 passed the editor build and all 173 cases in
+`AutomationReport-20261230-092147` through
+`Tools/Validate.ps1 -RequireTests`. The same nine cases have warnings.
+Both new `BrokenHorizon.Missions.EasternDepot` cases passed without
+warnings. The active descriptor still targets UE 5.8.
+The attack and defense, mission assignment and enemy ballistics
+commandlets passed. `Content/Python/validate_tactical_ai.py` also passed
+after aligning its old speed and ammunition assertions with the current
+300 cm/s patrol, 260 cm/s withdrawal cap and checks in both secure-area
+methods. It also verifies the sentries' orders. AI movement speeds were
+unchanged. The rendered bridge defense kept both soldiers
+in `Defense_710ed952a66f469b9caa434708898889` and
+`Defense_43377cd05b2d4403b04963956027ba49`. The crossing through the
+walkway recorded one loss and a 292 merit balance in
+`Defense_14a663642f5641fc802fef4e11803e7f` and
+`Defense_a9370044eb3a44c082d46ebc0a248552`. The Korona
+counterattack and restored orders passed in
+`Defense_c1e43897c86940429bbac8f825ca0442` and
+`Defense_6d38df5da66f417586bbba1f30a8e192`.
+The original security-door assault, walk back, debrief and next paid
+order also passed again through a cold restart in
+`Deployment_2ada28f141eb476da65178e3a318a127`. These runs use the
+rendered standalone game in separate test profiles. Hands-on PIE and
+multiplayer remain unverified.
+
+After a fifth win Strategic Command recommends defending the depot but
+still points 201 m away to the isolated Defense B marker. The next
+playable step is holding the receiving bays and saving the sixth result.
+
 ## Campaign orders after a broken sweep on 2026-12-30
 
 `UBHWarSubsystem::RecalculatePriority` recognizes a sweep already
@@ -20,8 +94,8 @@ the depot from the bridge because both used the offset attack marker.
 UE 5.9.0 passed the editor build and all 171 automation tests with
 the same nine warning cases in `AutomationReport-20261230-082712`.
 The new `SweepPriorityAfterVictory` case verifies a restored 49 pressure,
-the next turn and independent threats. The next check is deployment
-to the actual depot site.
+the next turn and independent threats. The depot route above supersedes
+the shared attack marker.
 
 ## South Bridge defense on 2026-12-30
 

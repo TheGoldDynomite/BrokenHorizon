@@ -380,3 +380,21 @@ Watch the road, then the covered walkway, then both. If overrun,
 return to the checkpoint and clear the attackers before the countdown
 ends. Hold the cleared west bank for eight seconds. Check the fourth
 debrief, reload and press **Enter** for the next orders.
+
+## Attack Eastern Logistics Depot
+
+When command recommends the depot, check **Route B // Eastern Depot //
+South Gate**. The receiving bays are 32 m ahead. Check the staging
+cost, press **Enter** and confirm the readiness warning if shown.
+The first guards are already on site.
+
+At the gate, look left at the marked supply case. **F** spends the
+displayed amount at the named staging sector. Reload and check that a
+used case stays closed. Use **R** for a full magazine. **K** throws a
+smoke grenade through the opening above the blue barrier. Give the
+smoke time to form. It blocks visibility for both squads. Take the rail
+spur on the left or freight lane on the right. Two guards cover the bay
+entrances while the patrol can investigate noise. Clear the bays and
+watch both rear alleys for reinforcements. Use **H** for bleeding and
+**J** for wounds between waves. Secure the marked loading apron for
+eight seconds and compare the fifth debrief before and after restart.

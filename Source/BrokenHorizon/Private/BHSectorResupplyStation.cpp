@@ -312,8 +312,8 @@ void ABHSectorResupplyStation::Interact_Implementation(
         if (Director)
         {
             ShowUnavailableMessage(Character, FText::Format(
-                NSLOCTEXT("BrokenHorizon", "BridgeResupplyUnavailable", "SQUAD SUPPLY // NEED {0} SUPPLY AT SOUTH BRIDGE"),
-                FText::AsNumber(TotalStrategicSupplyCost)));
+                NSLOCTEXT("BrokenHorizon", "SquadSupplyUnavailable", "SQUAD SUPPLY // NEED {0} SUPPLY AT {1}"),
+                FText::AsNumber(TotalStrategicSupplyCost), Sector.DisplayName));
             return;
         }
         const int32 CurrentReserveAmmo = IsValid(WeaponComponent)
@@ -545,14 +545,15 @@ void ABHSectorResupplyStation::Interact_Implementation(
 
     const FBHWarSectorState UpdatedSector =
         WarSubsystem->GetSectorState(SectorID);
-    if (Director) { Director->FinishBridgeResupply(*this); }
+    if (Director) { Director->FinishPreparationResupply(*this); }
     const bool bCheckpointSaved =
         IsValid(SaveSubsystem) &&
         SaveSubsystem->SaveProgressForCharacter(Character);
     if (Director)
     {
         UE_LOG(LogTemp, Display,
-            TEXT("BH_BRIDGE_RESUPPLY cost=%.2f before=%.2f after=%.2f serviced=%d rounds=%d saved=%d"),
+            TEXT("%s cost=%.2f before=%.2f after=%.2f serviced=%d rounds=%d saved=%d"),
+            Director->IsDepotAssault() ? TEXT("BH_DEPOT_RESUPPLY") : TEXT("BH_BRIDGE_RESUPPLY"),
             TotalStrategicSupplyCost, Sector.Supply, UpdatedSector.Supply, FireteamMembersServiced, AmmoAdded, bCheckpointSaved);
         Character->ShowOperationPhaseNotification(FText::Format(
             NSLOCTEXT("BrokenHorizon", "BridgeResupplied",
@@ -760,6 +761,11 @@ ABHSectorResupplyStation::GetInteractionText_Implementation() const
         const float Cost = GetResupplySupplyCost(Count);
         const auto* Settings = GameInstance->GetSubsystem<UBHUserSettingsSubsystem>();
         const FString Key = IsValid(Settings) ? Settings->GetInputBindingPrompt(TEXT("Interact")) : TEXT("F");
+        if (Director->IsDepotAssault())
+        {
+            return FText::Format(NSLOCTEXT("BrokenHorizon", "DepotUseStation",
+                "[{0}] Resupply squad // {1} from {2}"), FText::FromString(Key), FText::AsNumber(Cost), Sector.DisplayName);
+        }
         return FText::Format(NSLOCTEXT("BrokenHorizon", "BridgeUseStation",
             "[{0}] Resupply squad // {1} supply"), FText::FromString(Key), FText::AsNumber(Cost));
     }

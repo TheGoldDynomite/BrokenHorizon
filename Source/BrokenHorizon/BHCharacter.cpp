@@ -1,6 +1,7 @@
 #include "BHCharacter.h"
 #include "Private/BHOperationPlacement.h"
 #include "Private/BHFirstLightBridge.h"
+#include "Private/BHFirstLightDepot.h"
 #include "Private/BHOperationDestination.h"
 #include "Private/BHDefenseAMultiplayerTest.h"
 
@@ -5037,6 +5038,27 @@ void ABHCharacter::SynchronizeReplicatedOperationPresentation()
 
 FText ABHCharacter::GetAttackWaypointInstruction(const FBHActiveOperationSnapshot& Snapshot)
 {
+    if (IsValid(OpenWorldOperationDirector) && OpenWorldOperationDirector->IsDepotAssault())
+    {
+        const FVector Local = GetActorLocation() - Snapshot.OperationCenter;
+        if (Local.Y > 2700 && Snapshot.OperationState.CurrentWave == 1 &&
+            !Snapshot.OperationState.bDepotResupplied)
+        {
+            return NSLOCTEXT("BrokenHorizon", "DepotGateSupply", "SUPPLY ON LEFT // FLANK THE GATE");
+        }
+        if (Local.Y > 2200)
+        {
+            return NSLOCTEXT("BrokenHorizon", "DepotGateRoute", "RAIL LEFT // FREIGHT RIGHT");
+        }
+        if (Snapshot.OperationState.CurrentWave > 1)
+        {
+            return Snapshot.OperationState.CurrentWave % 2 == 0
+                ? NSLOCTEXT("BrokenHorizon", "DepotLeftLane", "CONTACTS // REAR RAIL SPUR")
+                : NSLOCTEXT("BrokenHorizon", "DepotRightLane", "CONTACTS // REAR FREIGHT LANE");
+        }
+        return NSLOCTEXT("BrokenHorizon", "DepotClearBays", "CLEAR THE RECEIVING BAYS");
+    }
+
     if (IsValid(OpenWorldOperationDirector) && OpenWorldOperationDirector->IsBridgeAssault())
     {
         const FVector Offset = GetActorLocation() - Snapshot.OperationCenter;
@@ -5310,7 +5332,8 @@ void ABHCharacter::UpdateOperationWaypointHUD()
                     )
                 )
             );
-            if (IsValid(OpenWorldOperationDirector) && OpenWorldOperationDirector->IsBridgeAssault())
+            if (IsValid(OpenWorldOperationDirector) &&
+                (OpenWorldOperationDirector->IsBridgeAssault() || OpenWorldOperationDirector->IsDepotAssault()))
             {
                 const auto* Settings = GetGameInstance()
                     ? GetGameInstance()->GetSubsystem<UBHUserSettingsSubsystem>() : nullptr;
@@ -5788,9 +5811,9 @@ void ABHCharacter::UpdateResupplyWaypointHUD(float DeltaTime)
         return;
     }
 
-    // The isolated west bank uses its own timed supply prompt. Remote
-    // vehicles and permanent stations cannot be reached from this site.
-    if (IsValid(OpenWorldOperationDirector) && OpenWorldOperationDirector->IsBridgeOperation())
+    // Isolated sites have their own supply prompts. Permanent stations
+    // outside the site cannot be reached from here.
+    if (IsValid(OpenWorldOperationDirector) && OpenWorldOperationDirector->UsesFirstLightSite())
     {
         ClearWaypoint();
         return;
@@ -6262,9 +6285,8 @@ void ABHCharacter::UpdateTransportWaypointHUD(float DeltaTime)
 
             if (!IsValid(Candidate) ||
                 Candidate->IsImmobilized() ||
-                (IsValid(OpenWorldOperationDirector) && OpenWorldOperationDirector->IsBridgeOperation() &&
-                    !ABHFirstLightBridge::ContainsPosition(Candidate->GetActorLocation(),
-                        OpenWorldOperationDirector->GetOperationCenter())) ||
+                (IsValid(OpenWorldOperationDirector) &&
+                    !OpenWorldOperationDirector->ContainsSitePosition(Candidate->GetActorLocation())) ||
                 (IsValid(Candidate->GetOccupant()) &&
                  Candidate->GetOccupant() != this))
             {
@@ -13421,15 +13443,18 @@ bool ABHCharacter::ApplyRapidOperationRedeployment()
     }
 
     const FVector OperationCenter = OpenWorldOperationDirector->GetOperationCenter();
-    const bool bBridge = OpenWorldOperationDirector->IsBridgeOperation();
+    const bool bSite = OpenWorldOperationDirector->UsesFirstLightSite();
+    const bool bDepot = OpenWorldOperationDirector->IsDepotAssault();
     const bool bWestBank = OpenWorldOperationDirector->IsDefendingCapturedBridge();
-    const float BridgeDistance = bWestBank ? ABHFirstLightBridge::DefenseDistance : ABHFirstLightBridge::ApproachDistance;
-    const FVector Approach = bWestBank ? -FVector::ForwardVector : FVector::ForwardVector;
+    const float SiteDistance = bDepot ? ABHFirstLightDepot::ApproachDistance :
+        bWestBank ? ABHFirstLightBridge::DefenseDistance : ABHFirstLightBridge::ApproachDistance;
+    const FVector Approach = bDepot ? FVector::RightVector :
+        bWestBank ? -FVector::ForwardVector : FVector::ForwardVector;
     FVector InsertionLocation;
     FRotator InsertionRotation;
     if (!BHOperationPlacement::TryFindGroundedInsertion(
-            *this, OperationCenter, bBridge ? BridgeDistance : 20000.0f,
-            InsertionLocation, InsertionRotation, bBridge ? Approach : FVector::ZeroVector) ||
+            *this, OperationCenter, bSite ? SiteDistance : 20000.0f,
+            InsertionLocation, InsertionRotation, bSite ? Approach : FVector::ZeroVector) ||
         !SetActorLocationAndRotation(InsertionLocation, InsertionRotation,
             false, nullptr, ETeleportType::TeleportPhysics))
     {
@@ -13439,7 +13464,7 @@ bool ABHCharacter::ApplyRapidOperationRedeployment()
     }
 
     GetCharacterMovement()->StopMovementImmediately();
-    if (bBridge && IsValid(GetController()))
+    if (bSite && IsValid(GetController()))
     {
         GetController()->SetControlRotation(InsertionRotation);
     }
@@ -15048,7 +15073,7 @@ void ABHCharacter::ShowStatusNotification(
 void ABHCharacter::ShowOperationPhaseNotification(const FText& Message, bool bUrgent)
 {
     if (GetNetMode() == NM_Standalone && IsLocallyControlled() && IsValid(OpenWorldOperationDirector) &&
-        (OpenWorldOperationDirector->IsCompoundOperation() || OpenWorldOperationDirector->IsBridgeOperation()))
+        (OpenWorldOperationDirector->IsCompoundOperation() || OpenWorldOperationDirector->UsesFirstLightSite()))
     {
         const auto Priority = bUrgent ? EBHNotificationPriority::Critical : EBHNotificationPriority::Normal;
         DisplayStatusNotificationLocally(Message, Priority,
@@ -16358,7 +16383,7 @@ void ABHCharacter::EnterMissionCompleteState(
             return Member.bIncapacitated;
         });
         const bool bBridge = OpenWorldOperationDirector->IsBridgeOperation();
-        if (OpenWorldOperationDirector->IsDefendingCapturedCompound() || bBridge)
+        if (OpenWorldOperationDirector->IsDefendingCapturedCompound() || OpenWorldOperationDirector->UsesFirstLightSite())
         {
             int32 Rounds = 0;
             int32 LowestHealth = MAX_int32;
@@ -16372,7 +16397,10 @@ void ABHCharacter::EnterMissionCompleteState(
                 : FText::Format(NSLOCTEXT("BrokenHorizon", "KoronaCondition",
                     "LOWEST HEALTH {0} HP // SQUAD ROUNDS {1}"), FText::AsNumber(LowestHealth), FText::AsNumber(Rounds));
             const bool bWon = IsValid(ObjectiveComponent) && ObjectiveComponent->IsMissionComplete();
-            const FText Heading = OpenWorldOperationDirector->IsDefendingCapturedBridge()
+            const FText Heading = OpenWorldOperationDirector->IsDepotAssault()
+                ? (bWon ? NSLOCTEXT("BrokenHorizon", "DepotWon", "EASTERN DEPOT SECURED // FREIGHT YARD HELD")
+                        : NSLOCTEXT("BrokenHorizon", "DepotLost", "EASTERN DEPOT // ASSAULT WITHDRAWN"))
+                : OpenWorldOperationDirector->IsDefendingCapturedBridge()
                 ? (bWon ? NSLOCTEXT("BrokenHorizon", "BridgeHeld", "SOUTH BRIDGE HELD // COUNTERATTACK REPELLED")
                         : NSLOCTEXT("BrokenHorizon", "BridgeOverrun", "SOUTH BRIDGE // DEFENSE WITHDRAWN"))
                 : bBridge

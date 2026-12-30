@@ -157,3 +157,26 @@ discount and difficulty apply. Player health still requires first aid.
 The timer, two site and service flags, support state and balances travel
 in the checkpoint. Schema 63 defaults both new flags to false on older
 saves. A reload resumes the saved time and cannot reopen a used crate.
+
+## D-015 - A captured sector can trigger a counteroffensive once
+
+Accepted 2026-12-30. When a faction loses its last sector and a neutral
+sector remains, the counteroffensive can add a garrison and spend ten
+supply. Check this when the simulation or the player displaces an owner.
+Keep `UBHWarSubsystem::RecalculatePriority` free of this mutation. It also
+runs during save restoration, order selection, and supply transactions.
+A rendered fifth victory went from 61.50 to 51.50 supply on load when
+priority selection replayed the charge. Keep the balances stored in
+existing saves. There is no record of every old charge to refund safely.
+
+## D-016 - First Light depot approach
+
+Accepted 2026-12-30. The generic offset attack marker put the next
+objective at the player's feet on the captured bridge. The authored
+depot also has no approach floor. For a solo Eastern Depot attack, use
+the apron in front of the existing `FirstLightRaidA` facility. Leave the
+raid's order type and rules intact. The temporary yard shares site
+rendering, collision, navigation and field pickup presentation with
+the bridge. A crate at the gate charges the friendly staging sector.
+The guards are already in position. The case closes after use or on
+clearing the first wave. Schema 64 tracks depot use independently.

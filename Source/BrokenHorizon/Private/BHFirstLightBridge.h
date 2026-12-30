@@ -1,23 +1,14 @@
 #pragma once
 
-#include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
+#include "BHFirstLightSite.h"
 #include "BHFirstLightBridge.generated.h"
 
 class ABHOperationSiteMarker;
-class ABHOpenWorldOperationDirector;
-class ABHSectorResupplyStation;
-class ABHSupplyBase;
-class ANavMeshBoundsVolume;
-class UMaterialInterface;
-class UExponentialHeightFogComponent;
-class USkyAtmosphereComponent;
-class UStaticMesh;
 
 // Runtime geometry for the First Light offset site. The site marker owns
 // the location, so a saved order needs no extra transform or map package.
 UCLASS(Transient, NotPlaceable, NotBlueprintable)
-class ABHFirstLightBridge final : public AActor
+class ABHFirstLightBridge final : public ABHFirstLightSite
 {
     GENERATED_BODY()
 
@@ -37,32 +28,6 @@ public:
     static constexpr float DefenseDistance = 310.0f;
     static constexpr float PreparationSeconds = 20.0f;
 
-protected:
-    virtual void NotifyActorBeginOverlap(AActor* OtherActor) override;
-    virtual void NotifyActorEndOverlap(AActor* OtherActor) override;
-    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
-
 private:
-    bool EnsureBuilt();
-    bool bBuilt = false;
-    void BuildCrossing();
-    void AddNavigationBounds();
-    void OnActorSpawned(AActor* Actor);
-    void PlaceSupply(TWeakObjectPtr<ABHSupplyBase> Drop);
-    FDelegateHandle DropHandler;
-
-    UPROPERTY()
-    TObjectPtr<UStaticMesh> Cube;
-
-    UPROPERTY()
-    TArray<TObjectPtr<UMaterialInterface>> Materials;
-
-    UPROPERTY(Transient)
-    TObjectPtr<ANavMeshBoundsVolume> NavigationBounds;
-
-    UPROPERTY(Transient)
-    TObjectPtr<USkyAtmosphereComponent> Sky;
-
-    UPROPERTY(Transient)
-    TObjectPtr<UExponentialHeightFogComponent> Haze;
+    virtual void BuildSite() override;
 };

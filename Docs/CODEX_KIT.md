@@ -39,6 +39,11 @@
   to replay the defense and report from that checkpoint.
   Use `-FromDefenseReport Defense_<guid>` with the fourth victory profile
   containing `Report.png` to recheck command after a fresh launch.
+  Run `Tools/TestEasternDepot.ps1 -FromBridgeDefense Defense_<guid>`
+  with the same unacknowledged fourth report to launch the assault.
+  Use `-FromRefit Defense_<guid>` with the depot's `Refit.png` profile
+  for combat and cold report, or `-FromDepotReport Defense_<guid>`
+  with the fifth victory profile for the restart check alone.
   See `Docs/TEST_MATRIX.md` for engine selection, isolation and pass criteria.
 - Git change review with whitespace/conflict-marker checks, generated-output protection, and JSON summaries.
 - Full validation gate and JSON summaries.

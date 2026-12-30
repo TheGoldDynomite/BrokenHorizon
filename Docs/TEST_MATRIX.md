@@ -230,6 +230,39 @@ The automation case `BrokenHorizon.Missions.Counterattack.BridgeDefense`
 covers the phase cues, spawn formations and save round trip. The rendered
 checks run separately from `Tools/Validate.ps1 -RequireTests`.
 
+## Solo Eastern Logistics Depot assault
+
+    .\Tools\TestEasternDepot.ps1 -FromBridgeDefense Defense_<guid>
+
+Use the unacknowledged fourth victory profile from the west bank.
+The script accepts `-EngineRoot` and copies saves into isolated profiles.
+Compare `Fourth.png` and `Orders.png` against the fourth result and
+the attack from Dovren Village. In `Deploy.png` and `Paid.png` check
+the gate, two returning support and four defenders. Use the price in
+`Station.png` to verify the separate charge after **F**. Compare
+`Refit.png` with the next process's `Resume.png`, including support
+IDs and equipment, player inventory, both balances and crate state.
+
+Use `-FromRefit Defense_<guid>` with the profile containing `Refit.png`
+for just the fight and restart. Require paths down both lanes, the
+right lane in `Approach.png` and `Flank.png`, a live rifle kill, four
+guards, two pairs of reinforcements and an eight-second hold. Check
+`Wave2.png`, `Wave3.png`, `Hold.png` and `Report.png`. Below 80 health
+on resume, the player treats the injury at the gate, uses **K** and
+waits for cover. Check `Smoke.png` and the `smoke` and `rally` log
+lines for one grenade consumed and the guard's sight line blocked.
+The test waits for support inside the smoke and checks clear shots
+from both the camera and muzzle. The fifth report must retain zero
+smoke grenades in this case. A fresh process
+must match the fifth report and open command without applying a second
+counteroffensive, casualty charge or reward. Check `ColdReport.png` and
+`NextOrders.png`. Use `-FromDepotReport Defense_<guid>` to check an
+existing unacknowledged fifth result alone.
+
+`BrokenHorizon.Missions.EasternDepot` covers placement, checkpoint
+round trips, one counteroffensive across a load and subsequent supply
+transactions, and the fully secured campaign outcome.
+
 ## NorthPass Attack A respawn
 
 After building the Development Editor, run this standalone check separately

@@ -1,33 +1,16 @@
 #include "BHFirstLightBridge.h"
 
-#include "BHAmmoSupply.h"
-#include "BHCharacter.h"
-#include "BHMedicalSupply.h"
+#include "BHFirstLightLayout.h"
 #include "BHOpenWorldOperationDirector.h"
 #include "BHOperationSiteMarker.h"
-#include "BHSectorResupplyStation.h"
-#include "Components/BoxComponent.h"
-#include "Components/ExponentialHeightFogComponent.h"
-#include "Components/InstancedStaticMeshComponent.h"
-#include "Components/SkyAtmosphereComponent.h"
-#include "Components/StaticMeshComponent.h"
-#include "Components/TextRenderComponent.h"
-#include "Engine/CollisionProfile.h"
-#include "Engine/ExponentialHeightFog.h"
-#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
-#include "Materials/MaterialInterface.h"
-#include "NavigationSystem.h"
-#include "NavMesh/NavMeshBoundsVolume.h"
-#include "TimerManager.h"
-#include "UObject/ConstructorHelpers.h"
 
 namespace BHBridge
 {
+using namespace BHFirstLight;
 // In centimetres relative to the checkpoint. The road follows X. The
 // continuous road and the screened footway meet at both bridge abutments.
-enum ESurface : uint8 { Concrete, Road, Steel, Blue, Olive, Rust, Plaster, Yellow, River, Count };
 constexpr double DeckStart = ABHFirstLightBridge::DeckStart;
 constexpr double DeckEnd = ABHFirstLightBridge::DeckEnd;
 constexpr double Midspan = (DeckStart + DeckEnd) * 0.5;
@@ -35,53 +18,8 @@ constexpr double Span = DeckEnd - DeckStart;
 const FVector BoundsCenter(890, 0, 150);
 const FVector BoundsExtent(3150, 1580, 400);
 
-struct FLayout
+struct FBridgeLayout : FLayout
 {
-    TArray<FTransform> Solid[Count];
-    TArray<FTransform> Detail[Count];
-
-    void Box(ESurface Surface, FVector Center, FVector Size, bool bSolid = true, FRotator Rotation = FRotator::ZeroRotator)
-    {
-        auto& Batch = bSolid ? Solid[Surface] : Detail[Surface];
-        Batch.Emplace(Rotation, Center, Size / 100.0);
-    }
-
-    void Beam(ESurface Surface, const FVector& From, const FVector& To, double Thickness)
-    {
-        Box(Surface, (From + To) * 0.5, FVector((To - From).Size(), Thickness, Thickness),
-            false, (To - From).Rotation());
-    }
-
-    void Barricade(double X, double Y, double Width, double Height)
-    {
-        Box(Concrete, {X, Y, Height / 2}, {60, Width, Height});
-        Box(Steel, {X, Y, 11}, {83, Width + 4, 22}, false);
-        Box(Yellow, {X, Y, Height - 12}, {63, Width + 1, 14}, false);
-        for (double Along = 25; Along < Width - 15; Along += 52)
-        {
-            Box(Steel, {X, Y - Width / 2 + Along, Height - 12}, {65, 22, 15}, false, FRotator(0, 0, 25));
-        }
-    }
-
-    void Container(double X, double Y, ESurface Paint)
-    {
-        Box(Paint, {X, Y, 126}, {590, 240, 252});
-        for (int Side : {-1, 1})
-        {
-            for (int Rib = -260; Rib <= 260; Rib += 26)
-            {
-                Box(Paint, {X + Rib, Y + 122 * Side, 126}, {12, 6, 234}, false);
-            }
-            for (int Rail : {8, 245})
-            {
-                Box(Steel, {X, Y + 122 * Side, double(Rail)}, {600, 10, 14}, false);
-            }
-            Box(Steel, {X + 298, Y + Side * 110, 126}, {9, 14, 250}, false);
-            Box(Steel, {X + 298, Y + Side * 45, 126}, {10, 5, 230}, false);
-            Box(Plaster, {X + 301, Y + Side * 50, 110}, {8, 42, 4}, false);
-        }
-        Box(Yellow, {X + 297, Y - 78, 183}, {4, 30, 30}, false, FRotator(0, 0, 45));
-    }
 
     void BuildDeck()
     {
@@ -280,38 +218,7 @@ struct FLayout
 
 ABHFirstLightBridge::ABHFirstLightBridge()
 {
-    PrimaryActorTick.bCanEverTick = false;
-    SetActorHiddenInGame(true);
-    SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("BridgeRoot")));
-    GetRootComponent()->SetMobility(EComponentMobility::Static);
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> Block(TEXT("/Engine/BasicShapes/Cube.Cube"));
-    Cube = Block.Object;
-
-    // Hard references keep the project materials available to the cooker.
-    static const TCHAR* const Names[] = {
-        TEXT("Concrete"), TEXT("Road"), TEXT("Roof"), TEXT("DepotBlue"), TEXT("Military"),
-        TEXT("Rust"), TEXT("Plaster"), TEXT("Warning")
-    };
-    static_assert(UE_ARRAY_COUNT(Names) + 1 == BHBridge::Count);
-    for (const TCHAR* Name : Names)
-    {
-        const FString Path = FString::Printf(
-            TEXT("/Game/BrokenHorizon/Environment/WorldKit/Materials/M_BH_%s.M_BH_%s"), Name, Name);
-        ConstructorHelpers::FObjectFinder<UMaterialInterface> Finish(*Path);
-        Materials.Add(Finish.Object);
-    }
-    static ConstructorHelpers::FObjectFinder<UMaterialInterface> Water(
-        TEXT("/Game/BrokenHorizon/Environment/Materials/M_BH_WaterSurface.M_BH_WaterSurface"));
-    Materials.Add(Water.Object);
-
-    UBoxComponent* Area = CreateDefaultSubobject<UBoxComponent>(TEXT("CrossingArea"));
-    Area->SetupAttachment(GetRootComponent());
-    Area->SetRelativeLocation(BHBridge::BoundsCenter);
-    Area->InitBoxExtent(BHBridge::BoundsExtent);
-    Area->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-    Area->SetCollisionResponseToAllChannels(ECR_Ignore);
-    Area->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
-    Area->SetCanEverAffectNavigation(false);
+    ConfigureArea(BHBridge::BoundsCenter, BHBridge::BoundsExtent);
 }
 
 bool ABHFirstLightBridge::Supports(const ABHOperationSiteMarker& Marker)
@@ -362,47 +269,8 @@ FVector ABHFirstLightBridge::CounterattackOffset(int32 Wave, int32 Index, int32 
 
 ABHSectorResupplyStation* ABHFirstLightBridge::CreateDefenseStation(ABHOpenWorldOperationDirector& Director)
 {
-    if (!Director.IsDefendingCapturedBridge() || !bBuilt) { return nullptr; }
-    FActorSpawnParameters Params;
-    Params.Owner = &Director;
-    Params.ObjectFlags |= RF_Transient;
-    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-    auto* Station = GetWorld()->SpawnActor<ABHSectorResupplyStation>(
-        GetActorLocation() + FVector(-154, -161, 48), FRotator::ZeroRotator, Params);
-    if (!IsValid(Station)) { return nullptr; }
-    Station->ConfigureStation(TEXT("SouthBridge"));
-    if (auto* Body = Station->FindComponentByClass<UStaticMeshComponent>())
-    {
-        Body->SetCanEverAffectNavigation(false);
-        Body->SetForceDisableNanite(true);
-        Body->SetRelativeScale3D(FVector(0.98, 1.26, 0.96));
-        Body->SetMaterial(0, Materials[BHBridge::Olive]);
-    }
-    for (double Y : {-45.0, 45.0})
-    {
-        auto* Band = NewObject<UStaticMeshComponent>(Station);
-        Band->SetupAttachment(Station->GetRootComponent());
-        Band->SetStaticMesh(Cube);
-        Band->SetForceDisableNanite(true);
-        Band->SetRelativeLocation(FVector(0, Y, 1));
-        Band->SetRelativeScale3D(FVector(1.005, 0.10, 0.98));
-        Band->SetMaterial(0, Materials[BHBridge::Yellow]);
-        Band->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Band->SetCanEverAffectNavigation(false);
-        Band->RegisterComponent();
-    }
-    auto* Label = NewObject<UTextRenderComponent>(Station);
-    Label->SetupAttachment(Station->GetRootComponent());
-    Label->SetRelativeLocation(FVector(-50, 0, 8));
-    Label->SetRelativeRotation(FRotator(0, 180, 0));
-    Label->SetHorizontalAlignment(EHTA_Center);
-    Label->SetVerticalAlignment(EVRTA_TextCenter);
-    Label->SetWorldSize(15);
-    Label->SetText(NSLOCTEXT("BrokenHorizon", "BridgeSupplyCase", "SQUAD\nSUPPLY"));
-    Label->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Label->SetCanEverAffectNavigation(false);
-    Label->RegisterComponent();
-    return Station;
+    if (!Director.IsDefendingCapturedBridge()) { return nullptr; }
+    return CreatePreparationStation(Director, TEXT("SouthBridge"), FVector(-154, -161, 48), FRotator::ZeroRotator);
 }
 
 FVector ABHFirstLightBridge::PatrolOffset(int32 Index)
@@ -426,212 +294,14 @@ ABHFirstLightBridge* ABHFirstLightBridge::PrepareForDeployment(UWorld* World, co
     return nullptr;
 }
 
-bool ABHFirstLightBridge::EnsureBuilt()
+void ABHFirstLightBridge::BuildSite()
 {
-    // A hidden nav island can still attract a formation projection from
-    // the adjacent compound. Register it only when this site is in use.
-    if (bBuilt) { return true; }
-    if (!IsValid(Cube) || !GetWorld()->IsGameWorld()) { return false; }
-    bBuilt = true;
-    BuildCrossing();
-    AddNavigationBounds();
-    return true;
-}
-
-void ABHFirstLightBridge::BuildCrossing()
-{
-    BHBridge::FLayout Layout;
+    BHBridge::FBridgeLayout Layout;
     Layout.BuildDeck();
     Layout.BuildBanks();
-    int32 Pieces = 0;
-    for (int32 Index = 0; Index < BHBridge::Count; ++Index)
-    {
-        for (bool bSolid : {true, false})
-        {
-            const auto& Instances = bSolid ? Layout.Solid[Index] : Layout.Detail[Index];
-            if (Instances.IsEmpty()) { continue; }
-            UMaterialInterface* Material = Materials[Index];
-            const auto Prepare = [this, Material, bSolid, Index](UStaticMeshComponent* Mesh)
-            {
-                Mesh->SetupAttachment(GetRootComponent());
-                Mesh->SetMobility(EComponentMobility::Static);
-                Mesh->SetStaticMesh(Cube);
-                Mesh->SetForceDisableNanite(true);
-                Mesh->SetMaterial(0, Material);
-                Mesh->SetGenerateOverlapEvents(false);
-                Mesh->SetCollisionProfileName(bSolid ? UCollisionProfile::BlockAll_ProfileName :
-                    UCollisionProfile::NoCollision_ProfileName);
-                Mesh->SetCanEverAffectNavigation(bSolid);
-                Mesh->SetCastShadow(Index != BHBridge::River);
-            };
-            // The original kit materials have static-mesh shaders. Asking
-            // for an unavailable instanced permutation shows the default grid.
-            if (IsValid(Material) && Material->GetUsageByFlag(MATUSAGE_InstancedStaticMeshes))
-            {
-                auto* Batch = NewObject<UInstancedStaticMeshComponent>(this);
-                Prepare(Batch);
-                Batch->AddInstances(Instances, false, false, false);
-                Batch->RegisterComponent();
-            }
-            else
-            {
-                for (const FTransform& Piece : Instances)
-                {
-                    auto* Mesh = NewObject<UStaticMeshComponent>(this);
-                    Prepare(Mesh);
-                    Mesh->SetRelativeTransform(Piece);
-                    Mesh->RegisterComponent();
-                }
-            }
-            Pieces += Instances.Num();
-        }
-    }
-
-    auto* Sign = NewObject<UTextRenderComponent>(this);
-    Sign->SetupAttachment(GetRootComponent());
-    Sign->SetRelativeLocation(FVector(-1388, 0, 479));
-    Sign->SetHorizontalAlignment(EHTA_Center);
-    Sign->SetVerticalAlignment(EVRTA_TextCenter);
-    Sign->SetWorldSize(70);
-    Sign->SetTextRenderColor(FColor(255, 230, 146));
-    Sign->SetText(NSLOCTEXT("BrokenHorizon", "WestBankCheckpoint", "WEST BANK   //   03"));
-    Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Sign->SetCanEverAffectNavigation(false);
-    Sign->RegisterComponent();
+    const int32 Pieces = BuildGeometry(Layout);
+    AddSign(FVector(-1388, 0, 479), FRotator::ZeroRotator, 70,
+        NSLOCTEXT("BrokenHorizon", "WestBankCheckpoint", "WEST BANK   //   03"));
     UE_LOG(LogTemp, Display, TEXT("BH_FIRST_LIGHT_BRIDGE center=%s pieces=%d deck_start=%.0f deck_end=%.0f"),
         *GetActorLocation().ToCompactString(), Pieces, BHBridge::DeckStart, BHBridge::DeckEnd);
-}
-
-void ABHFirstLightBridge::AddNavigationBounds()
-{
-    // First Light uses dynamic Recast. A runtime volume has no editor
-    // brush, so give it a non-blocking box for its world bounds.
-    FActorSpawnParameters Spawn;
-    Spawn.Owner = this;
-    Spawn.ObjectFlags |= RF_Transient;
-    Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-    NavigationBounds = GetWorld()->SpawnActor<ANavMeshBoundsVolume>(
-        GetActorLocation() + BHBridge::BoundsCenter, FRotator::ZeroRotator, Spawn);
-    if (!IsValid(NavigationBounds)) { return; }
-
-    auto* Box = NewObject<UBoxComponent>(NavigationBounds);
-    Box->SetupAttachment(NavigationBounds->GetRootComponent());
-    Box->SetMobility(EComponentMobility::Static);
-    Box->InitBoxExtent(BHBridge::BoundsExtent);
-    Box->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Box->SetCanEverAffectNavigation(false);
-    Box->RegisterComponent();
-    if (auto* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld()))
-    {
-        Nav->OnNavigationBoundsUpdated(NavigationBounds);
-    }
-}
-
-void ABHFirstLightBridge::NotifyActorBeginOverlap(AActor* OtherActor)
-{
-    Super::NotifyActorBeginOverlap(OtherActor);
-    // The prototype map has a sun but no sky. Supply the background only
-    // while the local player is at the crossing, respecting authored lighting.
-    // A terminal debrief can restore a player here without a director.
-    if (!Cast<ABHCharacter>(OtherActor) || !EnsureBuilt()) { return; }
-    SetActorHiddenInGame(false);
-    if (!DropHandler.IsValid())
-    {
-        DropHandler = GetWorld()->AddOnActorSpawnedHandler(
-            FOnActorSpawned::FDelegate::CreateUObject(this, &ABHFirstLightBridge::OnActorSpawned));
-    }
-    if (!IsValid(Sky) && !TActorIterator<ASkyAtmosphere>(GetWorld()))
-    {
-        Sky = NewObject<USkyAtmosphereComponent>(this);
-        Sky->SetupAttachment(GetRootComponent());
-        Sky->RegisterComponent();
-    }
-    if (!IsValid(Haze) && !TActorIterator<AExponentialHeightFog>(GetWorld()))
-    {
-        Haze = NewObject<UExponentialHeightFogComponent>(this);
-        Haze->SetupAttachment(GetRootComponent());
-        Haze->SetFogDensity(0.032f);
-        Haze->SetFogHeightFalloff(0.24f);
-        Haze->SetStartDistance(800.0f);
-        Haze->SetFogInscatteringColor(FLinearColor(0.25f, 0.34f, 0.41f));
-        Haze->RegisterComponent();
-    }
-}
-
-void ABHFirstLightBridge::OnActorSpawned(AActor* Actor)
-{
-    auto* Drop = Cast<ABHSupplyBase>(Actor);
-    if (!IsValid(Drop) || !FBox::BuildAABB(GetActorLocation() + BHBridge::BoundsCenter,
-            BHBridge::BoundsExtent).IsInsideOrOn(Drop->GetActorLocation())) { return; }
-
-    // Soldiers finish deferred spawns after this callback. Wait until the
-    // pickup knows its type, amount and final transform.
-    GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateUObject(
-        this, &ABHFirstLightBridge::PlaceSupply, TWeakObjectPtr<ABHSupplyBase>(Drop)));
-}
-
-void ABHFirstLightBridge::PlaceSupply(TWeakObjectPtr<ABHSupplyBase> Drop)
-{
-    if (!Drop.IsValid() || !Drop->IsRuntimeSupply() || Drop->IsConsumed()) { return; }
-    const bool bAmmo = Drop->IsA<ABHAmmoSupply>();
-    if (!bAmmo && !Drop->IsA<ABHMedicalSupply>()) { return; }
-    auto* Mesh = Drop->FindComponentByClass<UStaticMeshComponent>();
-    if (!IsValid(Mesh)) { return; }
-
-    // Keep the existing interactable and one-use rules. Both kinds are
-    // dropped at chest height by the AI. Separate them on the shared deck.
-    FVector Ground = Drop->GetActorLocation();
-    Ground.Z = GetActorLocation().Z;
-    Ground.Y += bAmmo ? -21 : 21;
-    Drop->SetActorLocation(Ground);
-    Mesh->SetStaticMesh(Cube);
-    Mesh->SetForceDisableNanite(true);
-    Mesh->SetRelativeLocation(FVector(0, 0, 10));
-    Mesh->SetRelativeScale3D(FVector(0.38, 0.30, 0.20));
-    Mesh->SetMaterial(0, Materials[bAmmo ? BHBridge::Blue : BHBridge::Rust]);
-    Mesh->SetCanEverAffectNavigation(false);
-
-    const auto Mark = [this, Drop, bAmmo](FVector Location, FVector Size)
-    {
-        auto* Stripe = NewObject<UStaticMeshComponent>(Drop.Get());
-        Stripe->SetupAttachment(Drop->GetRootComponent());
-        Stripe->SetStaticMesh(Cube);
-        Stripe->SetForceDisableNanite(true);
-        Stripe->SetRelativeLocation(Location);
-        Stripe->SetRelativeScale3D(Size / 100.0);
-        Stripe->SetMaterial(0, Materials[bAmmo ? BHBridge::Yellow : BHBridge::Plaster]);
-        Stripe->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Stripe->SetCanEverAffectNavigation(false);
-        Stripe->RegisterComponent();
-    };
-    if (bAmmo)
-    {
-        for (double X : {-9.0, 0.0, 9.0}) { Mark({X, 0, 11}, {4, 31, 20}); }
-    }
-    else
-    {
-        Mark({0, 0, 20.4}, {24, 7, 1});
-        Mark({0, 0, 20.5}, {7, 24, 1});
-    }
-}
-
-void ABHFirstLightBridge::NotifyActorEndOverlap(AActor* OtherActor)
-{
-    Super::NotifyActorEndOverlap(OtherActor);
-    if (!Cast<ABHCharacter>(OtherActor)) { return; }
-    SetActorHiddenInGame(true);
-    GetWorld()->RemoveOnActorSpawnedHandler(DropHandler);
-    DropHandler.Reset();
-    if (IsValid(Sky)) { Sky->DestroyComponent(); Sky = nullptr; }
-    if (IsValid(Haze)) { Haze->DestroyComponent(); Haze = nullptr; }
-}
-
-void ABHFirstLightBridge::EndPlay(const EEndPlayReason::Type Reason)
-{
-    if (UWorld* World = GetWorld()) { World->RemoveOnActorSpawnedHandler(DropHandler); }
-    if (Reason == EEndPlayReason::Destroyed && IsValid(NavigationBounds))
-    {
-        NavigationBounds->Destroy();
-    }
-    Super::EndPlay(Reason);
 }

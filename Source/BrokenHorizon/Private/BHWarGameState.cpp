@@ -6014,8 +6014,7 @@ void ABHWarGameState::HandleWarStateChanged(
         const FString ConditionMessage = FString::Printf(
             TEXT(
                 "BATTLEFIELD CONDITIONS // %s\n"
-                "Visibility %d%% // Footstep masking %d%% // "
-                "Mortar dispersion %d%%"
+                "Sight %d%% // Footsteps %d%% // Mortar spread %d%%"
             ),
             *Conditions.ConditionLabel.ToString(),
             FMath::RoundToInt(Conditions.SightRangeMultiplier * 100.0f),

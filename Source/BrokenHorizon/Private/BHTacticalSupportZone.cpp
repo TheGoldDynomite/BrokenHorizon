@@ -9,16 +9,54 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "GameFramework/DamageType.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/App.h"
 #include "Net/UnrealNetwork.h"
 #include "Perception/AISense_Hearing.h"
 #include "UObject/ConstructorHelpers.h"
+
+namespace
+{
+// The stock tutorial texture can have a solid alpha channel. The smoke
+// material samples A, so supply an explicit falloff even in cooked games.
+UTexture2D* GetSmokePuffMask()
+{
+    static TWeakObjectPtr<UTexture2D> CachedMask;
+    if (CachedMask.IsValid()) { return CachedMask.Get(); }
+
+    constexpr int32 Size = 128;
+    TArray64<uint8> Pixels;
+    Pixels.Init(255, Size * Size * 4);
+    for (int32 Y = 0; Y < Size; ++Y)
+    {
+        for (int32 X = 0; X < Size; ++X)
+        {
+            const FVector2D UV((2.0 * X + 1.0) / Size - 1.0, (2.0 * Y + 1.0) / Size - 1.0);
+            const float Radius = static_cast<float>(UV.Size());
+            const float Billow = FMath::PerlinNoise2D(UV * 3.1 + FVector2D(7.5, 5.3)) +
+                0.5f * FMath::PerlinNoise2D(UV * 7.7) + 0.25f * FMath::PerlinNoise2D(UV * 18.1);
+            const float Fade = 1.f - FMath::SmoothStep(0.16f, 0.99f, Radius);
+            const float Alpha = FMath::Clamp(Fade * (0.86f + Billow * 0.85f), 0.f, 1.f);
+            Pixels[4 * (Y * Size + X) + 3] = static_cast<uint8>(FMath::RoundToInt(255.f * Alpha));
+        }
+    }
+    UTexture2D* Mask = UTexture2D::CreateTransient(Size, Size, PF_B8G8R8A8, NAME_None, Pixels);
+    if (Mask)
+    {
+        Mask->UpdateResource();
+        CachedMask = Mask;
+    }
+    return Mask;
+}
+}
 
 ABHTacticalSupportZone::ABHTacticalSupportZone()
 {
@@ -90,8 +128,8 @@ ABHTacticalSupportZone::ABHTacticalSupportZone()
             );
             Puff->SetRelativeScale3D(
                 FVector(
-                    PuffScales[Index] * 2.2f,
-                    PuffScales[Index] * 1.6f,
+                    PuffScales[Index] * 3.2f,
+                    PuffScales[Index] * 4.2f,
                     PuffScales[Index]
                 )
             );
@@ -123,6 +161,22 @@ ABHTacticalSupportZone::ABHTacticalSupportZone()
 void ABHTacticalSupportZone::BeginPlay()
 {
     Super::BeginPlay();
+    if (FApp::CanEverRender() && GetNetMode() != NM_DedicatedServer &&
+        !SmokePuffs.IsEmpty() && IsValid(SmokePuffs[0]))
+    {
+        UMaterialInterface* Base = SmokePuffs[0]->GetMaterial(0);
+        UTexture2D* Mask = Base ? GetSmokePuffMask() : nullptr;
+        if (auto* Smoke = Mask ? UMaterialInstanceDynamic::Create(Base, this) : nullptr)
+        {
+            Smoke->SetTextureParameterValue(TEXT("SmokeTexture"), Mask);
+            Smoke->SetScalarParameterValue(TEXT("OpacityStrength"), 0.9f);
+            Smoke->SetVectorParameterValue(TEXT("SmokeTint"), FLinearColor(0.27f, 0.29f, 0.31f));
+            for (UStaticMeshComponent* Puff : SmokePuffs)
+            {
+                if (IsValid(Puff)) { Puff->SetMaterial(0, Smoke); }
+            }
+        }
+    }
     RefreshPresentation();
 
 

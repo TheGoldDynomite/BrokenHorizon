@@ -299,6 +299,39 @@ The current source already contains the weapon foundation. The next Codex
 slice should not recreate it; manual Blueprint/presentation review and the
 broader authored arsenal remain roadmap work.
 
+### Eastern Logistics Depot and shared First Light sites
+
+`ABHFirstLightSite` owns the on-demand geometry, overlap, local
+navigation bounds, sky, fog, dusk and night grading, pickup placement
+and temporary station creation for both sites. `BHFirstLightLayout.h`
+describes the parts. Both concrete actors choose their walkable floor,
+solid cover and decorative batches. Leaving a site removes its local
+presentation. The routes keep the original marker actors intact.
+
+For a solo First Light attack on Eastern Depot, `BHOperationRoute`
+selects the apron 10 m in front of `FirstLightRaidA`. The new route
+does not change raid orders. `ABHFirstLightDepot` provides the south
+gate, rail spur, freight lane and receiving bays. The director inserts
+the player 32 m south of the apron and places the guards near the bays.
+The gate case uses `ABHSectorResupplyStation` against the committed
+friendly staging sector. The order pays for insertion once. The case
+charges separately on interaction and closes on use or after the
+first wave. Schema 64 saves `bDepotResupplied` with the operation.
+
+The outer sentries use the guard option on
+`ABHEnemyAIController::SetHoldPosition`. They can evade explosives
+and return to their posts. The inner pair retains normal investigation
+and pursuit. `ABHTacticalSupportZone` assigns a shared soft alpha mask
+to the existing smoke material at runtime. Visibility still uses the
+same smoke radius and lifetime for both sides.
+
+`UBHWarSubsystem::ApplyMissionResult` and `ResolveContestedSectors`
+check for a counteroffensive on a change of ownership. When one side
+loses its last sector and neutral territory remains, the response
+can add local opposition and spend supply. `RecalculatePriority`
+also runs during load, station use and order changes. It must never
+replay the counteroffensive or its cost.
+
 ## Verified class inventory
 
 | System | Class/file | Owner | Inputs | Outputs/events | Assets/contracts | Status |

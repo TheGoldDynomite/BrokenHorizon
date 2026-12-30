@@ -1740,6 +1740,7 @@ void UBHWarSubsystem::ResolveContestedSectors(
     FRandomStream& RandomStream
 )
 {
+    bool bDisplacedOwner = false;
     for (FBHWarSectorState& Sector : SectorStates)
     {
         if (IsCommittedOperationSector(Sector.SectorID))
@@ -1794,6 +1795,7 @@ void UBHWarSubsystem::ResolveContestedSectors(
 
         if (bFriendlyCapture)
         {
+            bDisplacedOwner |= Sector.Owner == EBHWarFaction::Enemy;
             Sector.Owner = EBHWarFaction::Friendly;
             Sector.EnemyStrength *= 0.25f;
             Sector.EnemyGarrison = 0;
@@ -1809,6 +1811,7 @@ void UBHWarSubsystem::ResolveContestedSectors(
         }
         else if (bEnemyCapture)
         {
+            bDisplacedOwner |= Sector.Owner == EBHWarFaction::Friendly;
             Sector.Owner = EBHWarFaction::Enemy;
             Sector.FriendlyStrength *= 0.25f;
             Sector.FriendlyGarrison = 0;
@@ -1851,6 +1854,7 @@ void UBHWarSubsystem::ResolveContestedSectors(
             );
         }
     }
+    if (bDisplacedOwner) { EnsureContinuousConflict(); }
 }
 
 bool UBHWarSubsystem::ResolvePriorityMission(
@@ -2624,6 +2628,7 @@ bool UBHWarSubsystem::ApplyMissionResult(
             ? CommittedOperationEnemySourceSectorID
             : GetOperationEnemySource(SectorID, MissionType);
     FBHWarSectorState& Sector = SectorStates[SectorIndex];
+    const EBHWarFaction PreviousOwner = Sector.Owner;
     const float PreviousResponsePressure =
         Sector.EnemyResponsePressure;
     const float PreviousCivilianSupport =
@@ -3226,6 +3231,13 @@ bool UBHWarSubsystem::ApplyMissionResult(
         SimulationAccumulator = TurnProgress * GetCurrentSimulationIntervalSeconds();
     }
 
+    // Opening a counteroffensive spends supply and raises a garrison.
+    // Only a transfer of territory can displace the last owner. A save
+    // restore, order preview or supply transaction must not replay it.
+    if (PreviousOwner != EBHWarFaction::Neutral && Sector.Owner != PreviousOwner)
+    {
+        EnsureContinuousConflict();
+    }
     RecalculatePriority();
     BroadcastWarState();
     return true;
@@ -7431,8 +7443,6 @@ void UBHWarSubsystem::RecalculatePriority()
         return;
     }
 
-    EnsureContinuousConflict();
-
     if (HasCommittedOperation())
     {
         PrioritySectorID = CommittedOperationSectorID;
@@ -7668,13 +7678,14 @@ void UBHWarSubsystem::RecalculatePriority()
 
 void UBHWarSubsystem::EnsureContinuousConflict()
 {
-    if (SectorStates.IsEmpty())
+    if (IsCampaignResolved() || HasCommittedOperation())
     {
         return;
     }
 
     bool bHasFriendlySector = false;
     bool bHasEnemySector = false;
+    bool bHasNeutralSector = false;
 
     for (const FBHWarSectorState& Sector : SectorStates)
     {
@@ -7682,7 +7693,12 @@ void UBHWarSubsystem::EnsureContinuousConflict()
             Sector.Owner == EBHWarFaction::Friendly;
         bHasEnemySector |=
             Sector.Owner == EBHWarFaction::Enemy;
+        bHasNeutralSector |=
+            Sector.Owner == EBHWarFaction::Neutral;
     }
+
+    // Complete control is a terminal outcome, not a new encounter.
+    if (!bHasNeutralSector) { return; }
 
     if (bHasFriendlySector && !bHasEnemySector)
     {

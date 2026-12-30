@@ -475,12 +475,13 @@ bool ABHEnemyAIController::HasFollowTarget() const
 }
 
 void ABHEnemyAIController::SetHoldPosition(
-    const FVector& NewHoldLocation
+    const FVector& NewHoldLocation, bool bGuardPost
 )
 {
     ClearFollowTarget();
     HoldLocation = NewHoldLocation;
     bHoldingPosition = true;
+    bGuardingPost = bGuardPost;
     bHasHoldFacingYaw = false;
     ConsecutiveHoldMoveFailures = 0;
     NextHoldMoveTime = 0.0f;
@@ -488,7 +489,7 @@ void ABHEnemyAIController::SetHoldPosition(
     // A patrol or search request can still be moving the pawn when the
     // command arrives. Clearing bMoveRequested alone does not stop that path.
     const ABHEnemySoldier* Soldier = GetEnemySoldier();
-    if (IsValid(Soldier) && Soldier->GetCombatFaction() == EBHCombatFaction::Friendly &&
+    if (IsHoldingHere(Soldier) &&
         CurrentState != EBHEnemyAIState::EvadeExplosive && CurrentState != EBHEnemyAIState::Retreat &&
         CurrentState != EBHEnemyAIState::Dead)
     {
@@ -535,6 +536,7 @@ void ABHEnemyAIController::SetMoveAndHoldPosition(
 void ABHEnemyAIController::ClearHoldPosition()
 {
     bHoldingPosition = false;
+    bGuardingPost = false;
     HoldLocation = FVector::ZeroVector;
     HoldFacingYaw = 0.0f;
     bHasHoldFacingYaw = false;
@@ -2115,7 +2117,7 @@ void ABHEnemyAIController::UpdateFollowMovement()
 bool ABHEnemyAIController::IsHoldingHere(const ABHEnemySoldier* Soldier) const
 {
     return HasHoldPosition() && !bHasHoldFacingYaw && IsValid(Soldier) &&
-        Soldier->GetCombatFaction() == EBHCombatFaction::Friendly;
+        (bGuardingPost || Soldier->GetCombatFaction() == EBHCombatFaction::Friendly);
 }
 
 void ABHEnemyAIController::UpdateHoldMovement()

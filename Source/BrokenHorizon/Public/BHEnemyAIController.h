@@ -90,7 +90,7 @@ public:
     void ClearFollowTarget();
     bool HasFollowTarget() const;
     void SetFollowPassage(ABHDoor* Door, AActor* ReturnShelter = nullptr);
-    void SetHoldPosition(const FVector& NewHoldLocation);
+    void SetHoldPosition(const FVector& NewHoldLocation, bool bGuardPost = false);
     void SetMoveAndHoldPosition(
         const FVector& NewHoldLocation,
         float CommandYaw
@@ -265,6 +265,7 @@ private:
     bool bLoggedFactionEngagement = false;
     bool bWithdrawingForAmmunition = false;
     bool bHoldingPosition = false;
+    bool bGuardingPost = false;
     bool bHasHoldFacingYaw = false;
     int32 LastMoveResultCode = 0;
     int32 ConsecutiveHoldMoveFailures = 0;

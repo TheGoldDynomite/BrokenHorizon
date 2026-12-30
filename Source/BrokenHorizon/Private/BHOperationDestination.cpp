@@ -1,6 +1,7 @@
 #include "BHOperationDestination.h"
 
 #include "BHFirstLightBridge.h"
+#include "BHFirstLightDepot.h"
 #include "BHOperationSiteMarker.h"
 #include "BHSectorAnchor.h"
 #include "BHWarOperationRules.h"
@@ -130,6 +131,25 @@ FBHOperationDestination BHOperationRoute::Resolve(
                 Result.bAuthored = true;
                 Result.bDefendingCapturedCompound = true;
                 Result.Variation = TEXT("A_Counterattack");
+                return Result;
+            }
+        }
+    }
+
+    // The generic offset marker is the bridge itself. The depot apron
+    // shares the facility's world position with the authored raid, while
+    // retaining the attack's own forces, objective and reinforcement rules.
+    if (!Result.Anchor && bAlternate && Type == EBHWarPriorityType::Attack &&
+        SectorID == TEXT("EasternDepot") && World->GetNetMode() == NM_Standalone)
+    {
+        for (TActorIterator<ABHOperationSiteMarker> It(World); It; ++It)
+        {
+            if (ABHFirstLightDepot::Supports(**It))
+            {
+                Result.Center = ABHFirstLightDepot::ObjectiveFor(**It);
+                Result.bAuthored = true;
+                Result.bDepotAssault = true;
+                Result.Variation = TEXT("B_FreightYard");
                 return Result;
             }
         }

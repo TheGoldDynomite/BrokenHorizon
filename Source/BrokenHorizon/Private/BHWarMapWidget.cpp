@@ -794,6 +794,15 @@ FBHDeploymentTravelPreview BuildDeploymentTravelPreview(
         World, TargetSectorID, OperationType, Variation,
         PlayerLocation, Player->GetActorForwardVector());
 
+    if (Destination.bDepotAssault)
+    {
+        Preview.Route = NSLOCTEXT("BrokenHorizon", "DepotApproach",
+            "ROUTE B // EASTERN DEPOT // SOUTH GATE").ToString();
+        Preview.Text = NSLOCTEXT("BrokenHorizon", "DepotApproachPlan",
+            "32 M TO BAYS   /   RAIL OR FREIGHT   /   STAGING SUPPLY AT GATE").ToString();
+        return Preview;
+    }
+
     if (Destination.bDefendingCapturedBridge)
     {
         Preview.Route = NSLOCTEXT("BrokenHorizon", "SouthBridgeDefenseRoute",
