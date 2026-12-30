@@ -17,7 +17,7 @@ class UNavigationInvokerComponent;
 class UWorldPartitionStreamingSourceComponent;
 class UInputAction;
 class UInputMappingContext;
-class UInputComponent; 
+class UInputComponent;
 class UBHInteractionPromptWidget;
 class UBHObjectiveWidget;
 class UBHObjectiveComponent;
@@ -46,6 +46,7 @@ class ABHWarGameState;
 class ABHOpenWorldOperationDirector;
 class ABHSectorResupplyStation;
 class ABHFieldTransport;
+class ABHDoor;
 class ABHEnemySoldier;
 class ABHFragGrenade;
 class ABHSmokeGrenade;
@@ -860,10 +861,10 @@ protected:
         float VolumeMultiplier,
         float PitchMultiplier
     );
-    
+
     void EnsureInteractionPromptWidget();
     void UpdateInteractionPrompt();
-    
+
     void Interact();
     void HandleInteractPressed();
     void HandleInteractReleased();
@@ -1083,6 +1084,7 @@ protected:
     void RefreshSmokeGrenadeHUD();
 
     void UpdateOperationWaypointHUD();
+    FText GetAttackWaypointInstruction(const FBHActiveOperationSnapshot& Snapshot);
     void SynchronizeReplicatedOperationPresentation();
     bool ShouldBindActiveOperationSnapshotPresentation() const;
     void TryBindActiveOperationSnapshotPresentation();
@@ -1356,7 +1358,7 @@ protected:
     void HandleFirstPersonActionFinished();
     void UpdateFirstPersonPresentationOffsets(float DeltaTime);
     void UpdateInitialWorldStreaming(float DeltaTime);
-  
+
 
     UPROPERTY(
         VisibleAnywhere,
@@ -1894,7 +1896,7 @@ protected:
     TObjectPtr<UInputAction> SprintAction;
 
     UPROPERTY(
-        EditDefaultsOnly, 
+        EditDefaultsOnly,
         BlueprintReadOnly,
         Category = "Broken Horizon|Input")
     TObjectPtr<UInputAction> CrouchAction;
@@ -2520,6 +2522,8 @@ protected:
     FName LastPresentedOperationSectorID = NAME_None;
     uint8 LastPresentedOperationPhase = MAX_uint8;
     FName LastNotifiedOperationID = NAME_None;
+    FName AttackDoorOperationID = NAME_None;
+    TWeakObjectPtr<ABHDoor> AttackSecurityDoor;
     FName LastNotifiedOperationSectorID = NAME_None;
     uint8 LastNotifiedOperationPhase = MAX_uint8;
     int32 LastObservedWarEventTurn = INDEX_NONE;
@@ -2731,5 +2735,5 @@ protected:
     UFUNCTION()
     void OnRep_EngineeringInventory();
     FTimerHandle FirstPersonActionTimerHandle;
-  
+
 };

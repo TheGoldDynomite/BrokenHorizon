@@ -3,6 +3,9 @@
 #include "BHOperationSiteMarker.h"
 #include "BHSectorAnchor.h"
 #include "BHWarOperationRules.h"
+#include "BHWarSubsystem.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
 #include "EngineUtils.h"
 
 namespace
@@ -119,6 +122,30 @@ FBHOperationDestination BHOperationRoute::Resolve(
             : FVector(-Direction.Y, Direction.X, 0.0f) * 1400.0f;
     }
     return Result;
+}
+
+FString BHOperationRoute::FormatDistance(float DistanceCentimeters)
+{
+    if (DistanceCentimeters <= 0.0f) { return TEXT("0 M"); }
+    if (DistanceCentimeters < 100.0f) { return TEXT("<1 M"); }
+    return DistanceCentimeters < 100000.0f
+        ? FString::Printf(TEXT("%d M"), FMath::RoundToInt(DistanceCentimeters / 100.0f))
+        : FString::Printf(TEXT("%.1f KM"), DistanceCentimeters / 100000.0f);
+}
+
+FText BHOperationRoute::SectorLabel(const UWorld* World, FName SectorID)
+{
+    const UGameInstance* GameInstance = IsValid(World) ? World->GetGameInstance() : nullptr;
+    const UBHWarSubsystem* War = GameInstance ? GameInstance->GetSubsystem<UBHWarSubsystem>() : nullptr;
+    if (IsValid(War) && !SectorID.IsNone())
+    {
+        const FBHWarSectorState Sector = War->GetSectorState(SectorID);
+        if (Sector.SectorID == SectorID && !Sector.DisplayName.IsEmpty())
+        {
+            return Sector.DisplayName;
+        }
+    }
+    return FText::FromName(SectorID);
 }
 
 FText BHOperationRoute::Label(EBHWarPriorityType Type, int32 VariationIndex)

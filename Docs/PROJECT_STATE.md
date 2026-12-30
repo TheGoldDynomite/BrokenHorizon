@@ -3,6 +3,37 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Attack A approach and keycard on 2026-12-29
+
+In a fresh First Light campaign, `Tools/TestAttackDeployment.ps1` exercises
+the default Korona Crossroads attack through player-controller and Slate input
+in a rendered Editor game. It verifies a single commitment, one 10-supply
+charge from Western FOB (80 to 70), five authored defenders, a wave-one
+checkpoint, restored controls, walking around the roadblock, firing and
+collecting the admin keycard. The same active operation owns the entire run.
+The inventory contains `RedKeycard` and the pickup record contains
+`FirstLightRedKeycard`. Reloading that record is a separate check.
+
+`ABHCharacter::GetAttackWaypointInstruction` reads the First Light door lock
+and keycard ownership for Route A. `UBHCombatStatusWidget` shows the campaign
+sector name and objective distance in metres below 1 km. The rendered run
+showed the search instruction at 41 m and the security door instruction at
+38 m. `BHOperationRoute::FormatDistance` has automation coverage for nearby
+and long distances.
+
+The UE 5.9.0 Editor run of `Tools/Validate.ps1 -RequireTests` passed
+159 tests (nine with warnings) and change review. Both Unreal Python
+validators, `validate_attack_defense_gameplay.py` and
+`validate_war_mission_assignment.py`, passed. Local evidence includes
+`Saved/Logs/Codex/AutomationReport-20261229-195902/index.json` and the three
+screenshots in `Saved/TestUsers/Deployment_b61401faff5b42e486b3ad7779114151`.
+
+This is development-branch evidence through the pickup. The live playtest
+remains v0.0.2. The next step is to leave admin and verify the security
+door, its guidance after unlocking and the fight beyond. Two soldiers logged
+`BH_AI_NAVIGATION_FALLBACK` at deployment. Their route to the objective
+needs observation. The human PIE and multiplayer acceptance checks remain open.
+
 ## Attack A deployment on the development branch, 2026-12-29
 
 `UBHWarMapWidget` and `ABHOpenWorldOperationDirector` share the destination

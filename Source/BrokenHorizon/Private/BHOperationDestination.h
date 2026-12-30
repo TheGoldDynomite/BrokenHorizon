@@ -38,5 +38,7 @@ namespace BHOperationRoute
         const FVector& PlayerForward);
 
     void ApplyForceModifiers(FBHWarOperationForcePackage& Forces, int32 VariationIndex);
+    FString FormatDistance(float DistanceCentimeters);
+    FText SectorLabel(const UWorld* World, FName SectorID);
     FText Label(EBHWarPriorityType Type, int32 VariationIndex);
 }

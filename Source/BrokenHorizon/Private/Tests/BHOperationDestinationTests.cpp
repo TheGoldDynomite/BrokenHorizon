@@ -131,6 +131,26 @@ bool FBHOperationDestinationTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBHOperationDistanceTest,
+    "BrokenHorizon.Missions.OperationVariation.Distance",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FBHOperationDistanceTest::RunTest(const FString& Parameters)
+{
+    using BHOperationRoute::FormatDistance;
+    TestEqual(TEXT("Negative distance clamps to zero"), FormatDistance(-100.0f), FString(TEXT("0 M")));
+    TestEqual(TEXT("At the objective"), FormatDistance(0.0f), FString(TEXT("0 M")));
+    TestEqual(TEXT("Submeter distance remains distinct from arrival"), FormatDistance(99.0f), FString(TEXT("<1 M")));
+    TestEqual(TEXT("One meter boundary"), FormatDistance(100.0f), FString(TEXT("1 M")));
+    TestEqual(TEXT("Nearby objective does not round to zero kilometers"), FormatDistance(4900.0f), FString(TEXT("49 M")));
+    TestEqual(TEXT("Checkpoint distance in meters"), FormatDistance(6100.0f), FString(TEXT("61 M")));
+    TestEqual(TEXT("Fractional meters round to the nearest meter"), FormatDistance(6160.0f), FString(TEXT("62 M")));
+    TestEqual(TEXT("Below one kilometer"), FormatDistance(99900.0f), FString(TEXT("999 M")));
+    TestEqual(TEXT("One kilometer boundary"), FormatDistance(100000.0f), FString(TEXT("1.0 KM")));
+    TestEqual(TEXT("Distant objective uses one decimal place"), FormatDistance(154000.0f), FString(TEXT("1.5 KM")));
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBHOperationForceModifiersTest,
     "BrokenHorizon.Missions.OperationVariation.ForceModifiers",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

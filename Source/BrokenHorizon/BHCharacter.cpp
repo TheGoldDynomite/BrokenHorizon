@@ -1,5 +1,6 @@
 #include "BHCharacter.h"
 #include "Private/BHOperationPlacement.h"
+#include "Private/BHOperationDestination.h"
 #include "Private/BHDefenseAMultiplayerTest.h"
 
 // Strategic map input contract: EKeys::M,
@@ -1458,7 +1459,7 @@ void ABHCharacter::SetupPlayerInputComponent(
             this,
             &ABHCharacter::Look);
     }
-    
+
     if (JumpAction)
     {
         UE_LOG(LogTemp, Warning, TEXT("JumpAction is assigned"));
@@ -1624,7 +1625,7 @@ void ABHCharacter::SetupPlayerInputComponent(
             &ABHCharacter::ToggleProne
         );
     }
-    
+
      if (InteractAction)
     {
         EnhancedInputComponent->BindAction(
@@ -5017,11 +5018,40 @@ void ABHCharacter::SynchronizeReplicatedOperationPresentation()
                         "SHARED OPERATION ACTIVE\n\n"
                         "Support friendly forces in {0}."
                     ),
-                FText::FromName(Snapshot.SectorID)
+                BHOperationRoute::SectorLabel(GetWorld(), Snapshot.SectorID)
             ),
             EBHNotificationPriority::High
         );
     }
+}
+
+FText ABHCharacter::GetAttackWaypointInstruction(const FBHActiveOperationSnapshot& Snapshot)
+{
+    // The operation replaces the tutorial objective list. Keep the authored
+    // access route visible while the checkpoint door is actually locked.
+    if (Snapshot.OperationState.OperationVariationIndex == 0)
+    {
+        if (AttackDoorOperationID != Snapshot.OperationID)
+        {
+            AttackDoorOperationID = Snapshot.OperationID;
+            AttackSecurityDoor.Reset();
+            for (TActorIterator<ABHDoor> It(GetWorld()); It; ++It)
+            {
+                if (It->GetPersistenceID() == FName(TEXT("FirstLightSecurityDoor")))
+                {
+                    AttackSecurityDoor = *It;
+                    break;
+                }
+            }
+        }
+        if (AttackSecurityDoor.IsValid() && !AttackSecurityDoor->IsUnlocked())
+        {
+            return HasKeycard(FName(TEXT("RedKeycard")))
+                ? NSLOCTEXT("BrokenHorizon", "AttackUnlockSecurity", "USE THE KEYCARD AT THE SECURITY DOOR BEHIND ADMIN")
+                : NSLOCTEXT("BrokenHorizon", "AttackFindAccess", "FIND THE KEYCARD IN ADMIN PAST THE ROADBLOCK");
+        }
+    }
+    return NSLOCTEXT("BrokenHorizon", "AttackClearSite", "CLEAR HOSTILES FROM THE OBJECTIVE");
 }
 
 void ABHCharacter::UpdateOperationWaypointHUD()
@@ -5133,7 +5163,7 @@ void ABHCharacter::UpdateOperationWaypointHUD()
             EBHActiveOperationPhase::Approach
         : OpenWorldOperationDirector->IsOperationActivated();
     const FText SectorDisplayName = bSnapshotHasWaypoint
-        ? FText::FromName(OperationSnapshot.SectorID)
+        ? BHOperationRoute::SectorLabel(GetWorld(), OperationSnapshot.SectorID)
         : OpenWorldOperationDirector->GetSectorDisplayName();
     FText OperationStatusText;
 
@@ -5272,12 +5302,14 @@ void ABHCharacter::UpdateOperationWaypointHUD()
             break;
         default:
             OperationStatusText = FText::Format(
-                NSLOCTEXT(
-                    "BrokenHorizon",
-                    "ReplicatedOperationCombatDetailed",
-                    "{0} // WAVE {1}/{2}\n"
-                    "HOSTILES {3} // LOSSES {4} // SUPPORT {5}/{6}"
-                ),
+                OperationSnapshot.OperationType == EBHWarPriorityType::Attack
+                    ? NSLOCTEXT("BrokenHorizon", "AttackCombatWaypoint",
+                        "{0} // ROUTE {7} // WAVE {1}/{2}\n"
+                        "{8}\n"
+                        "HOSTILES {3} // ENEMY LOSSES {4} // SUPPORT {5}/{6}")
+                    : NSLOCTEXT("BrokenHorizon", "ReplicatedOperationCombatDetailed",
+                        "{0} // WAVE {1}/{2}\n"
+                        "HOSTILES {3} // LOSSES {4} // SUPPORT {5}/{6}"),
                 OperationLabel,
                 FText::AsNumber(CurrentWave),
                 FText::AsNumber(TotalWaveCount),
@@ -5304,7 +5336,12 @@ void ABHCharacter::UpdateOperationWaypointHUD()
                         0,
                         ReplicatedOperationState.FriendlySupportCount
                     )
-                )
+                ),
+                FText::FromString(ReplicatedOperationState.OperationVariationIndex == 1
+                    ? TEXT("B") : TEXT("A")),
+                OperationSnapshot.OperationType == EBHWarPriorityType::Attack
+                    ? GetAttackWaypointInstruction(OperationSnapshot)
+                    : FText::GetEmpty()
             );
             break;
         }
@@ -7259,7 +7296,7 @@ void ABHCharacter::UpdateInteractionPrompt()
     {
         InteractionPromptWidget->ClearInteractionText();
     }
-} 
+}
 
 void ABHCharacter::HandleInteractPressed()
 {

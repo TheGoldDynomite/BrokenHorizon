@@ -370,9 +370,11 @@ def _validate_source_contract():
     _require_fragments(
         "Source/BrokenHorizon/Private/BHCombatStatusWidget.cpp",
         (
-            "if (OperationStatusText.IsEmpty())",
-            '"OPERATION // %s // %.1f KM%s\\n"',
-            '"ACTIVE OP // %s // %.1f KM%s\\n%s"',
+            "BHOperationRoute::FormatDistance(OperationDistanceCentimeters)",
+            'bOperationWaypointActive ? TEXT("ACTIVE OP") : TEXT("OPERATION")',
+            "*Distance, *TravelLabel",
+            "if (!OperationStatusText.IsEmpty())",
+            "WaypointLabel += OperationStatusText.ToString();",
         ),
     )
 

@@ -1,5 +1,6 @@
 #include "BHCombatStatusWidget.h"
 #include "BHDefenseAMultiplayerTest.h"
+#include "BHOperationDestination.h"
 
 #include "BHUIStyle.h"
 #include "BHUserSettingsSubsystem.h"
@@ -231,9 +232,21 @@ int32 DrawOperationWaypoint(
     const float TextX = SafeInset.X + 18.0f;
     const float TextWidth = FMath::Max(1.0f, FMath::Min(680.0f, FMath::Min(
         (WidgetSize.X - 2.0f * SafeInset.X) * 0.58f, HealthLaneLeft - 24.0f - TextX)));
-    const FWrappedHUDText Wrapped = WrapHUDText(Label, Font, TextWidth);
+    const float PaintScale = Geometry.GetAccumulatedLayoutTransform().GetScale();
+    const FWrappedHUDText Wrapped = WrapHUDText(Label, Font, TextWidth, PaintScale, PaintScale);
+    const FVector2D TextPosition(TextX, MarkerY + 28.0f);
+    const FVector2D Padding(16.0f, 10.0f);
+    const FVector2D PanelPosition = TextPosition - Padding;
+    const FVector2D PanelSize = FVector2D(Wrapped.MeasuredWidth, Wrapped.Height()) + Padding * 2.0f;
+    const FSlateBrush* Brush = FCoreStyle::Get().GetBrush(TEXT("WhiteBrush"));
+    FSlateDrawElement::MakeBox(DrawElements, LayerId,
+        Geometry.ToPaintGeometry(PanelSize, FSlateLayoutTransform(PanelPosition)),
+        Brush, ESlateDrawEffect::None, FLinearColor(0.016f, 0.026f, 0.028f, 0.90f));
+    FSlateDrawElement::MakeBox(DrawElements, LayerId,
+        Geometry.ToPaintGeometry(FVector2D(4.0f, PanelSize.Y), FSlateLayoutTransform(PanelPosition)),
+        Brush, ESlateDrawEffect::None, FLinearColor(1.0f, 0.66f, 0.12f, 1.0f));
     DrawWrappedHUDText(Geometry, DrawElements, LayerId + 1, Wrapped,
-        FVector2D(TextX, MarkerY + 28.0f), Font, FLinearColor(1.0f, 0.72f, 0.20f, 0.98f));
+        TextPosition, Font, FLinearColor(1.0f, 0.82f, 0.40f, 1.0f));
 
     return LayerId + 1;
 }
@@ -2005,7 +2018,7 @@ int32 UBHCombatStatusWidget::NativePaint(
 
     if (bOperationWaypointVisible)
     {
-        FString WaypointLabel;
+        const FString Distance = BHOperationRoute::FormatDistance(OperationDistanceCentimeters);
         const FString TravelLabel =
             bOperationTravelEstimateVisible
                 ? FString::Printf(
@@ -2019,63 +2032,30 @@ int32 UBHCombatStatusWidget::NativePaint(
                 )
                 : FString();
 
-        if (OperationStatusText.IsEmpty())
+        FString WaypointLabel = FString::Printf(
+            TEXT("%s // %s // %s%s"),
+            bOperationWaypointActive ? TEXT("ACTIVE OP") : TEXT("OPERATION"),
+            *OperationSectorDisplayName.ToString().ToUpper(), *Distance, *TravelLabel);
+        if (!OperationStatusText.IsEmpty())
         {
-            WaypointLabel = FString::Printf(
-                TEXT("OPERATION // %s // %.1f KM%s"),
-                *OperationSectorDisplayName.ToString(),
-                OperationDistanceCentimeters / 100000.0f,
-                *TravelLabel
-            );
-        }
-        else if (bOperationFuelShortfall)
-        {
-            WaypointLabel = FString::Printf(
-                TEXT(
-                    "OPERATION // %s // %.1f KM%s\n"
-                    "FUEL SHORTFALL // RANGE %.1f KM // RESUPPLY%s"
-                ),
-                *OperationSectorDisplayName.ToString(),
-                OperationDistanceCentimeters / 100000.0f,
-                *TravelLabel,
-                OperationEstimatedRangeKilometers,
-                bOperationArrivalDeadlineRisk
-                    ? TEXT("\nLATE ARRIVAL RISK // CHANGE VEHICLE OR ROUTE")
-                    : TEXT("")
-            );
-        }
-        else if (bOperationArrivalDeadlineRisk)
-        {
-            WaypointLabel = FString::Printf(
-                TEXT(
-                    "OPERATION // %s // %.1f KM%s\n"
-                    "LATE ARRIVAL RISK // ETA EXCEEDS WINDOW\n%s"
-                ),
-                *OperationSectorDisplayName.ToString(),
-                OperationDistanceCentimeters / 100000.0f,
-                *TravelLabel,
-                *OperationStatusText.ToString()
-            );
-        }
-        else if (bOperationWaypointActive)
-        {
-            WaypointLabel = FString::Printf(
-                TEXT("ACTIVE OP // %s // %.1f KM%s\n%s"),
-                *OperationSectorDisplayName.ToString(),
-                OperationDistanceCentimeters / 100000.0f,
-                *TravelLabel,
-                *OperationStatusText.ToString()
-            );
-        }
-        else
-        {
-            WaypointLabel = FString::Printf(
-                TEXT("OPERATION // %s // %.1f KM%s\n%s"),
-                *OperationSectorDisplayName.ToString(),
-                OperationDistanceCentimeters / 100000.0f,
-                *TravelLabel,
-                *OperationStatusText.ToString()
-            );
+            if (bOperationFuelShortfall)
+            {
+                WaypointLabel += TEXT("\n");
+                WaypointLabel += FString::Printf(
+                    TEXT("FUEL SHORTFALL // RANGE %.1f KM // RESUPPLY%s"),
+                    OperationEstimatedRangeKilometers,
+                    bOperationArrivalDeadlineRisk
+                        ? TEXT("\nLATE ARRIVAL RISK // CHANGE VEHICLE OR ROUTE") : TEXT(""));
+            }
+            else
+            {
+                if (bOperationArrivalDeadlineRisk)
+                {
+                    WaypointLabel += TEXT("\nLATE ARRIVAL RISK // ETA EXCEEDS WINDOW");
+                }
+                WaypointLabel += TEXT("\n");
+                WaypointLabel += OperationStatusText.ToString();
+            }
         }
 
         MaxLayer = DrawOperationWaypoint(

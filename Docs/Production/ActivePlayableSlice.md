@@ -252,3 +252,20 @@ its route label. During the operation, after death and respawn, confirm the deat
 screen clears, HUD and movement/look/fire work again, the character is standing
 on ground, and the same operation continues. Then continue the original full
 Attack A acceptance steps through completion/debrief/next deployment.
+
+## Korona Crossroads approach - 2026-12-29
+
+`Tools/TestAttackDeployment.ps1` reached the first-wave access card by
+simulating normal controller and Slate input in a rendered Editor game.
+It starts First Light with an isolated profile, opens the map with M and
+uses Enter once. No operation fixture commits or chooses a route. The player
+walks to the right of the center roadblock, fires, enters admin and collects
+the red keycard with F. See `Docs/TEST_MATRIX.md` for pass criteria.
+
+For the next single-player PIE check, select Attack Korona Crossroads on
+Route A. Confirm the waypoint shows the search instruction until pickup.
+Exit admin and go around the building to the security door. With the red
+keycard, press F and check that the door opens and the objective changes to
+clearing hostiles. Test the approach to the garrison, then continue the
+existing combat, debrief and next-deployment walkthrough. Check the two
+support soldiers for pathfinding delays near the starting shelter.

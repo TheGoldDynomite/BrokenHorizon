@@ -23,6 +23,26 @@ For the startup notification, run First Light at both resolutions with
 log for `ValidateLineLayout` and ensure there are no matches. The review mode
 uses a sample North Pass message independent of the campaign selection.
 
+## Korona Crossroads Attack A through game input
+
+    .\Tools\BuildEditor.ps1
+    .\Tools\TestAttackDeployment.ps1
+
+Use the same optional `-EngineRoot` on both commands. This separate rendered
+check runs First Light with a fresh `Saved/TestUsers/Deployment_<guid>`
+directory and matching save suffix. The development command
+`BH.TestAttackDeployment` sends M to the player controller and Enter to the
+focused Slate widget. It uses D and W to pass the roadblock, fires, then
+uses A and W to enter admin and F to pick up the red keycard.
+It requires the default campaign selection, a single active director,
+restored controls, grounded movement to within 50 m, spent ammunition, the
+inventory and pickup IDs, and the same operation. The script checks the single
+supply charge, authored garrison and first-wave checkpoint. Inspect
+`Deployment.png`, `Combat.png` and `Access.png` in that test directory.
+Check for the sector name, remaining metres and the change from finding the
+keycard to using it at security. This test stops during wave one. Physical input,
+mission completion and the debrief still require the separate PIE walkthrough.
+
 ## NorthPass Attack A respawn
 
 After building the Development Editor, run this standalone check separately

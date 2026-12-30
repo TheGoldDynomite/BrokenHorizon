@@ -201,15 +201,11 @@ bool ABHOpenWorldOperationDirector::StartOperation(
                 "BrokenHorizon",
                 "OpenWorldOperationAssigned",
                 "OPERATION ASSIGNED // {0}\n\n"
-                "Travel to the marked sector. Distance: {1} km.\n"
+                "Travel to the marked sector. Distance: {1}.\n"
                 "Mobilization window: {2} minutes."
             ),
-            FText::FromName(SectorID),
-            FText::AsNumber(
-                FMath::RoundToFloat(
-                    PlayerDistance / 10000.0f
-                ) / 10.0f
-            ),
+            GetSectorDisplayName(),
+            FText::FromString(BHOperationRoute::FormatDistance(PlayerDistance)),
             FText::AsNumber(
                 FMath::Max(
                     1,
@@ -255,7 +251,7 @@ FText ABHOpenWorldOperationDirector::GetSectorDisplayName() const
 {
     return IsValid(SectorAnchor)
         ? SectorAnchor->GetSectorDisplayName()
-        : FText::FromName(SectorID);
+        : BHOperationRoute::SectorLabel(GetWorld(), SectorID);
 }
 
 FText ABHOpenWorldOperationDirector::GetOperationStatusText() const
@@ -624,12 +620,14 @@ FText ABHOpenWorldOperationDirector::GetOperationStatusText() const
     else
     {
         TacticalStatus = FText::Format(
-            NSLOCTEXT(
-                "BrokenHorizon",
-                "OpenWorldOperationHUDStatus",
-                "{0} // {1} THREAT // WAVE {2}/{3}\n"
-                "HOSTILES {4} // ROUTED {5} // SUPPORT {6}/{7}"
-            ),
+            OperationType == EBHWarPriorityType::Attack
+                ? NSLOCTEXT("BrokenHorizon", "OpenWorldAttackCombat",
+                    "{0} // {1} THREAT // WAVE {2}/{3}\n"
+                    "CLEAR HOSTILES FROM THE OBJECTIVE\n"
+                    "HOSTILES {4} // ROUTED {5} // SUPPORT {6}/{7}")
+                : NSLOCTEXT("BrokenHorizon", "OpenWorldOperationHUDStatus",
+                    "{0} // {1} THREAT // WAVE {2}/{3}\n"
+                    "HOSTILES {4} // ROUTED {5} // SUPPORT {6}/{7}"),
             OperationLabel,
             ThreatLabel,
             FText::AsNumber(CurrentWave),
@@ -1909,7 +1907,7 @@ void ABHOpenWorldOperationDirector::ActivateOperation()
                     "Expected enemy waves: {2}.\n"
                     "Friendly support: {1}."
             ),
-            FText::FromName(SectorID),
+            GetSectorDisplayName(),
             FText::AsNumber(EffectiveFriendlySupportCount),
             FText::AsNumber(
                 OperationType == EBHWarPriorityType::Defend
