@@ -3,6 +3,52 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Saved solo recovery on 2026-12-30
+
+`ABHCharacter::RespawnAfterDeath` now keeps worn armor and remaining
+medical supplies during an active solo First Light bridge, depot or
+pass order. A successful insertion checkpoints the player and displays
+**REDEPLOYED // CHECKPOINT SAVED**. A refused write produces a warning.
+Health recovers and wounds clear. No resupply, new order or extra turn
+is issued. The original compound and network paths keep their existing
+behavior. No Editor setup or save migration is needed.
+
+`Tools/TestNorthPass.ps1 -FromRadio Defense_68021b7a10e645d5b37fe289f7c3eeb8 -ThroughRecovery`
+first reproduced the problem in `Defense_37a9271745334fca83a4c66cfc2d18b4`.
+The player respawned 36 m from the mast with 100 armor, three dressings
+and two medkits. The primary still placed the player at the radio with
+78.55 health, 89.75 armor, one dressing and one medkit.
+
+On the updated build `Defense_1f4b52ce7ead4d1a880bcfce47ce99d7` recorded
+the death screen and input lock, then its removal, normal movement and
+100 health on the original order. Both the player and primary retained
+89.75 armor, 20/121 rounds and one of each medical item at the 36 m
+insertion. `Defense_1364edfecc2841588c6b31e413444e7a` restored the
+same position from that primary, walked back through the right lane
+and transmitted once. The eight-second hold and 35.70 staging supply
+survived. The final shelter restart in `Defense_507125a589c44f65986ad6be1ad49b11`
+retained 700 merit, a rifleman at 16 HP and a scout at 7 HP.
+
+The second run started at `Defense_72d4e6f223674a6c99c100e375014410`.
+`Defense_eb7fb59ef80849c380844a93c754e40c` recovered with zero dressings,
+one medkit and 87.50 armor. `Defense_24f89ffcf17f473caf1b41c89a364432`
+restored the 36 m insertion with 48.70 staging supply and transmitted.
+`Defense_fae410f098ff45e9bbfa9e4cf6721d47` restored both scouts,
+19/155 rounds, zero dressings and 692 merit at home. The original
+50 m Attack A recovery passed in `Attack_d42385f4533d4132993f86404169a1fd`.
+
+The controlled death used test damage at the held radio. Mid-combat
+deaths at the bridge and depot, a refused recovery write, interactive
+PIE and network play remain unverified.
+
+`BuildEditor.ps1` and `Validate.ps1 -RequireTests` passed on UE
+5.9.0. `AutomationReport-20261230-111349` recorded 176 passes,
+the same nine warnings by test case and no failures or skips.
+Attack/defense, assignment, ballistics and tactical AI checks passed.
+The remaining access gap is the title screen. Its campaign buttons
+currently host a network game on the world map. These solo checks
+opened First Light directly.
+
 ## Returning the squad to Korona on 2026-12-30
 
 After an acknowledged solo victory on an isolated First Light site,
@@ -69,8 +115,6 @@ in the same nine cases as the baseline. The attack/defense, mission
 assignment, enemy ballistics and tactical AI commandlets passed.
 These checks used rendered standalone games and isolated profiles
 for the campaign. Interactive PIE and multiplayer remain unverified.
-The next check is a solo death, redeployment and restart during
-a paid order before the player transmits from North Pass.
 
 ## North Pass and campaign victory on 2026-12-30
 

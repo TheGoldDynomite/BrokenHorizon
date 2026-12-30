@@ -390,7 +390,7 @@ public:
 
     void PresentSharedOperationDebrief(const FText& Message);
     FText GetMissionCompleteMessage() const;
-    bool ApplyRapidOperationRedeployment();
+    bool ApplyRapidOperationRedeployment(bool bAnnounceArrival = true);
 
     UFUNCTION(BlueprintCallable, Category = "Game Shell")
     bool RestartCheckpoint();

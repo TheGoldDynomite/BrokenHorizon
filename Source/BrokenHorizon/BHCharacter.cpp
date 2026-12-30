@@ -13547,7 +13547,7 @@ bool ABHCharacter::CanEnterCooperativeCasualty(
         !bAlreadyDownedThisLife;
 }
 
-bool ABHCharacter::ApplyRapidOperationRedeployment()
+bool ABHCharacter::ApplyRapidOperationRedeployment(bool bAnnounceArrival)
 {
     if (!IsValid(OpenWorldOperationDirector))
     {
@@ -13576,9 +13576,12 @@ bool ABHCharacter::ApplyRapidOperationRedeployment()
         GetController()->SetControlRotation(InsertionRotation);
     }
     const float DistanceMeters = FVector::Dist2D(GetActorLocation(), OperationCenter) / 100.0f;
-    ShowStatusNotification(FText::Format(NSLOCTEXT(
-        "BrokenHorizon", "RapidOperationRedeploymentGrounded",
-        "RAPID REDEPLOYMENT // {0}m from active operation"), FText::AsNumber(FMath::RoundToInt(DistanceMeters))));
+    if (bAnnounceArrival)
+    {
+        ShowStatusNotification(FText::Format(NSLOCTEXT(
+            "BrokenHorizon", "RapidOperationRedeploymentGrounded",
+            "RAPID REDEPLOYMENT // {0}m from active operation"), FText::AsNumber(FMath::RoundToInt(DistanceMeters))));
+    }
     UE_LOG(LogTemp, Display,
         TEXT("BH_OPERATION_RAPID_REDEPLOYMENT result=success distance_m=%.1f location=%s center=%s"),
         DistanceMeters, *GetActorLocation().ToCompactString(), *OperationCenter.ToCompactString());
@@ -17903,9 +17906,20 @@ void ABHCharacter::RespawnAfterDeath()
     bHasEnteredPlayerCasualtyThisLife = false;
     PlayerBleedOutDeadline = 0.0f;
 
+    const bool bContinueSiteOrder = GetNetMode() == NM_Standalone && bRuntimeWarOperation &&
+        IsValid(OpenWorldOperationDirector) && OpenWorldOperationDirector->UsesFirstLightSite() &&
+        OpenWorldOperationDirector->IsOperationActivated() && OpenWorldOperationDirector->IsOperationInProgress();
     if (IsValid(InjuryComponent))
     {
-        InjuryComponent->ResetInjuries();
+        if (bContinueSiteOrder)
+        {
+            // Clear wounds without replacing a used medical kit or repairing armor.
+            InjuryComponent->RestorePersistentInjuryState(false, 0.0f, false, false);
+        }
+        else
+        {
+            InjuryComponent->ResetInjuries();
+        }
     }
 
     if (IsValid(HealthComponent))
@@ -17945,8 +17959,22 @@ void ABHCharacter::RespawnAfterDeath()
             PlayerController->SetIgnoreMoveInput(false);
             PlayerController->SetIgnoreLookInput(false);
         }
-        const bool bRedeployed = ApplyRapidOperationRedeployment();
+        // On a solo site report arrival and checkpoint status together.
+        const bool bRedeployed = ApplyRapidOperationRedeployment(!bContinueSiteOrder);
         ClientCompleteFieldRespawn();
+        if (bRedeployed && bContinueSiteOrder)
+        {
+            // A held radio or an already serviced station may be the last
+            // checkpoint for this order. Resume from the safe insertion.
+            const bool bSaved = IsValid(SaveSubsystem) && SaveSubsystem->SaveProgressForCharacter(this);
+            UE_LOG(LogTemp, Display, TEXT("BH_OPERATION_RECOVERY_CHECKPOINT sector=%s saved=%d"),
+                *AssignedWarSectorID.ToString(), bSaved);
+            ShowStatusNotificationWithAudioCue(
+                bSaved ? NSLOCTEXT("BrokenHorizon", "RedeploymentSaved", "REDEPLOYED // CHECKPOINT SAVED")
+                       : NSLOCTEXT("BrokenHorizon", "RedeploymentUnsaved", "REDEPLOYED // NEW POSITION COULD NOT BE SAVED"),
+                EBHNotificationPriority::Critical,
+                bSaved ? EBHNotificationAudioCue::QuietConfirmation : EBHNotificationAudioCue::StrategicWarning);
+        }
         if (!bRedeployed)
         {
             ShowStatusNotification(NSLOCTEXT(

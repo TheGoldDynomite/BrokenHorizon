@@ -17,6 +17,10 @@ param(
     [Parameter(Mandatory = $true, ParameterSetName = 'Home')]
     [ValidatePattern('^Defense_[a-fA-F0-9]{32}$')]
     [string]$FromHome,
+    [Parameter(ParameterSetName = 'NewOrder')]
+    [Parameter(ParameterSetName = 'Combat')]
+    [Parameter(ParameterSetName = 'Transmit')]
+    [switch]$ThroughRecovery,
     [string]$ProjectRoot,
     [string]$EngineRoot
 )
@@ -54,7 +58,7 @@ function Get-BHPassState {
         }
         $waves = [int]$Matches[1]
     }
-    elseif ($Stage -in 'radio','radio_restored') {
+    elseif ($Stage -in 'radio','radio_restored','recovered') {
         if ($fields -notmatch 'living=0 .*progress=8\.00 ready=1 ') { throw "Radio unavailable at $Stage in $Log" }
     }
     elseif ($Stage -eq 'sixth') {
@@ -78,7 +82,7 @@ function Get-BHPassState {
     } | Sort-Object)
     # A casualty on the active radio checkpoint may still have an incapacitated record.
     if ($inventory.Count -ne 1 -or $roster.Count -lt $count -or $roster.Count -gt 2 -or
-        ($Stage -notin 'radio','radio_restored' -and $roster.Count -ne $count)) {
+        ($Stage -notin 'radio','radio_restored','recovered' -and $roster.Count -ne $count)) {
         throw "Incomplete loadout at $Stage in $Log"
     }
     $kit = $inventory[0] + ' ' + ($roster -join ' ')
@@ -98,7 +102,7 @@ function Get-BHShelterSectors {
 }
 
 function Invoke-BHPassPhase {
-    param([string]$Source, [ValidateSet('Enter','Fight','Transmit','Report','Epilogue','Home')][string]$Phase)
+    param([string]$Source, [ValidateSet('Enter','Fight','Recover','Transmit','Report','Epilogue','Home')][string]$Phase)
 
     if ($Source -notmatch $profilePattern) { throw 'An isolated campaign profile is required' }
     # Only an isolated test profile can be used as input. A fresh directory
@@ -132,6 +136,11 @@ function Invoke-BHPassPhase {
             $frames = @('Resume','Approach','Smoke','Flank','Hold','Radio')
             $detail = 'north_pass_radio_ready'
         }
+        'Recover' {
+            $arguments += @('-BHNorthPassRecovery','-seconds=120')
+            $frames = @('RadioRestored','Death','Recovered')
+            $detail = 'north_pass_recovered'
+        }
         'Transmit' {
             $arguments += @('-BHNorthPassTransmit','-seconds=120')
             $frames = @('RadioRestored','Transmit','Victory')
@@ -157,7 +166,7 @@ function Invoke-BHPassPhase {
     $run = Start-BHProcessWithTimeout -FilePath $editor -Arguments $arguments -TimeoutMinutes 5 -StdOutPath "$prefix.stdout.log" -StdErrPath "$prefix.stderr.log"
     Write-Host ('"{0}" {1}' -f $editor, $run.ArgumentLine)
     if ($run.TimedOut) { throw "Timed out during $Phase. See $log" }
-    $events = @(Select-String -LiteralPath $log -Pattern 'BH_TEST_NORTH_PASS |BH_PASS_SITE |BH_SHELTER_RETURN |BH_SMOKE_THROWN |BH_SMOKE_GRENADE_EXPLODED |BH_PASS_RESUPPLY |BH_PASS_RADIO_READY |BH_PASS_TRANSMITTED |BH_CAMPAIGN_EPILOGUE_ENTERED |BH_WAR_EVENT .*type=CampaignVictory |BH_WAR_OPERATION_COMMITTED |BH_CHECKPOINT_LOAD_FINISHED |BH_OPERATION_(RAPID_INSERTION|SUPPLY_COMMITTED|OBJECTIVE_SECURED|RESULT_CHECKPOINT_SAVED|CASUALTIES_APPLIED|FORCE_SHORTFALL|UNIT_SPAWN_EXHAUSTED)|Mission victory applied to war sector |: Error:|Fatal error:|Ensure condition failed:|M_BH_.*missing usage flag InstancedStaticMeshes' |
+    $events = @(Select-String -LiteralPath $log -Pattern 'BH_TEST_NORTH_PASS |BH_PASS_SITE |BH_SHELTER_RETURN |BH_SMOKE_THROWN |BH_SMOKE_GRENADE_EXPLODED |BH_PASS_RESUPPLY |BH_PASS_RADIO_READY |BH_PASS_TRANSMITTED |BH_CAMPAIGN_EPILOGUE_ENTERED |BH_WAR_EVENT .*type=CampaignVictory |BH_WAR_OPERATION_COMMITTED |BH_CHECKPOINT_LOAD_FINISHED |BH_OPERATION_(RAPID_INSERTION|RAPID_REDEPLOYMENT|RECOVERY_CHECKPOINT|SUPPLY_COMMITTED|OBJECTIVE_SECURED|RESULT_CHECKPOINT_SAVED|CASUALTIES_APPLIED|FORCE_SHORTFALL|UNIT_SPAWN_EXHAUSTED)|Mission victory applied to war sector |: Error:|Fatal error:|Ensure condition failed:|M_BH_.*missing usage flag InstancedStaticMeshes' |
         ForEach-Object { $_.Line })
     $events -notmatch 'phase=(sample|search|aim|guard|ally) ' | ForEach-Object { Write-Host $_ }
     $result = @($events -match 'BH_TEST_NORTH_PASS result=')
@@ -175,7 +184,12 @@ function Invoke-BHPassPhase {
         'BH_OPERATION_CASUALTIES_APPLIED ', 'BH_WAR_EVENT .*type=CampaignVictory ') {
         if (@($events -match $marker).Count -ne [int]($Phase -eq 'Transmit')) { throw "Unexpected count for $marker in $log" }
     }
-    if (@($events -match 'BH_PASS_RADIO_READY ').Count -ne [int]($Phase -in 'Fight','Transmit')) {
+    foreach ($marker in 'BH_OPERATION_RAPID_REDEPLOYMENT ', 'BH_OPERATION_RECOVERY_CHECKPOINT ', 'phase=dead ') {
+        if (@($events -match $marker).Count -ne [int]($Phase -eq 'Recover')) {
+            throw "Unexpected count for $marker in $log"
+        }
+    }
+    if (@($events -match 'BH_PASS_RADIO_READY ').Count -ne [int]($Phase -in 'Fight','Recover','Transmit')) {
         throw "Incorrect radio availability in $log"
     }
     if ($Phase -in 'Transmit','Report','Epilogue') {
@@ -228,9 +242,31 @@ function Invoke-BHPassPhase {
                  !($events -match 'phase=flank lane=right grounded=1 ') -or
                 !($events -match 'phase=kill actor=\S+ .*marker=1')) { throw "Missing approach, combat or checkpoint hold in $log" }
         }
+        'Recover' {
+            $first = Get-BHPassState $events radio_restored $log
+            $last = Get-BHPassState $events recovered $log
+            # Only player health resets. The armor field anchors this change
+            # to the player's inventory so a surviving ally cannot be healed.
+            $restored = $first.Signature -replace ' health=[0-9.]+ armor=', ' health=100.00 armor='
+            $sequence = 'BH_PASS_RADIO_READY restored=1 .*phase=radio_restored .*phase=dead .*controls=0 depleted=[01] overlay=1' +
+                '.*BH_OPERATION_RAPID_REDEPLOYMENT result=success distance_m=36\.0 ' +
+                '.*BH_OPERATION_RECOVERY_CHECKPOINT sector=NorthPass saved=1' +
+                '.*phase=reinsertion stage=recovered distance_m=36\.0 grounded=1 controls=1 saved=1 health=100\.00 overlay=0'
+            if ($restored -cne $last.Signature -or ($events -join ' ') -notmatch $sequence) {
+                throw "The recovered position, squad, equipment or paid order did not persist in $log"
+            }
+        }
         'Transmit' {
             $first = Get-BHPassState $events radio_restored $log
             $last = Get-BHPassState $events victory $log
+            if ($ThroughRecovery -or ($events -match 'phase=reinsertion stage=radio_restored ')) {
+                $frames += 'ReturnLane'
+                $sequence = 'phase=reinsertion stage=radio_restored distance_m=36\.0 grounded=1 controls=1 saved=1 health=100\.00 overlay=0' +
+                    '.*phase=radio_walk grounded=1 screen=1 .*phase=transmit actor='
+                if (($events -join ' ') -notmatch $sequence -or ($events -match 'BH_SMOKE_THROWN ')) {
+                    throw "The recovered operator did not return on foot from the saved insertion in $log"
+                }
+            }
             if ($first.Order -cne $last.Order -or $last.Merit -le $first.Merit -or
                 ($events -join ' ') -notmatch 'BH_PASS_RADIO_READY restored=1 .*phase=transmit actor=.*BH_PASS_TRANSMITTED ') {
                 throw "Restored radio or victory report did not match the order in $log"
@@ -298,6 +334,11 @@ $start = switch ($PSCmdlet.ParameterSetName) {
     'Home' { 5 }
 }
 $source = @($FromDepotDefense, $FromRefit, $FromRadio, $FromVictory, $FromEpilogue, $FromHome)[$start]
+if ($ThroughRecovery) {
+    # This option is available only before transmission. The same source
+    # profile now enters Recover before Transmit.
+    $stages = 'Enter','Fight','Recover','Transmit','Report','Epilogue','Home'
+}
 $previous = $null
 for ($i = $start; $i -lt $stages.Count; $i++) {
     $current = Invoke-BHPassPhase $source $stages[$i]

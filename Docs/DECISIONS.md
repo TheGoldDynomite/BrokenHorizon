@@ -223,3 +223,17 @@ Keep the last operation, sector balances, injuries, kit and surviving
 roster. This trip grants no resupply or new turn. Build the idle squad
 from the saved roster on arrival or load. These figures cannot be
 commanded or counted as additional combatants.
+
+## D-020 - Save rapid redeployment with the remaining kit
+
+Accepted on 2026-12-30. On solo First Light bridge, depot and pass
+orders, the operator can recover after death while the same battle
+continues. Restoring the starting medical and armor values bypassed
+the site's paid supply rules. In a held post there may be no further
+checkpoint before transmission.
+
+Restore player health and clear wounds on recovery. Keep armor wear,
+medical stock, ammunition, squad state and the paid order. Save after
+a successful insertion and tell the player if the write fails. Keep
+the original compound, campaign restart and network paths unchanged.
+No save schema change is required.

@@ -334,6 +334,29 @@ Editor coverage under `BrokenHorizon.Missions.NorthPass` checks placement,
 spawn retries and the pre-transmission checkpoint. Also repeat the
 original Attack A recovery below for a fresh campaign.
 
+### Death while holding the radio post
+
+    .\Tools\TestNorthPass.ps1 -FromRadio Defense_<guid> -ThroughRecovery
+
+Use a held-post checkpoint before transmission. Prefer a wounded
+operator with worn armor and a partly depleted medical kit. The
+same switch can start earlier with `-FromDepotDefense` or `-FromRefit`.
+The original six-stage route remains the default.
+
+- Apply lethal damage at the radio. Require a real death, disabled
+  controls and the ordinary respawn timer. Check `Death.png`.
+- Check one rapid return to the 36 m insertion with full health,
+  no wounds, enabled input and a walkable floor. Compare the saved
+  position and heading, armor, medical supplies, ammo, keycard,
+  grenade counts, squad, supply, casualties and held order. Inspect
+  `Recovered.png`. The test must never request the checkpoint.
+- Copy only that primary save to a new process. Check the same
+  insertion with the same kit. Walk around the screen without
+  throwing another smoke grenade. Inspect `RadioRestored.png` and
+  `ReturnLane.png`. Require the post to stay ready without starting
+  another wave. Press **F** at the radio and finish the normal
+  victory and return checks.
+
 ## NorthPass Attack A respawn
 
 After building the Development Editor, run this standalone check separately

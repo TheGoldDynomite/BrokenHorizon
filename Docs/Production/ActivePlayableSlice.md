@@ -440,6 +440,19 @@ is saved. Aim at the blue radio and press **F**. If you hold all six
 sectors, check the campaign outcome, final roster and merit. Press
 **Enter** to acknowledge the report.
 
+## Resume after a casualty
+
+On solo South Bridge, Eastern Depot and North Pass operations, wait
+for the death screen to clear. A successful redeployment restores
+health and clears injuries. You keep the armor wear, ammunition,
+dressings and medkits you had left. Check for **REDEPLOYED //
+CHECKPOINT SAVED** before quitting.
+
+If the squad was holding North Pass with the radio ready, you return
+36 m from the mast. Load that save, walk around the roadblock and
+return to the blue radio. You can transmit with **F** without another
+hold, supply purchase or wave.
+
 ## Take the squad home
 
 The final map shows the surviving squad members' roles, health,

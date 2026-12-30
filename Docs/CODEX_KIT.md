@@ -55,6 +55,9 @@
   staging and the restored shelter on separate launches. Use
   `-FromRefit`, `-FromRadio`, `-FromVictory`, `-FromEpilogue`
   or `-FromHome` with the corresponding test profile to resume.
+  Add `-ThroughRecovery` with `-FromDepotDefense`, `-FromRefit` or
+  `-FromRadio` to test death at the held post and a fresh restart
+  at the insertion before walking back to the radio.
   See `Docs/TEST_MATRIX.md` for engine selection, isolation and pass criteria.
 - Git change review with whitespace/conflict-marker checks, generated-output protection, and JSON summaries.
 - Full validation gate and JSON summaries.

@@ -374,6 +374,22 @@ returning roster and presents the final outcome. Acknowledgement
 opens the strategic map in review mode and persists the epilogue.
 `EnterCampaignEpilogueFreeRoam` restores player controls on later loads.
 
+### Recover inside a paid solo order
+
+When a stand-alone player dies with an active First Light bridge,
+depot or pass order, `ABHCharacter::RespawnAfterDeath` restores health
+and clears wounds through `UBHInjuryComponent::RestorePersistentInjuryState`.
+It keeps the operator's actual armor and medical inventory. Other
+respawn paths retain their previous reset behavior.
+
+`ApplyRapidOperationRedeployment` uses the site's insertion and
+restores the view. For these orders only, the caller waits to announce
+the result until `UBHSaveSubsystem::SaveProgressForCharacter` reports
+whether the new checkpoint was written. A failed placement skips this
+write. The regular active-order snapshot already stores the player
+transform, site, supply use, current wave, roster and hold. A recovery
+does not issue an order, award a result or change the strategic turn.
+
 ### Return from an isolated battlefield
 
 `UBHWarMapWidget` renders the final deployed roster and handles the
