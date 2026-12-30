@@ -20,6 +20,7 @@ struct FBHOperationDestination
     bool bDefendingCapturedBridge = false;
     bool bDepotAssault = false;
     bool bDefendingCapturedDepot = false;
+    bool bPassAssault = false;
 
     bool IsWithinActivationRange(float DistanceCentimeters) const;
 };

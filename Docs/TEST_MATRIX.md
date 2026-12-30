@@ -287,6 +287,40 @@ with `ColdReport.png` and look for `NextOrders.png`. Use
 `-FromDefenseReport Defense_<guid>` to reopen the report alone.
 All modes use fresh test profiles and accept `-EngineRoot`.
 
+## North Pass and the campaign epilogue
+
+    .\Tools\TestNorthPass.ps1 -FromDepotDefense Defense_<guid>
+
+Start with the sixth `Report.png` from the receiving bays, with two
+returning soldiers and the South Bridge defense recommended. Only
+the primary isolated checkpoint is copied to each fresh process.
+Use the default Standard plan. The five stages check the following.
+
+1. Select Attack North Pass with **D**. Compare the roster and player
+   kit across the order, the ten-supply debit and a reload. Use **F**
+   for the separate supply case and check the named staging sector.
+2. Reload the paid order. Check both footpaths and verify the blue
+   stacks break the sentries' sight lines to both regrouping points.
+   Use the right flank, engage visible enemies and hold the post
+   for eight seconds. Require a saved, active order with a usable
+   radio and no result. The player must still have the keycard.
+3. Restore the held post. Check the order, casualties, player inventory,
+   remaining ammunition, kit and supply. Look at the radio, press **F**
+   and require exactly one seventh result and campaign victory.
+4. Restore the victory, its score and final roster. Require six friendly
+   sectors, one victory event, no active order and no new priority.
+   Acknowledge the result to open the post-campaign map.
+5. Restart after acknowledgement. Check free movement on the same floor,
+   the saved kit and squad, and the absence of a second debrief or radio.
+
+Each stage saves frames below `Saved/TestUsers/Defense_<guid>`.
+Use `-FromRefit`, `-FromRadio`, `-FromVictory` or `-FromEpilogue` with
+the previous stage's profile to repeat the remaining stages. Check the
+`BH_TEST_NORTH_PASS` records in `Saved/Logs/Codex/Defense_<guid>.log`.
+Editor coverage under `BrokenHorizon.Missions.NorthPass` checks placement,
+spawn retries and the pre-transmission checkpoint. Also repeat the
+original Attack A recovery below for a fresh campaign.
+
 ## NorthPass Attack A respawn
 
 After building the Development Editor, run this standalone check separately

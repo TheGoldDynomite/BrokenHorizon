@@ -553,6 +553,7 @@ void ABHSectorResupplyStation::Interact_Implementation(
     {
         UE_LOG(LogTemp, Display,
             TEXT("%s cost=%.2f before=%.2f after=%.2f serviced=%d rounds=%d saved=%d"),
+            Director->IsPassAssault() ? TEXT("BH_PASS_RESUPPLY") :
             Director->IsDepotOperation() ? TEXT("BH_DEPOT_RESUPPLY") : TEXT("BH_BRIDGE_RESUPPLY"),
             TotalStrategicSupplyCost, Sector.Supply, UpdatedSector.Supply, FireteamMembersServiced, AmmoAdded, bCheckpointSaved);
         Character->ShowOperationPhaseNotification(FText::Format(
@@ -761,7 +762,7 @@ ABHSectorResupplyStation::GetInteractionText_Implementation() const
         const float Cost = GetResupplySupplyCost(Count);
         const auto* Settings = GameInstance->GetSubsystem<UBHUserSettingsSubsystem>();
         const FString Key = IsValid(Settings) ? Settings->GetInputBindingPrompt(TEXT("Interact")) : TEXT("F");
-        if (Director->IsDepotAssault())
+        if (Director->HasAssaultSupply())
         {
             return FText::Format(NSLOCTEXT("BrokenHorizon", "DepotUseStation",
                 "[{0}] Resupply squad // {1} from {2}"), FText::FromString(Key), FText::AsNumber(Cost), Sector.DisplayName);

@@ -310,6 +310,9 @@ struct BROKENHORIZON_API FBHOpenWorldOperationState
     UPROPERTY(SaveGame)
     bool bDefendingCapturedDepot = false;
 
+    UPROPERTY(SaveGame)
+    bool bPassResupplied = false;
+
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "War")
     bool bRaidTargetSabotaged = false;
 

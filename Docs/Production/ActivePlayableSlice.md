@@ -416,3 +416,28 @@ reports a fourth wave, return to the bays facing the gate and cover
 both lanes. Repel any breach and hold the cleared apron for eight
 seconds. Check the sector, supply, merit and returning soldiers in
 the sixth debrief. Restart and check them again before deploying.
+
+## Attack North Pass and report the outcome
+
+With Korona held and North Pass outside friendly control, open
+Strategic Command. Use **A** or **D** until the lower panel shows
+**Attack / North Pass** and **Route A // North Pass // Customs Post**.
+The recommended defense can stay at the top of the map. Check the
+staging sector and cost. Press **Enter** to deploy and confirm a
+readiness warning if prompted.
+
+At the first roadblock use **F** on the left case for supplies while
+the guards are active. Walk around either end of the barrier. Use
+**K** to cover the exposed gap outside the tall green screen. Move
+around the outside edge and regroup behind the blue stack. Use the
+gap between the stack and the booth. Check the far corners before
+you cross to the mast.
+Reload with **R** and treat bleeding with **H** before using **J**.
+
+Check both sides of the mast for reinforcements. Hold the cleared
+post for eight seconds. When **Link Ready** appears, the order
+is saved. Aim at the blue radio and press **F**. If you hold all six
+sectors, check the campaign outcome, final roster and merit. Press
+**Enter** to acknowledge the report. Close the map with **M** or
+**Esc**. A subsequent load should restore control without repeating
+the victory or opening new deployment orders.

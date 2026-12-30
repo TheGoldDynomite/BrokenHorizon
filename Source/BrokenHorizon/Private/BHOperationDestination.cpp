@@ -2,6 +2,7 @@
 
 #include "BHFirstLightBridge.h"
 #include "BHFirstLightDepot.h"
+#include "BHFirstLightPass.h"
 #include "BHOperationSiteMarker.h"
 #include "BHSectorAnchor.h"
 #include "BHWarOperationRules.h"
@@ -131,6 +132,24 @@ FBHOperationDestination BHOperationRoute::Resolve(
                 Result.bAuthored = true;
                 Result.bDefendingCapturedCompound = true;
                 Result.Variation = TEXT("A_Counterattack");
+                return Result;
+            }
+        }
+    }
+
+    // Attack A is still the opening security-door assault. Once the
+    // crossroads belong to the squad, North Pass gets its own roadblock.
+    if (!Result.Anchor && !bAlternate && Type == EBHWarPriorityType::Attack &&
+        SectorID == TEXT("NorthPass") && IsKoronaCompoundHeld(World))
+    {
+        for (TActorIterator<ABHOperationSiteMarker> It(World); It; ++It)
+        {
+            if (ABHFirstLightPass::Supports(**It))
+            {
+                Result.Center = ABHFirstLightPass::ObjectiveFor(**It);
+                Result.bAuthored = true;
+                Result.bPassAssault = true;
+                Result.Variation = TEXT("A_PassCheckpoint");
                 return Result;
             }
         }

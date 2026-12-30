@@ -13,7 +13,7 @@ class UBHMissionData;
 namespace BHSave
 {
     inline constexpr int32 MinimumCompatibleSchemaVersion = 1;
-    inline constexpr int32 CurrentSchemaVersion = 65;
+    inline constexpr int32 CurrentSchemaVersion = 66;
 }
 
 USTRUCT(BlueprintType)

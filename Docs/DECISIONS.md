@@ -191,3 +191,20 @@ the actual preparation clock and station use across a restart.
 Schema 65 records the defensive site. Older paid orders keep their
 original objective. Preserve the campaign's wave count and enemy
 strength so that a fourth wave can attack through both gate lanes.
+
+## D-018 - Signal from the North Pass checkpoint
+
+Accepted 2026-12-30. After the player holds Korona, sending the squad
+to North Pass through Attack A reused the cleared security door.
+Preserve the baseline for new campaigns and old paid orders. For
+fresh solo First Light attacks from a held crossroads, use a separate
+road above the valley. It shares the existing staging supply rules.
+
+Keep scoring and territory changes on the normal operation completion
+path. Reaching eight seconds at the post arms a radio. The final
+wave, enemy count, hold progress and saved center already identify
+this state. Schema 66 adds only the pass supply case. A validated
+interaction completes the operation. Campaign victory requires all
+sectors to be friendly, regardless of which operation was last.
+Restoring the sector graph can rediscover the outcome, so preserve
+the existing campaign end record when rebuilding the event log.

@@ -4,6 +4,7 @@
 #include "BHCounterattack.h"
 #include "BHFirstLightBridge.h"
 #include "BHFirstLightDepot.h"
+#include "BHFirstLightPass.h"
 #include "BHDoor.h"
 #include "BHOperationDestination.h"
 #include "Misc/Crc.h"
@@ -151,6 +152,11 @@ bool ABHOpenWorldOperationDirector::StartOperation(
     bDefendingCapturedBridge = Destination.bDefendingCapturedBridge;
     bDepotAssault = Destination.bDepotAssault;
     bDefendingCapturedDepot = Destination.bDefendingCapturedDepot;
+    if (Destination.bPassAssault && !bSuppressInitialCheckpoint)
+    {
+        PassSite = ABHFirstLightPass::PrepareForDeployment(GetWorld(), OperationCenter);
+        if (!PassSite.IsValid()) { return false; }
+    }
     if ((IsBridgeOperation() && !ABHFirstLightBridge::PrepareForDeployment(GetWorld(), OperationCenter)) ||
         (IsDepotOperation() && !ABHFirstLightDepot::PrepareForDeployment(GetWorld(), OperationCenter)))
     {
@@ -289,6 +295,53 @@ bool ABHOpenWorldOperationDirector::IsOperationInProgress() const
 bool ABHOpenWorldOperationDirector::IsOperationActivated() const
 {
     return bOperationActivated;
+}
+
+bool ABHOpenWorldOperationDirector::UsesCompoundAttack() const
+{
+    return OperationType == EBHWarPriorityType::Attack && OperationVariationIndex == 0 && !IsPassAssault();
+}
+
+bool ABHOpenWorldOperationDirector::IsAwaitingPassSignal() const
+{
+    return IsPassAssault() && PassRadio.IsValid() && bOperationActivated && !bOperationComplete &&
+        bSecuringObjective && !bWaitingForWave && CurrentWave == 1 + EffectiveAttackReinforcementWaveCount &&
+        ObjectiveSecureProgress >= FMath::Max(0.1f, ObjectiveSecureDuration) && !HasLivingEnemies();
+}
+
+void ABHOpenWorldOperationDirector::ArmPassRadio(bool bCheckpoint)
+{
+    if (!HasAuthority() || !PassSite.IsValid() || PassRadio.IsValid()) { return; }
+    PassRadio = PassSite->CreateRadio(*this);
+    if (!PassRadio.IsValid()) { return; }
+    if (bCheckpoint)
+    {
+        ShowOperationNotification(NSLOCTEXT("BrokenHorizon", "PassArmed",
+            "NORTH PASS HELD\nUse the blue radio below the mast to report in."));
+        PublishCurrentOperationSnapshot();
+        RequestOperationCheckpoint();
+    }
+    UE_LOG(LogTemp, Display, TEXT("BH_PASS_RADIO_READY restored=%d wave=%d progress=%.2f"),
+        bCheckpoint ? 0 : 1, CurrentWave, ObjectiveSecureProgress);
+}
+
+void ABHOpenWorldOperationDirector::TransmitPassSignal(ABHPassRadio& Radio, AActor* Operator)
+{
+    if (!HasAuthority() || !IsAwaitingPassSignal() || PassRadio.Get() != &Radio ||
+        !IsValid(Operator) || Operator != PlayerCharacter || IsSecureAreaContested() ||
+        FVector::DistSquared(Operator->GetActorLocation(), Radio.GetActorLocation()) > FMath::Square(400.0))
+    {
+        return;
+    }
+    // Use the standard completion path for casualties, merit and territory.
+    // If command rejects completion, leave the same radio available.
+    CompleteOperation();
+    if (bOperationComplete)
+    {
+        UE_LOG(LogTemp, Display, TEXT("BH_PASS_TRANSMITTED wave=%d"), CurrentWave);
+        if (PassRadio.IsValid()) { PassRadio->Destroy(); }
+        PassRadio.Reset();
+    }
 }
 
 FVector ABHOpenWorldOperationDirector::GetOperationCenter() const
@@ -944,6 +997,7 @@ ABHOpenWorldOperationDirector::CaptureSaveState() const
     State.bBridgeResupplied = bDefendingCapturedBridge && bPreparationSupplied;
     State.bDefendingCapturedDepot = bDefendingCapturedDepot;
     State.bDepotResupplied = IsDepotOperation() && bPreparationSupplied;
+    State.bPassResupplied = IsPassAssault() && bPreparationSupplied;
     State.bRaidTargetSabotaged = bRaidTargetSabotaged;
     State.bRaidDetectedBeforeSabotage =
         bRaidDetectedBeforeSabotage;
@@ -1208,8 +1262,17 @@ bool ABHOpenWorldOperationDirector::RestoreOperationState(
         OperationCenter.Equals(SavedState.OperationCenter, 1.0);
     bDefendingCapturedDepot = bDefendingCapturedDepot && SavedState.bDefendingCapturedDepot &&
         OperationVariationIndex == 1 && OperationCenter.Equals(SavedState.OperationCenter, 1.0);
+    // A saved order owns its location even if another sector has fallen.
+    // Old North Pass saves at the compound never match this site's center.
+    PassSite.Reset();
+    if (OperationType == EBHWarPriorityType::Attack && SectorID == TEXT("NorthPass") &&
+        OperationVariationIndex == 0 && !IsValid(SectorAnchor))
+    {
+        PassSite = ABHFirstLightPass::PrepareForDeployment(World, SavedState.OperationCenter);
+    }
     bPreparationSupplied = (bDefendingCapturedBridge && SavedState.bBridgeResupplied) ||
-        (IsDepotOperation() && SavedState.bDepotResupplied);
+        (IsDepotOperation() && SavedState.bDepotResupplied) ||
+        (IsPassAssault() && SavedState.bPassResupplied);
     OperationCenter = SavedState.OperationCenter;
     if (UsesFirstLightSite() && IsValid(PlayerCharacter) && IsValid(PlayerCharacter->GetController()))
     {
@@ -1411,7 +1474,7 @@ bool ABHOpenWorldOperationDirector::RestoreOperationState(
         {
             SpawnEnemies(LivingEnemyCount);
         }
-        if (bDepotAssault && CurrentWave == 1 && LivingEnemyCount > 0) { PrepareSupplyStation(); }
+        if (HasAssaultSupply() && CurrentWave == 1 && LivingEnemyCount > 0) { PrepareSupplyStation(); }
         if (bRaidTargetSabotaged)
         {
             AlertRaidReactionForce();
@@ -1429,8 +1492,12 @@ bool ABHOpenWorldOperationDirector::RestoreOperationState(
 
     bSuppressProgressCheckpoint = false;
     SetActorTickEnabled(true);
+    const bool bRestoreSignal = IsPassAssault() && bSecuringObjective && !bWaitingForWave &&
+        LivingEnemyCount == 0 && ObjectiveSecureProgress >= FMath::Max(0.1f, ObjectiveSecureDuration);
+    if (bRestoreSignal) { ArmPassRadio(false); }
     PlayerCharacter->ShowOperationPhaseNotification(
-        bDefendingCapturedDepot && CurrentWave == 0
+        bRestoreSignal ? NSLOCTEXT("BrokenHorizon", "PassRestored", "NORTH PASS HELD\nTransmit at the blue radio below the mast.")
+        : bDefendingCapturedDepot && CurrentWave == 0
         ? (bPreparationSupplied
             ? NSLOCTEXT("BrokenHorizon", "DepotRestoredReady", "BAYS // SQUAD RESTOCKED\nWatch the freight lane.")
             : NSLOCTEXT("BrokenHorizon", "DepotRestoredPreparing", "BAYS // PREPARATION RESUMED\nSquad supply is on the left."))
@@ -1681,7 +1748,7 @@ void ABHOpenWorldOperationDirector::Tick(float DeltaSeconds)
 
     if (!bWaitingForWave)
     {
-        if (bDepotAssault) { CloseSupplyStation(); }
+        if (HasAssaultSupply()) { CloseSupplyStation(); }
         bWaitingForWave = true;
         const float InterWaveDelay =
             OperationType == EBHWarPriorityType::Defend
@@ -1699,6 +1766,9 @@ void ABHOpenWorldOperationDirector::Tick(float DeltaSeconds)
                         "DEFENSE LINE HOLDING\n\n"
                         "Wave {0}/{1} defeated. Watch for the next assault."
                     )
+                    : IsPassAssault()
+                    ? NSLOCTEXT("BrokenHorizon", "PassNextWave",
+                        "WAVE {0}/{1} CLEAR\nRearm and cover both sides of the mast.")
                     : bDepotAssault
                     ? NSLOCTEXT("BrokenHorizon", "DepotNextWave",
                         "WAVE {0}/{1} CLEAR\nRecover supplies. Watch the rear lanes.")
@@ -1745,6 +1815,9 @@ void ABHOpenWorldOperationDirector::Tick(float DeltaSeconds)
                         "ENEMY ASSAULT // WAVE {0}/{1}\n\n"
                         "{2} hostile contacts entering the sector."
                     )
+                    : IsPassAssault()
+                    ? NSLOCTEXT("BrokenHorizon", "PassRelief",
+                        "NORTH CUT // WAVE {0}/{1}\n{2} contacts from beyond the mast.")
                     : bDepotAssault
                     ? (CurrentWave % 2 == 0
                         ? NSLOCTEXT("BrokenHorizon", "DepotRailReaction", "RAIL SPUR // WAVE {0}/{1}\n{2} contacts behind the warehouse.")
@@ -1975,9 +2048,8 @@ void ABHOpenWorldOperationDirector::ActivateOperation()
     }
     bool bUsingAuthoredAttackAGarrison = false;
     bool bUsingAuthoredDefenseAGarrison = false;
-    if (bDepotAssault) { PrepareSupplyStation(); }
-    if (OperationType == EBHWarPriorityType::Attack &&
-        OperationVariationIndex == 0)
+    if (HasAssaultSupply()) { PrepareSupplyStation(); }
+    if (UsesCompoundAttack())
     {
         for (TActorIterator<ABHEnemySoldier> It(GetWorld()); It; ++It)
         {
@@ -2052,6 +2124,9 @@ void ABHOpenWorldOperationDirector::ActivateOperation()
                     "Expected enemy waves: {2}.\n"
                     "Friendly support: {1}."
                 )
+                : IsPassAssault()
+                ? NSLOCTEXT("BrokenHorizon", "PassStarted",
+                    "{0} // CUSTOMS POST\nFlank the booths and hold the radio mast.\nSupport {1} // Waves {2}")
                 : bDepotAssault
                 ? NSLOCTEXT("BrokenHorizon", "DepotAttackStarted",
                     "{0} // SOUTH GATE\nSquad supply on left. Clear the receiving bays.\nSupport {1} // Waves {2}")
@@ -2111,7 +2186,11 @@ void ABHOpenWorldOperationDirector::BuildOperationPatrolPoints()
     {
         FVector Candidate = OperationCenter;
 
-        if (IsDepotOperation())
+        if (PassSite.IsValid())
+        {
+            Candidate += ABHFirstLightPass::PatrolOffset(Index);
+        }
+        else if (IsDepotOperation())
         {
             Candidate += ABHFirstLightDepot::PatrolOffset(Index);
         }
@@ -2192,6 +2271,7 @@ void ABHOpenWorldOperationDirector::DestroyOperationPatrolPoints()
 
 FVector ABHOpenWorldOperationDirector::GetFirstLightInsertionOffset() const
 {
+    if (IsPassAssault()) { return FVector::RightVector * ABHFirstLightPass::ApproachDistance; }
     if (bDepotAssault) { return FVector::RightVector * ABHFirstLightDepot::ApproachDistance; }
     if (bDefendingCapturedDepot) { return -FVector::RightVector * ABHFirstLightDepot::DefenseDistance; }
     if (bBridgeAssault) { return FVector::ForwardVector * ABHFirstLightBridge::ApproachDistance; }
@@ -2201,6 +2281,7 @@ FVector ABHOpenWorldOperationDirector::GetFirstLightInsertionOffset() const
 
 bool ABHOpenWorldOperationDirector::ContainsSitePosition(const FVector& Location) const
 {
+    if (IsPassAssault()) { return ABHFirstLightPass::ContainsPosition(Location, OperationCenter); }
     if (IsDepotOperation()) { return ABHFirstLightDepot::ContainsPosition(Location, OperationCenter); }
     return !IsBridgeOperation() || ABHFirstLightBridge::ContainsPosition(Location, OperationCenter);
 }
@@ -2208,7 +2289,11 @@ bool ABHOpenWorldOperationDirector::ContainsSitePosition(const FVector& Location
 void ABHOpenWorldOperationDirector::PrepareSupplyStation()
 {
     if (bPreparationSupplied || PreparationStation.IsValid()) { return; }
-    if (IsDepotOperation())
+    if (PassSite.IsValid())
+    {
+        PreparationStation = PassSite->CreateStagingStation(*this, SupplySourceSectorID);
+    }
+    else if (IsDepotOperation())
     {
         if (auto* Site = ABHFirstLightDepot::PrepareForDeployment(GetWorld(), OperationCenter))
         {
@@ -2231,7 +2316,7 @@ bool ABHOpenWorldOperationDirector::CanUsePreparationStation(const ABHSectorResu
 {
     if (!IsValid(GetWorld()) || !HasAuthority() || !IsOperationInProgress() || bPreparationSupplied ||
         PreparationStation.Get() != &Station) { return false; }
-    if (bDepotAssault)
+    if (HasAssaultSupply())
     {
         return !bWaitingForWave && CurrentWave == 1 && GetLivingEnemyCount() > 0 &&
             Station.GetSectorID() == SupplySourceSectorID;
@@ -2269,6 +2354,8 @@ void ABHOpenWorldOperationDirector::FinishPreparationResupply(const ABHSectorRes
 void ABHOpenWorldOperationDirector::DestroyTrackedUnits()
 {
     CloseSupplyStation();
+    if (PassRadio.IsValid()) { PassRadio->Destroy(); }
+    PassRadio.Reset();
     for (ABHEnemySoldier* Enemy : TrackedEnemies)
     {
         if (!IsValid(Enemy))
@@ -2510,9 +2597,7 @@ void ABHOpenWorldOperationDirector::SpawnEnemies(
 
     int32 SpawnedCount = 0;
     const bool bUseAuthoredAttackAFormation =
-        OperationType == EBHWarPriorityType::Attack &&
-        OperationVariationIndex == 0 &&
-        CurrentWave <= 1;
+        UsesCompoundAttack() && CurrentWave <= 1;
 
     if (bUseAuthoredAttackAFormation)
     {
@@ -2615,13 +2700,13 @@ void ABHOpenWorldOperationDirector::SpawnEnemies(
                 );
             }
 
-            if ((bUseAuthoredAttackAFormation || ((bBridgeAssault || bDepotAssault) && CurrentWave == 1)) &&
+            const bool bPostGarrison = (bDepotAssault || IsPassAssault()) && CurrentWave == 1;
+            if ((bUseAuthoredAttackAFormation || bPostGarrison || (bBridgeAssault && CurrentWave == 1)) &&
                 IsValid(EnemyController))
             {
-                // Two sentries cover the bay entrances while the inner
-                // pair can investigate noise. Smoke must not pull every
-                // defender out of the yard and into the same lane.
-                const bool bGuardPost = bDepotAssault && CurrentWave == 1 && Index >= 2;
+                // Leave the outer sentries in place while the inner pair
+                // can investigate noise and smoke on either approach.
+                const bool bGuardPost = bPostGarrison && Index >= 2;
                 EnemyController->SetHoldPosition(Enemy->GetActorLocation(), bGuardPost);
             }
             else if (IsValid(EnemyController))
@@ -2744,8 +2829,7 @@ void ABHOpenWorldOperationDirector::PrepareAttackEntry()
         }
         return;
     }
-    if (!HasAuthority() || !IsValid(World) || OperationType != EBHWarPriorityType::Attack ||
-        OperationVariationIndex != 0)
+    if (!HasAuthority() || !IsValid(World) || !UsesCompoundAttack())
     {
         return;
     }
@@ -2867,8 +2951,7 @@ void ABHOpenWorldOperationDirector::SpawnFriendlySupport(
                 NAME_None
             );
             const bool bUseAuthoredAttackAFormation =
-                OperationType == EBHWarPriorityType::Attack &&
-                OperationVariationIndex == 0 &&
+                UsesCompoundAttack() &&
                 FParse::Param(
                     FCommandLine::Get(),
                     TEXT("BHTestBeginCommittedOperation")
@@ -3843,6 +3926,9 @@ void ABHOpenWorldOperationDirector::
         UpdateReturnToStaging();
         return;
     }
+    // Once the pass is held the player can step away and return to the
+    // radio without losing progress or awarding a result automatically.
+    if (PassRadio.IsValid()) { return; }
 
     if (!bSecuringObjective)
     {
@@ -3859,6 +3945,8 @@ void ABHOpenWorldOperationDirector::
                         "Enter the objective and finish disrupting "
                         "enemy logistics at {0}."
                     )
+                    : IsPassAssault()
+                    ? NSLOCTEXT("BrokenHorizon", "PassHold", "{0} // CHECKPOINT CLEAR\nHold the radio mast.")
                     : bDepotAssault
                     ? NSLOCTEXT("BrokenHorizon", "DepotCapture", "{0} // FREIGHT YARD CLEAR\nHold the receiving bays.")
                     : bBridgeAssault
@@ -3937,6 +4025,11 @@ void ABHOpenWorldOperationDirector::
         *SectorID.ToString(),
         ObjectiveSecureProgress
     );
+    if (IsPassAssault())
+    {
+        ArmPassRadio(true);
+        return;
+    }
     if (StagingShelter.IsValid())
     {
         BeginReturnToStaging();
@@ -4576,6 +4669,11 @@ FTransform ABHOpenWorldOperationDirector::BuildSpawnTransform(
     int32 AttemptIndex
 ) const
 {
+    if (IsPassAssault())
+    {
+        const FVector Offset = ABHFirstLightPass::EnemyOffset(CurrentWave, EnemyIndex, AttemptIndex);
+        return FTransform(FRotator(0, 90, 0), OperationCenter + Offset);
+    }
     if (bDepotAssault)
     {
         const FVector Offset = ABHFirstLightDepot::EnemyOffset(CurrentWave, EnemyIndex, AttemptIndex);
@@ -4613,9 +4711,7 @@ FTransform ABHOpenWorldOperationDirector::BuildSpawnTransform(
     FTransform SpawnTransform;
 
     const bool bUseAuthoredAttackAFormation =
-        OperationType == EBHWarPriorityType::Attack &&
-        OperationVariationIndex == 0 &&
-        CurrentWave <= 1;
+        UsesCompoundAttack() && CurrentWave <= 1;
 
     if (bUseAuthoredAttackAFormation)
     {
@@ -4662,9 +4758,7 @@ FTransform ABHOpenWorldOperationDirector::BuildSpawnTransform(
         );
     }
 
-    const bool bAttackAOperationSite =
-        OperationType == EBHWarPriorityType::Attack &&
-        OperationVariationIndex == 0;
+    const bool bAttackAOperationSite = UsesCompoundAttack();
     if (CurrentWave > 1 || bAttackAOperationSite)
     {
         const FVector ReinforcementOffset =
@@ -4821,8 +4915,7 @@ ABHOpenWorldOperationDirector::BuildFriendlySpawnTransform(
         SquadLocation + InsertionDirection * 500.0f + SideDirection * SideOffset;
 
     const bool bUseAuthoredAttackAFormation =
-        OperationType == EBHWarPriorityType::Attack &&
-        OperationVariationIndex == 0 &&
+        UsesCompoundAttack() &&
         FParse::Param(
             FCommandLine::Get(),
             TEXT("BHTestBeginCommittedOperation")

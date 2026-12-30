@@ -1,6 +1,7 @@
 #include "BHCharacter.h"
 #include "Private/BHOperationPlacement.h"
 #include "Private/BHFirstLightBridge.h"
+#include "Private/BHFirstLightSite.h"
 #include "Private/BHOperationDestination.h"
 #include "Private/BHDefenseAMultiplayerTest.h"
 
@@ -5037,6 +5038,21 @@ void ABHCharacter::SynchronizeReplicatedOperationPresentation()
 
 FText ABHCharacter::GetAttackWaypointInstruction(const FBHActiveOperationSnapshot& Snapshot)
 {
+    if (IsValid(OpenWorldOperationDirector) && OpenWorldOperationDirector->IsPassAssault())
+    {
+        const FVector Local = GetActorLocation() - Snapshot.OperationCenter;
+        if (Snapshot.OperationState.CurrentWave > 1)
+        {
+            return NSLOCTEXT("BrokenHorizon", "PassCoverCut", "COVER BOTH SIDES OF THE MAST");
+        }
+        if (Local.Y > 3120 && !Snapshot.OperationState.bPassResupplied)
+        {
+            return NSLOCTEXT("BrokenHorizon", "PassRoadblock", "SQUAD SUPPLY ON LEFT // FLANK THE BARRIER");
+        }
+        return Local.Y > 1250
+            ? NSLOCTEXT("BrokenHorizon", "PassFlank", "FLANK THE CUSTOMS BOOTHS")
+            : NSLOCTEXT("BrokenHorizon", "PassClearPost", "CLEAR THE RADIO POST");
+    }
     if (IsValid(OpenWorldOperationDirector) && OpenWorldOperationDirector->IsDepotAssault())
     {
         const FVector Local = GetActorLocation() - Snapshot.OperationCenter;
@@ -5333,7 +5349,7 @@ void ABHCharacter::UpdateOperationWaypointHUD()
                 )
             );
             if (IsValid(OpenWorldOperationDirector) &&
-                (OpenWorldOperationDirector->IsBridgeAssault() || OpenWorldOperationDirector->IsDepotAssault()))
+                (OpenWorldOperationDirector->IsBridgeAssault() || OpenWorldOperationDirector->HasAssaultSupply()))
             {
                 const auto* Settings = GetGameInstance()
                     ? GetGameInstance()->GetSubsystem<UBHUserSettingsSubsystem>() : nullptr;
@@ -5347,6 +5363,15 @@ void ABHCharacter::UpdateOperationWaypointHUD()
             }
             break;
         case EBHActiveOperationPhase::Securing:
+            if (IsValid(OpenWorldOperationDirector) && OpenWorldOperationDirector->IsAwaitingPassSignal())
+            {
+                const auto* Settings = GetGameInstance()
+                    ? GetGameInstance()->GetSubsystem<UBHUserSettingsSubsystem>() : nullptr;
+                const FString Key = IsValid(Settings) ? Settings->GetInputBindingPrompt(TEXT("Interact")) : TEXT("F");
+                OperationStatusText = FText::Format(NSLOCTEXT("BrokenHorizon", "PassSignalWaypoint",
+                    "CHECKPOINT HELD // REPORT IN\n[{0}] BLUE RADIO BELOW THE MAST"), FText::FromString(Key));
+                break;
+            }
             if (bReturning)
             {
                 OperationStatusText = FText::Format(
@@ -5707,6 +5732,19 @@ void ABHCharacter::UpdateSquadPingWaypointHUD()
     );
 }
 
+namespace
+{
+bool IsReviewingIsolatedBattlefield(const ABHCharacter& Player)
+{
+    // The director is gone after acknowledgement. The site's overlap
+    // remains valid even when the player jumps or has just been restored.
+    if (!Player.IsCampaignEpilogueAcknowledged()) { return false; }
+    TArray<AActor*> Sites;
+    Player.GetOverlappingActors(Sites, ABHFirstLightSite::StaticClass());
+    return !Sites.IsEmpty();
+}
+}
+
 void ABHCharacter::UpdateResupplyWaypointHUD(float DeltaTime)
 {
     if (!IsValid(CombatStatusWidget))
@@ -5813,7 +5851,8 @@ void ABHCharacter::UpdateResupplyWaypointHUD(float DeltaTime)
 
     // Isolated sites have their own supply prompts. Permanent stations
     // outside the site cannot be reached from here.
-    if (IsValid(OpenWorldOperationDirector) && OpenWorldOperationDirector->UsesFirstLightSite())
+    if ((IsValid(OpenWorldOperationDirector) && OpenWorldOperationDirector->UsesFirstLightSite()) ||
+        IsReviewingIsolatedBattlefield(*this))
     {
         ClearWaypoint();
         return;
@@ -6257,7 +6296,7 @@ void ABHCharacter::UpdateTransportWaypointHUD(float DeltaTime)
 
     TransportWaypointRefreshRemaining = 0.25f;
 
-    if (Cast<ABHFieldTransport>(GetAttachParentActor()))
+    if (Cast<ABHFieldTransport>(GetAttachParentActor()) || IsReviewingIsolatedBattlefield(*this))
     {
         CombatStatusWidget->SetTransportWaypoint(
             false,
@@ -6373,6 +6412,12 @@ void ABHCharacter::UpdateLogisticsWaypointHUD(float DeltaTime)
             0.0f
         );
     };
+
+    if (IsReviewingIsolatedBattlefield(*this))
+    {
+        ClearWaypoints();
+        return;
+    }
 
     ABHFieldTransport* TravelTransport =
         Cast<ABHFieldTransport>(GetAttachParentActor());
@@ -16368,6 +16413,10 @@ void ABHCharacter::EnterMissionCompleteState(
         return;
     }
 
+    const UBHWarSubsystem* ResultWar = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UBHWarSubsystem>() : nullptr;
+    const bool bFinalResult = IsValid(ResultWar) && ResultWar->IsCampaignResolved();
+
     // Freeze the return manifest before composing the report, saving, or tearing down the director.
     if (HasAuthority() && IsValid(OpenWorldOperationDirector) &&
         OpenWorldOperationDirector->IsOperationActivated())
@@ -16392,7 +16441,11 @@ void ABHCharacter::EnterMissionCompleteState(
                 : FText::Format(NSLOCTEXT("BrokenHorizon", "KoronaCondition",
                     "LOWEST HEALTH {0} HP // SQUAD ROUNDS {1}"), FText::AsNumber(LowestHealth), FText::AsNumber(Rounds));
             const bool bWon = IsValid(ObjectiveComponent) && ObjectiveComponent->IsMissionComplete();
-            const FText Heading = OpenWorldOperationDirector->IsDefendingCapturedDepot()
+            const FText Heading = bFinalResult ? ResultWar->GetCampaignOutcomeText()
+                : OpenWorldOperationDirector->IsPassAssault()
+                ? (bWon ? NSLOCTEXT("BrokenHorizon", "PassWon", "NORTH PASS SECURED // SIGNAL RECEIVED")
+                        : NSLOCTEXT("BrokenHorizon", "PassLost", "NORTH PASS // ASSAULT WITHDRAWN"))
+                : OpenWorldOperationDirector->IsDefendingCapturedDepot()
                 ? (bWon ? NSLOCTEXT("BrokenHorizon", "DepotHeld", "EASTERN DEPOT HELD // RECEIVING BAYS SECURE")
                         : NSLOCTEXT("BrokenHorizon", "DepotOverrun", "EASTERN DEPOT // DEFENSE WITHDRAWN"))
                 : OpenWorldOperationDirector->IsDepotAssault()
@@ -16407,13 +16460,16 @@ void ABHCharacter::EnterMissionCompleteState(
                 : (bWon ? NSLOCTEXT("BrokenHorizon", "KoronaHeld", "COUNTERATTACK REPELLED // COMPOUND SECURE")
                         : NSLOCTEXT("BrokenHorizon", "KoronaLost", "COMPOUND LOST // WITHDRAW TO STAGING"));
             MissionCompleteMessage = FText::Format(
-                NSLOCTEXT("BrokenHorizon", "KoronaResult",
-                    "{0}\n{1}\n\nNEXT DEPLOYMENT // RETURNING SUPPORT {2}\n{3}"),
+                bFinalResult
+                    ? NSLOCTEXT("BrokenHorizon", "FinalRoster",
+                        "{0}\n{1}\n\nFINAL ROSTER // SURVIVING SUPPORT {2}\n{3}")
+                    : NSLOCTEXT("BrokenHorizon", "KoronaResult",
+                        "{0}\n{1}\n\nNEXT DEPLOYMENT // RETURNING SUPPORT {2}\n{3}"),
                 Heading, MissionCompleteMessage, FText::AsNumber(StagedOperationSupport.Num()), Condition);
         }
     }
 
-    if (bRuntimeWarOperation &&
+    if (bRuntimeWarOperation && !bFinalResult &&
         AssignedWarPriorityType != EBHWarPriorityType::None &&
         !MissionCompleteMessage.ToString().Contains(
             TEXT("NEXT DEPLOYMENT //")

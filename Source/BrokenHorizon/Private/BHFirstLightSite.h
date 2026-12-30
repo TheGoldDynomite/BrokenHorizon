@@ -31,6 +31,7 @@ public:
         FName SourceSector, const FVector& LocalPosition, FRotator Facing);
 
 protected:
+    float DaylightExposureBias = 0.0f;
     void ConfigureArea(const FVector& Center, const FVector& Extent);
     bool EnsureBuilt();
     virtual bool CanEnterSite() const { return true; }

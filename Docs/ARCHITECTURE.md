@@ -349,6 +349,31 @@ can add local opposition and spend supply. `RecalculatePriority`
 also runs during load, station use and order changes. It must never
 replay the counteroffensive or its cost.
 
+### North Pass assault and campaign outcome
+
+`ABHOperationSiteMarker` creates the North Pass trigger relative to
+`FirstLightDefenseA`. The offset keeps the original garrison and
+navigation area separate. `BHOperationRoute::Resolve` uses the post
+for solo North Pass Attack A after Korona has been secured.
+The director checks the actual saved location on restore. Its
+`UsesCompoundAttack` distinguishes the original door, garrison and
+return-to-staging sequence from the customs checkpoint.
+
+`ABHFirstLightPass` owns the two screened approaches, booths, radio
+desk, insertion, patrol and reinforcement slots. The active order
+owns the optional staging case and the live `ABHPassRadio`. At full
+hold progress `ArmPassRadio` checkpoints the order before scoring it.
+Restoring a held post re-creates a single transmitter without granting
+credit. `TransmitPassSignal` checks authority, owner, range, actor,
+wave and remaining opposition before calling `CompleteOperation`.
+
+`UBHWarSubsystem::EvaluateCampaignOutcome` derives liberation from the
+sector graph. `RecordWarEvent` avoids replaying an existing campaign
+end event. `ABHCharacter::EnterMissionCompleteState` captures the
+returning roster and presents the final outcome. Acknowledgement
+opens the strategic map in review mode and persists the epilogue.
+`EnterCampaignEpilogueFreeRoam` restores player controls on later loads.
+
 ## Verified class inventory
 
 | System | Class/file | Owner | Inputs | Outputs/events | Assets/contracts | Status |

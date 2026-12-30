@@ -1,6 +1,7 @@
 #include "BHOperationSiteMarker.h"
 #include "BHFirstLightBridge.h"
 #include "BHFirstLightDepot.h"
+#include "BHFirstLightPass.h"
 
 #include "Components/ArrowComponent.h"
 #include "Components/SceneComponent.h"
@@ -40,7 +41,8 @@ void ABHOperationSiteMarker::PostInitializeComponents()
 {
     Super::PostInitializeComponents();
     const bool bDepot = ABHFirstLightDepot::Supports(*this);
-    if (bDepot || ABHFirstLightBridge::Supports(*this))
+    const bool bPass = ABHFirstLightPass::Supports(*this);
+    if (bPass || bDepot || ABHFirstLightBridge::Supports(*this))
     {
         // Only the overlap trigger is needed until deployment or a saved
         // player position requests the site.
@@ -48,7 +50,12 @@ void ABHOperationSiteMarker::PostInitializeComponents()
         Spawn.Owner = this;
         Spawn.ObjectFlags |= RF_Transient;
         Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-        if (bDepot)
+        if (bPass)
+        {
+            GetWorld()->SpawnActor<ABHFirstLightPass>(
+                ABHFirstLightPass::ObjectiveFor(*this) - FVector(0, 0, 40), FRotator::ZeroRotator, Spawn);
+        }
+        else if (bDepot)
         {
             GetWorld()->SpawnActor<ABHFirstLightDepot>(
                 ABHFirstLightDepot::ObjectiveFor(*this) - FVector(0, 0, 40), FRotator::ZeroRotator, Spawn);

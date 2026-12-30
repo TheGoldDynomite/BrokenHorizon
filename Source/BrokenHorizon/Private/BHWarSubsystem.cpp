@@ -7860,6 +7860,16 @@ void UBHWarSubsystem::RecordWarEvent(
     const FString& Summary
 )
 {
+    // Restoring a terminal campaign recomputes the outcome from the
+    // sectors after restoring history. A campaign only ends once.
+    if ((EventType == TEXT("CampaignVictory") || EventType == TEXT("CampaignDefeat")) &&
+        RecentWarEvents.ContainsByPredicate([EventType](const FBHWarEventRecord& Entry)
+        {
+            return Entry.EventType == EventType;
+        }))
+    {
+        return;
+    }
     const FString SanitizedSummary =
         Summary.TrimStartAndEnd().Left(
             MaximumWarEventSummaryLength

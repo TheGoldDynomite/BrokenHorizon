@@ -3,6 +3,118 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## North Pass and campaign victory on 2026-12-30
+
+In solo First Light, after Korona is held, select **Attack North Pass**
+from Strategic Command. **A** and **D** cycle eligible orders even if
+command recommends a defense. The map and director use the same
+36 m route past the customs booths. Use the staging case on the left
+with **F**, throw **K** over the lane screen and move through the smoke.
+Defeat the garrison and reinforcements. Hold the radio post for eight
+seconds. The checkpoint records an active order with the radio ready.
+Use **F** on the blue radio to report in. The campaign ends in victory
+only if this leaves all six sectors friendly.
+
+The first successful field run started from
+`Defense_ba271af3f1ee47dbaca658b82927d27d`. Deployment and service
+took 10 and 8.40 supply at Eastern Depot, leaving 35.70 in
+`Defense_42016ca385774fed9cf7f157aa1d0e10`. Early attempts exposed
+a long line of fire down the shoulder. The route now has staggered
+screens, with the outer paths kept open. In
+`Defense_db54f06485954891b9ce8c0346a8e124` smoke blocked sight while
+the squad moved through the right gap. The player treated injuries
+between waves and defeated the last pair at the mast. The hold saved
+600 merit and six successes with no premature capture.
+
+On a new process, `Defense_57eb75d3d41c44baa912f0934d57e3fc` loaded
+that hold and transmitted. All six sectors were friendly on turn eight
+with 700 merit and seven successful operations. Both soldiers survived
+at 50 and 65 HP with a combined 134 rounds. The player kept 88.75 HP,
+92.25 body armor, 30/102 rifle rounds, two grenades, two charges,
+the red keycard and no unused smoke. The report matched on restart
+in `Defense_e1bba7264cde408dacd62b93bd894286` and the acknowledged
+save reopened in `Defense_42e78dd8c5264b6cb73de2646f75906d`
+with movement enabled. These runs used isolated primary saves.
+
+The final pass over presentation moved Link Ready onto the radio
+display and kept the view facing the saved heading. The HUD suppresses
+off-site transport and resupply hints on the isolated post. The
+resolved map shows control, operations won and merit. **F6** and **F7**
+left difficulty, plan, supply, score and orders unchanged. The radio
+restart from the held checkpoint above passed again at -83 degrees
+in `Defense_7d60c94651874d858111d21ca4ca99f0`, `Defense_87e273b85123479cbfc455988cf3ce97`
+and `Defense_a926c8fc2e5f4ac1ab1251bd87029fe7`.
+
+The other campaign started with 592 merit after an earlier casualty.
+`Tools/TestNorthPass.ps1 -FromDepotDefense Defense_993714decf4e4eceb114579516e8c5e8`
+took both scouts through the full route. `Defense_a07c6984ef994f3195be0e5c9b7d5de2`
+saved 48.70 at Eastern Depot after service. In
+`Defense_72d4e6f223674a6c99c100e375014410` the squad defeated five attackers
+and held the post with 592 merit. `Defense_645e3bf38fd4424cacca0e7286c287e1`
+reported 692 merit on turn eight. Both scouts survived with 65 and
+33.54 HP and 112 total rounds. The player retained 80.27 HP and 19/155
+rifle rounds. The final report in `Defense_96f2bb197226479197d145e3c8884ea9`
+and free roam in `Defense_b4cb0911e8a04233aa96392e26bf0261` preserved
+those values at -96.7 degrees. There was one capture and one victory
+event across the five processes. No map or Blueprint setup is needed.
+
+### Fresh First Light solo campaign
+
+The following chain started in a fresh profile. Each later test
+copied the preceding primary checkpoint into its own isolated profile.
+These are the checkpoints that supplied the next order and the ending.
+
+| Action | Profile | Merit |
+|---|---|---:|
+| Korona, including the paid counterattack | `Deployment_b464f519627a4e1e8017b5742052bdb4` | 100 |
+| Hold Korona | `Defense_8635a3fa88b341bebf8a25e9e06f22ca` | 200 |
+| Take South Bridge | `Defense_764690283f0f47a29fce2f9d73ba4fca` | 300 |
+| Defend the west bank | `Defense_5e043c9421624e53bf69e88b0121cb66` | 400 |
+| Take Eastern Depot | `Defense_efde546234c74adc97289bec7979e986` | 500 |
+| Defend the receiving bays | `Defense_544123da66884ac8841bc71ebc7ccc8c` | 600 |
+| Hold the post before reporting | `Defense_ce6232d4229e4ce49715ae0c9b8685ee` | 600 |
+| Transmit from North Pass | `Defense_8780c3c7e4b44422ba090cde61a72434` | 700 |
+| Review the outcome | `Defense_5587b272711440e6a6941511fa593029` | 700 |
+| Resume free roam | `Defense_9640f233355f4b5abd8c14a51713f15a` | 700 |
+
+The rifleman and scout are identifiable by their IDs starting
+`FieldOperative_EF45CF01` and `FieldOperative_1EB2B5F2`.
+After the first fight both followed the player back through the door
+to the staging shelter. At the bridge the scout finished with 15.95 HP.
+Preparation for the defense restored the scout to 80 HP and cost 8.40
+supply for the full refit. One depot assault ended in player death.
+A retry from `Defense_433ba4b92f7f4e85bb1add4ac2038932` passed. The defense
+reopened at 43.30 player HP. Supply restored equipment and the player
+used medkits during preparation and between waves. The squad held
+the receiving bays through eight attackers in four waves.
+
+Two losses at the customs bend showed sentries could fire over the
+low crates. The revised stacks leave 3.46 m between each stack and
+the adjacent booth. After the incremental build, the same paid order
+in `Defense_e3fcba78df774fc6b439bfca6de46fcf` restored both soldiers, 600
+merit and 35.70 staging supply. Both navigation paths passed and
+visibility traces hit the stacks before reaching the sentries.
+The rifleman finished with 37 HP and 16/60 rounds. The scout had
+26 HP and 8/45 rounds. After restart the player still had 80.45 HP,
+85 body armor, 30/103 rifle rounds, one dressing, no medkits, two
+frag grenades, two charges, the red keycard and no smoke grenades.
+
+Run the scripts in `Tools/` in order. Start with
+`TestAttackDeployment.ps1 -ThroughContinuation` and `TestCounterattack.ps1`.
+Then use `TestSouthBridge.ps1 -ThroughAssault`, `TestBridgeDefense.ps1`, `TestEasternDepot.ps1`,
+`TestDepotDefense.ps1` and `TestNorthPass.ps1`. Arguments and input
+profiles are in `Docs/TEST_MATRIX.md`. `TestAttackRespawn.ps1` also
+passed on the original 50 m Attack A entry in
+`Attack_9a7b1ccda2fc4738b8fd2c42e7e10856`.
+
+UE 5.9.0 passed `BuildEditor.ps1` and `Validate.ps1 -RequireTests`.
+`AutomationReport-20261230-102907` has 176 passing tests, including
+both new North Pass cases. The same nine cases had warnings as in
+the baseline. Attack/defense, mission assignment, ballistics and
+tactical AI commandlets passed. The campaign runs used offscreen
+standalone Unreal. Interactive PIE and multiplayer remain unverified.
+The next step is a voluntary route home from the isolated post.
+
 ## Eastern Logistics Depot defense on 2026-12-30
 
 Fresh solo First Light orders to defend a friendly Eastern Depot
@@ -57,8 +169,7 @@ UE 5.9.0 passed `BuildEditor.ps1`, `Validate.ps1 -RequireTests`
 and the four attack/defense, mission assignment, ballistics and
 tactical AI commandlets. `AutomationReport-20261230-094029`
 contains 174 passing cases with the same nine warnings by test name.
-Hands-on PIE and multiplayer remain unverified. The next solo goal
-is the North Pass checkpoint and a saved campaign victory.
+Hands-on PIE and multiplayer remain unverified for that defense.
 
 ## Eastern Logistics Depot assault on 2026-12-30
 

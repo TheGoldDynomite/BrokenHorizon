@@ -2593,6 +2593,20 @@ bool UBHSaveSubsystem::ApplySaveData(
             nullptr,
             ETeleportType::TeleportPhysics
         );
+        // Active operations restore their own view. A final report and
+        // the acknowledged epilogue have no director, so default controller
+        // yaw would turn the player away from the saved position on frame one.
+        if (SaveData->bCampaignEpilogueAcknowledged ||
+            (SaveData->bRuntimeWarOperation && (SaveData->bMissionComplete || SaveData->bMissionFailed)))
+        {
+            auto* PC = Cast<APlayerController>(Character->GetController());
+            if (IsValid(PC) && PC->IsLocalController())
+            {
+                FRotator View = PC->GetControlRotation();
+                View.Yaw = SaveData->PlayerTransform.Rotator().Yaw;
+                PC->SetControlRotation(View);
+            }
+        }
     }
 
     Character->RestoreOperationSupportRoster(SaveData->OperationSupportRoster);

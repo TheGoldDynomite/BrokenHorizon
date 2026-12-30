@@ -1,0 +1,258 @@
+param(
+    [Parameter(Mandatory = $true, ParameterSetName = 'NewOrder')]
+    [ValidatePattern('^Defense_[a-fA-F0-9]{32}$')]
+    [string]$FromDepotDefense,
+    [Parameter(Mandatory = $true, ParameterSetName = 'Combat')]
+    [ValidatePattern('^Defense_[a-fA-F0-9]{32}$')]
+    [string]$FromRefit,
+    [Parameter(Mandatory = $true, ParameterSetName = 'Report')]
+    [ValidatePattern('^Defense_[a-fA-F0-9]{32}$')]
+    [string]$FromVictory,
+    [Parameter(Mandatory = $true, ParameterSetName = 'Transmit')]
+    [ValidatePattern('^Defense_[a-fA-F0-9]{32}$')]
+    [string]$FromRadio,
+    [Parameter(Mandatory = $true, ParameterSetName = 'Epilogue')]
+    [ValidatePattern('^Defense_[a-fA-F0-9]{32}$')]
+    [string]$FromEpilogue,
+    [string]$ProjectRoot,
+    [string]$EngineRoot
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'BH.Common.ps1')
+
+$root = Resolve-BHProjectRoot -ProjectRoot $ProjectRoot -StartPath $PSScriptRoot
+$project = Get-BHUProject -ProjectRoot $root
+$engine = Resolve-BHEngineRoot -EngineRoot $EngineRoot -ProjectRoot $root -UProject $project
+$editor = Join-Path $engine 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
+$profiles = Join-Path $root 'Saved\TestUsers'
+$logs = Get-BHLogRoot -ProjectRoot $root
+$profilePattern = '^Defense_[a-fA-F0-9]{32}$'
+
+function Get-BHPassState {
+    param([string[]]$Events, [string]$Stage, [string]$Log)
+
+    $row = @($Events -match "BH_TEST_NORTH_PASS phase=$Stage ")
+    if ($row.Count -ne 1 -or $row[0] -notmatch "phase=$Stage (operation=(\S+) .*?turn=(\d+) .*?merit=(\d+) .*?support=(\d+).*)$") {
+        throw "Missing $Stage record in $Log"
+    }
+    $fields = $Matches[1].Trim()
+    $order = $Matches[2]
+    $turn = [int]$Matches[3]
+    $merit = [int]$Matches[4]
+    $count = [int]$Matches[5]
+    $waves = 0
+    if ($Stage -in 'deploy','paid','refit','resume') {
+        $used = [int]($Stage -in 'refit','resume')
+        $cases = 1 - $used
+        if ($fields -notmatch "sector=NorthPass type=1 route=A source=\S+ .*wave=1 hostiles=[3-6] support=2 used=$used crates=$cases .*success=1 stock=1 site=1 saved=1 budget=1 waves=([23]) per_wave=[23]") {
+            throw "Missing paid order, roster, supplies or ground check at $Stage in $Log"
+        }
+        $waves = [int]$Matches[1]
+    }
+    elseif ($Stage -in 'radio','radio_restored') {
+        if ($fields -notmatch 'living=0 .*progress=8\.00 ready=1 ') { throw "Radio unavailable at $Stage in $Log" }
+    }
+    elseif ($Stage -eq 'sixth') {
+        if ($fields -notmatch 'completed=6 successful=6 .*success=1 resolved=0 ') { throw "Expected a sixth win in $Log" }
+    }
+    elseif ($Stage -in 'victory','cold_victory') {
+        if ($fields -notmatch 'completed=7 successful=7 .*success=1 resolved=1 ') { throw "Victory missing at $Stage in $Log" }
+    }
+    else {
+        $map = [int]($Stage -eq 'epilogue')
+        if ($fields -notmatch "completed=7 successful=7 .*acknowledged=1 map=$map committed=0") {
+            throw "Wrong post-campaign state at $Stage in $Log"
+        }
+        $fields = $fields -replace ' map=[01] ', ' '
+    }
+    $inventory = @($Events | ForEach-Object {
+        if ($_ -match "phase=inventory stage=$Stage (health=.*keycard=1)\s*$") { $Matches[1] }
+    })
+    $roster = @($Events | ForEach-Object {
+        if ($_ -match "phase=survivor stage=$Stage (actor=.*)$") { $Matches[1].Trim() }
+    } | Sort-Object)
+    # A casualty on the active radio checkpoint may still have an incapacitated record.
+    if ($inventory.Count -ne 1 -or $roster.Count -lt $count -or $roster.Count -gt 2 -or
+        ($Stage -notin 'radio','radio_restored' -and $roster.Count -ne $count)) {
+        throw "Incomplete loadout at $Stage in $Log"
+    }
+    $kit = $inventory[0] + ' ' + ($roster -join ' ')
+    return [pscustomobject]@{
+        Order = $order; Turn = $turn; Merit = $merit; Waves = $waves
+        Kit = $kit; Signature = $fields + ' ' + $kit
+    }
+}
+
+function Invoke-BHPassPhase {
+    param([string]$Source, [ValidateSet('Enter','Fight','Transmit','Report','Epilogue')][string]$Phase)
+
+    if ($Source -notmatch $profilePattern) { throw 'An isolated campaign profile is required' }
+    # Only an isolated test profile can be used as input. A fresh directory
+    # and the primary save are the entire state available to each process.
+    $id = 'Defense_' + [Guid]::NewGuid().ToString('N')
+    $dir = Join-Path $profiles $id
+    $saves = Join-Path $dir 'Saved\SaveGames'
+    $sourceSave = Join-Path $profiles "$Source\Saved\SaveGames\BrokenHorizon_Checkpoint_$Source.sav"
+    if (!(Test-Path -LiteralPath $sourceSave -PathType Leaf)) { throw "Missing checkpoint at $sourceSave" }
+    New-Item -ItemType Directory -Path $saves | Out-Null
+    Copy-Item -LiteralPath $sourceSave -Destination (Join-Path $saves "BrokenHorizon_Checkpoint_$id.sav")
+    $prefix = Join-Path $logs $id
+    $log = "$prefix.log"
+    $arguments = @(
+        $project.FullName, '/Game/BrokenHorizon/Maps/L_FirstLight_Graybox',
+        '-game', '-RenderOffscreen', '-windowed', '-ResX=1280', '-ResY=720', '-NoSound', '-NoSplash',
+        '-unattended', '-NoP4', '-NoSteam', '-NoLiveCoding', '-ARDiscoverThreads=1', '-ARGatherThreads=1',
+        '-DisablePython', '-stdout', '-FullStdOutLogOutput', "-BHTestSaveSlotSuffix=$id", "-UserDir=$dir",
+        "-abslog=$log", '-ExecCmds=BH.TestNorthPass'
+    )
+    $loads = 1
+    switch ($Phase) {
+        'Enter' {
+            $arguments += '-seconds=130'
+            $frames = @('Sixth','Orders','Selected','Deploy','Paid','Station','Refit')
+            $detail = 'north_pass_refit'
+            $loads = 2
+        }
+        'Fight' {
+            $arguments += @('-BHNorthPassResume','-seconds=240')
+            $frames = @('Resume','Approach','Smoke','Flank','Hold','Radio')
+            $detail = 'north_pass_radio_ready'
+        }
+        'Transmit' {
+            $arguments += @('-BHNorthPassTransmit','-seconds=120')
+            $frames = @('RadioRestored','Transmit','Victory')
+            $detail = 'north_pass_victory'
+        }
+        'Report' {
+            $arguments += @('-BHNorthPassReport','-seconds=100')
+            $frames = @('ColdVictory','Epilogue')
+            $detail = 'north_pass_acknowledged'
+        }
+        'Epilogue' {
+            $arguments += @('-BHNorthPassEpilogue','-seconds=100')
+            $frames = @('FreeRoam')
+            $detail = 'north_pass_epilogue'
+        }
+    }
+    Write-Host "Testing North Pass $Phase from $Source. Log is $log"
+    $run = Start-BHProcessWithTimeout -FilePath $editor -Arguments $arguments -TimeoutMinutes 5 -StdOutPath "$prefix.stdout.log" -StdErrPath "$prefix.stderr.log"
+    Write-Host ('"{0}" {1}' -f $editor, $run.ArgumentLine)
+    if ($run.TimedOut) { throw "Timed out during $Phase. See $log" }
+    $events = @(Select-String -LiteralPath $log -Pattern 'BH_TEST_NORTH_PASS |BH_PASS_SITE |BH_SMOKE_THROWN |BH_SMOKE_GRENADE_EXPLODED |BH_PASS_RESUPPLY |BH_PASS_RADIO_READY |BH_PASS_TRANSMITTED |BH_CAMPAIGN_EPILOGUE_ENTERED |BH_WAR_EVENT .*type=CampaignVictory |BH_WAR_OPERATION_COMMITTED |BH_CHECKPOINT_LOAD_FINISHED |BH_OPERATION_(RAPID_INSERTION|SUPPLY_COMMITTED|OBJECTIVE_SECURED|RESULT_CHECKPOINT_SAVED|CASUALTIES_APPLIED|FORCE_SHORTFALL|UNIT_SPAWN_EXHAUSTED)|Mission victory applied to war sector |: Error:|Fatal error:|Ensure condition failed:|M_BH_.*missing usage flag InstancedStaticMeshes' |
+        ForEach-Object { $_.Line })
+    $events -notmatch 'phase=(sample|search|aim|guard|ally) ' | ForEach-Object { Write-Host $_ }
+    $result = @($events -match 'BH_TEST_NORTH_PASS result=')
+    if ($run.ExitCode -ne 0 -or ($events -match ': Error:|Fatal error:|Ensure condition failed:|BH_OPERATION_(FORCE_SHORTFALL|UNIT_SPAWN_EXHAUSTED)|missing usage flag InstancedStaticMeshes') -or
+        $result.Count -ne 1 -or $result[0] -notmatch "result=success detail=$detail\b" -or
+        @($events -match 'BH_CHECKPOINT_LOAD_FINISHED ').Count -ne $loads -or
+        @($events -match 'BH_CHECKPOINT_LOAD_FINISHED .*result=0 ').Count -ne $loads -or
+        !($events -match 'BH_PASS_SITE ')) {
+        throw "Unreal exit $($run.ExitCode). Expected $loads successful loads and one $detail in $log"
+    }
+    foreach ($marker in 'BH_WAR_OPERATION_COMMITTED ', 'BH_OPERATION_SUPPLY_COMMITTED ', 'BH_OPERATION_RAPID_INSERTION result=success', 'BH_PASS_RESUPPLY ') {
+        if (@($events -match $marker).Count -ne [int]($Phase -eq 'Enter')) { throw "Unexpected count for $marker in $log" }
+    }
+    foreach ($marker in 'BH_PASS_TRANSMITTED ', 'Mission victory applied to war sector NorthPass ', 'BH_OPERATION_RESULT_CHECKPOINT_SAVED',
+        'BH_OPERATION_CASUALTIES_APPLIED ', 'BH_WAR_EVENT .*type=CampaignVictory ') {
+        if (@($events -match $marker).Count -ne [int]($Phase -eq 'Transmit')) { throw "Unexpected count for $marker in $log" }
+    }
+    if (@($events -match 'BH_PASS_RADIO_READY ').Count -ne [int]($Phase -in 'Fight','Transmit')) {
+        throw "Incorrect radio availability in $log"
+    }
+    if ($Phase -in 'Transmit','Report','Epilogue') {
+        $views = if ($Phase -eq 'Report') { 2 } else { 1 }
+        if (@($events -match 'phase=facing .*smoke=0 success=1').Count -ne $views) {
+            throw "The restored player does not face the desk with the saved inventory in $log"
+        }
+    }
+    $last = $null
+    switch ($Phase) {
+        'Enter' {
+            $sixth = Get-BHPassState $events sixth $log
+            $first = Get-BHPassState $events deploy $log
+            $paid = Get-BHPassState $events paid $log
+            $last = Get-BHPassState $events refit $log
+            if (!($events -match 'phase=orders sector=SouthBridge type=2 ') -or
+                !($events -match 'phase=selected sector=NorthPass type=1 source=\S+ cost=10\.00 ') -or
+                !($events -match 'BH_OPERATION_SUPPLY_COMMITTED source=\S+ target=NorthPass cost=10\.0 ') -or
+                !($events -match 'BH_OPERATION_RAPID_INSERTION result=success distance_m=36\.0 ') -or
+                !($events -match 'BH_PASS_RESUPPLY .*serviced=[12] rounds=[1-9]\d* saved=1') -or
+                $first.Order -eq $sixth.Order -or $first.Merit -ne $sixth.Merit -or $first.Kit -cne $sixth.Kit -or
+                $first.Signature -cne $paid.Signature -or $last.Order -cne $paid.Order) {
+                throw "The selected order, loadout, squad or supply transaction changed in $log"
+            }
+        }
+        'Fight' {
+            $first = Get-BHPassState $events resume $log
+            $last = Get-BHPassState $events radio $log
+            foreach ($marker in 'BH_SMOKE_THROWN remaining=0', 'BH_SMOKE_GRENADE_EXPLODED ', 'phase=smoke before=1 after=0 obscured=1 ', 'phase=rally .*smoke=1 ') {
+                if (@($events -match $marker).Count -ne 1) { throw "Smoke use or sight check missing in $log" }
+            }
+            if (!($events -match 'phase=inventory stage=radio .* smoke=0 ')) { throw "Smoke count changed in $log" }
+            $sequence = 'phase=wave wave=1 living=[3-6] '
+            for ($i = 2; $i -le $first.Waves; $i++) {
+                $frames += "Wave$i"
+                $sequence += ".*phase=waiting wave=$($i - 1) living=0 .*phase=wave wave=$i living=[23] "
+            }
+            $sequence += ".*phase=hold wave=$($first.Waves) .*BH_OPERATION_OBJECTIVE_SECURED sector=NorthPass .*BH_PASS_RADIO_READY restored=0 "
+            if ($last.Order -cne $first.Order -or $last.Merit -ne $first.Merit -or ($events -join ' ') -notmatch $sequence -or
+                !($events -match 'phase=nav left=1 right=1') -or !($events -match 'phase=screen .*grounded=1') -or
+                !($events -match 'phase=cover_check left=1 right=1') -or
+                 !($events -match 'phase=flank lane=right grounded=1 ') -or
+                !($events -match 'phase=kill actor=\S+ .*marker=1')) { throw "Missing approach, combat or checkpoint hold in $log" }
+        }
+        'Transmit' {
+            $first = Get-BHPassState $events radio_restored $log
+            $last = Get-BHPassState $events victory $log
+            if ($first.Order -cne $last.Order -or $last.Merit -le $first.Merit -or
+                ($events -join ' ') -notmatch 'BH_PASS_RADIO_READY restored=1 .*phase=transmit actor=.*BH_PASS_TRANSMITTED ') {
+                throw "Restored radio or victory report did not match the order in $log"
+            }
+        }
+        'Report' {
+            $first = Get-BHPassState $events cold_victory $log
+            $last = Get-BHPassState $events epilogue $log
+            foreach ($key in 'F6','F7') {
+                if (@($events -match "phase=terminal_key key=$key .*committed=0 unchanged=1").Count -ne 1) {
+                    throw "The post-campaign map accepted a change from $key in $log"
+                }
+            }
+            if ($first.Order -cne $last.Order -or $first.Merit -ne $last.Merit -or $first.Kit -cne $last.Kit -or
+                !($events -match 'BH_CAMPAIGN_EPILOGUE_ENTERED strategic_map=1')) {
+                throw "The final roster or command map changed during acknowledgement in $log"
+            }
+        }
+        'Epilogue' {
+            $first = Get-BHPassState $events free_roam $log
+            if (!($events -match 'BH_CAMPAIGN_EPILOGUE_ENTERED strategic_map=0')) { throw "Free roam missing in $log" }
+        }
+    }
+    foreach ($frame in $frames) {
+        $file = Get-Item -LiteralPath (Join-Path $dir "$frame.png")
+        if ($file.Length -eq 0) { throw "Empty frame at $($file.FullName)" }
+    }
+    Write-Host "Screenshots are in $dir"
+    return [pscustomobject]@{ Id = $id; First = $first; Last = $last; Log = $log }
+}
+
+$stages = 'Enter','Fight','Transmit','Report','Epilogue'
+$start = switch ($PSCmdlet.ParameterSetName) {
+    'NewOrder' { 0 }
+    'Combat' { 1 }
+    'Transmit' { 2 }
+    'Report' { 3 }
+    'Epilogue' { 4 }
+}
+$source = @($FromDepotDefense, $FromRefit, $FromRadio, $FromVictory, $FromEpilogue)[$start]
+$previous = $null
+for ($i = $start; $i -lt $stages.Count; $i++) {
+    $current = Invoke-BHPassPhase $source $stages[$i]
+    if ($previous -and $current.First.Signature -cne $previous.Last.Signature) {
+        throw "The primary checkpoint changed at $($stages[$i]). Compare $($previous.Log) and $($current.Log)"
+    }
+    $source = $current.Id
+    $previous = $current
+}
+Write-Host "North Pass verified through free roam. All six sectors friendly, $($current.First.Merit) merit." -ForegroundColor Green

@@ -428,7 +428,8 @@ def _validate_source_contract():
     _require_method(
         operation_source, "SpawnEnemies",
         "Enemy->ConfigureOperationCombatPacing();",
-        "const bool bGuardPost = bDepotAssault && CurrentWave == 1 && Index >= 2;",
+        "const bool bPostGarrison = (bDepotAssault || IsPassAssault()) && CurrentWave == 1;",
+        "const bool bGuardPost = bPostGarrison && Index >= 2;",
         "EnemyController->SetHoldPosition(Enemy->GetActorLocation(), bGuardPost);",
     )
     _require_method(controller_source, "SetHoldPosition", "bGuardingPost = bGuardPost;")

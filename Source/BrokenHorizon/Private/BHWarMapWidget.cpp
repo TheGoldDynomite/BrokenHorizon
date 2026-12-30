@@ -794,6 +794,15 @@ FBHDeploymentTravelPreview BuildDeploymentTravelPreview(
         World, TargetSectorID, OperationType, Variation,
         PlayerLocation, Player->GetActorForwardVector());
 
+    if (Destination.bPassAssault)
+    {
+        Preview.Route = NSLOCTEXT("BrokenHorizon", "PassApproach",
+            "ROUTE A // NORTH PASS // CUSTOMS POST").ToString();
+        Preview.Text = NSLOCTEXT("BrokenHorizon", "PassApproachPlan",
+            "36 M TO POST   /   HOLD AND TRANSMIT   /   SUPPLY AT ROADBLOCK").ToString();
+        return Preview;
+    }
+
     if (Destination.bDefendingCapturedDepot)
     {
         Preview.Route = NSLOCTEXT("BrokenHorizon", "DepotDefenseRoute",
@@ -1430,6 +1439,17 @@ FReply UBHWarMapWidget::NativeOnKeyDown(
 )
 {
     const FKey Key = InKeyEvent.GetKey();
+
+    // The acknowledged campaign map is a record of the outcome. Leave
+    // the final difficulty and plan intact when the player reviews it.
+    if (!bDeploymentMode && IsValid(WarSubsystem) && WarSubsystem->IsCampaignResolved())
+    {
+        if (Key == EKeys::M || Key == EKeys::Escape || Key == EKeys::Gamepad_FaceButton_Right)
+        {
+            OnCloseRequested.Broadcast();
+        }
+        return FReply::Handled();
+    }
 
     if ((Key == EKeys::Left ||
          Key == EKeys::A ||
@@ -2168,7 +2188,12 @@ int32 UBHWarMapWidget::NativePaint(
                 .ToString()
                 .ToUpper()
             : NSLOCTEXT("BrokenHorizon", "WarMapNoActiveFront", "NO ACTIVE FRONT").ToString();
-    const FString PriorityLabel = bNarrowLayout
+    const FString PriorityLabel = CampaignOutcome != EBHWarCampaignOutcome::Ongoing
+        ? FText::Format(NSLOCTEXT("BrokenHorizon", "WarMapFinalReport",
+            "CONTROL {0}%   //   OPERATIONS WON {1}/{2}   //   MERIT {3}"),
+            FMath::RoundToInt(FriendlyControlPercentage), Progression.SuccessfulOperations,
+            Progression.CompletedOperations, Progression.CampaignMerit).ToString()
+        : bNarrowLayout
         ? FText::Format(
             NSLOCTEXT("BrokenHorizon", "WarMapPriorityCompact", "PRIORITY // {0}"),
             FText::FromString(PriorityText.ToString().ToUpper())
@@ -3113,6 +3138,11 @@ int32 UBHWarMapWidget::NativePaint(
     {
         FooterText = NSLOCTEXT("BrokenHorizon", "WarMapFooterOffline",
             "[M] CLOSE STRATEGIC MAP     [ESC] RETURN TO FIELD").ToString();
+    }
+    else if (CampaignOutcome != EBHWarCampaignOutcome::Ongoing)
+    {
+        FooterText = NSLOCTEXT("BrokenHorizon", "WarMapFooterOutcome",
+            "[M / ESC] RETURN TO FIELD").ToString();
     }
     else if (!WarSubsystem->HasCommittedOperation())
     {

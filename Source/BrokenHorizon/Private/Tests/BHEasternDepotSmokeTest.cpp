@@ -3,6 +3,7 @@
 #include "BHCharacter.h"
 #include "BHEnemySoldier.h"
 #include "BHFirstLightDepot.h"
+#include "BHFirstLightPass.h"
 #include "BHHealthComponent.h"
 #include "BHHitMarkerWidget.h"
 #include "BHInjuryComponent.h"
@@ -47,20 +48,44 @@
 
 namespace
 {
-struct FDepotProbe
+struct FFirstLightAssaultProbe
 {
-    enum class EPhase { Boot, Load, Report, Continue, Orders, Deploy, Confirm, Inspect, Reload, Aim, Interact, Nav, Flank, Fight, End };
+    explicit FFirstLightAssaultProbe(bool bUsePass) : bPass(bUsePass) {}
+
+    enum class EPhase { Boot, Load, Report, Continue, Orders, Select, Deploy, Confirm, Inspect, Reload, Aim, Interact,
+        Nav, Flank, Fight, Radio, AimRadio, Transmit, Victory, Epilogue, FreeRoam, End };
     EPhase Phase = EPhase::Boot, AfterLoad = EPhase::Report;
-    const bool bResume = FParse::Param(FCommandLine::Get(), TEXT("BHDepotResume"));
-    const bool bReview = FParse::Param(FCommandLine::Get(), TEXT("BHDepotReport"));
-    const FName Depot = TEXT("EasternDepot"), Source = TEXT("DovrenVillage");
-    const FVector Center = FVector(9000, 5500, 40);
+    const bool bPass;
+    const TCHAR* const Prefix = bPass ? TEXT("BH_TEST_NORTH_PASS") : TEXT("BH_TEST_EASTERN_DEPOT");
+    const FString Flag = bPass ? TEXT("BHNorthPass") : TEXT("BHDepot");
+    const bool bResume = FParse::Param(FCommandLine::Get(), *(Flag + TEXT("Resume")));
+    const bool bReview = FParse::Param(FCommandLine::Get(), *(Flag + TEXT("Report")));
+    const bool bTransmit = bPass && FParse::Param(FCommandLine::Get(), TEXT("BHNorthPassTransmit"));
+    const bool bFreeRoam = bPass && FParse::Param(FCommandLine::Get(), TEXT("BHNorthPassEpilogue"));
+    const FName Objective = bPass ? TEXT("NorthPass") : TEXT("EasternDepot");
+    FName Source = TEXT("DovrenVillage"), EnemySource = TEXT("EasternDepot");
+    const FVector Center = bPass ? FVector(-17500, -4500, 40) : FVector(9000, 5500, 40);
+    const double Approach = bPass ? ABHFirstLightPass::ApproachDistance : ABHFirstLightDepot::ApproachDistance;
+    const double LaneX = bPass ? 900.0 : 760.0;
+    // Both nav queries and live movement follow the same gates around the screen.
+    inline static const FVector PassLane[] = {
+        {0, 3550, -20}, {900, 3550, -20}, {900, 2650, -20}, {1240, 2650, -20},
+        {1240, 1830, -20}, {900, 1250, -20}, {900, 350, -20}, {0, 350, -20}
+    };
+    int32 PassLeg = 1;
+    double PassAimSince = -1;
+    bool bPassedScreen = false;
+    const int32 PriorWins = bPass ? 6 : 4;
+    int32 InitialHostiles = 4, Waves = 3, PerWave = 2;
+    float PaidSupply = 45.f;
     const double Deadline = FPlatformTime::Seconds() + (bResume ? 190.0 : 95.0);
     TWeakObjectPtr<UGameInstance> Game;
     TWeakObjectPtr<UWorld> World;
     TWeakObjectPtr<ABHCharacter> Pawn;
     TWeakObjectPtr<APlayerController> PC;
     TWeakObjectPtr<ABHSectorResupplyStation> Station;
+    TWeakObjectPtr<ABHPassRadio> Radio;
+    TWeakObjectPtr<ABHOpenWorldOperationDirector> PassDirector;
     TWeakObjectPtr<ABHEnemySoldier> Target;
     TWeakObjectPtr<UBHHitMarkerWidget> HitMarker;
     TStrongObjectPtr<UBHSaveGame> Original;
@@ -73,8 +98,18 @@ struct FDepotProbe
     float Cost = 0, Progress = 0, LastHealth = 0;
     int32 Needy = 0, Samples = 0, Wave = 1, Waited = 0, LastAmmo = 0, Misses = 0;
     int32 SmokeBefore = INDEX_NONE;
-    double SmokeAt = -1, RallyAt = -1;
+    double SmokeAt = -1, RallyAt = -1, PassSide = 1;
     FVector Previous = FVector::ZeroVector;
+
+    bool OnSite(const FVector& Position) const
+    {
+        return bPass ? ABHFirstLightPass::ContainsPosition(Position, Center) : ABHFirstLightDepot::ContainsPosition(Position, Center);
+    }
+
+    bool Serviced(const FBHOpenWorldOperationState& State) const
+    {
+        return bPass ? State.bPassResupplied : State.bDepotResupplied;
+    }
 
     static bool FirstLight(const UWorld* W)
     {
@@ -87,7 +122,7 @@ struct FDepotProbe
         const TCHAR* Args = FCommandLine::Get();
         FString Suffix, Token;
         FGuid ID;
-        if (!FirstLight(W) || (bResume && bReview) || !FParse::Param(Args, TEXT("game")) ||
+        if (!FirstLight(W) || bResume + bReview + bTransmit + bFreeRoam > 1 || !FParse::Param(Args, TEXT("game")) ||
             !FParse::Param(Args, TEXT("unattended")) || !FParse::Param(Args, TEXT("RenderOffscreen")) || FParse::Param(Args, TEXT("NullRHI")) ||
             !FParse::Value(Args, TEXT("UserDir="), Folder) || FPaths::IsRelative(Folder) ||
             !FParse::Value(Args, TEXT("BHTestSaveSlotSuffix="), Suffix) || !Suffix.StartsWith(TEXT("Defense_")) ||
@@ -96,7 +131,9 @@ struct FDepotProbe
         while (FParse::Token(Cursor, Token, false))
         {
             if ((Token.StartsWith(TEXT("-BH")) || Token.StartsWith(TEXT("/BH")) || Token.StartsWith(TEXT("BH"))) &&
-                Token != TEXT("-BHTestSaveSlotSuffix=") + Suffix && Token != TEXT("-BHDepotResume") && Token != TEXT("-BHDepotReport"))
+                Token != TEXT("-BHTestSaveSlotSuffix=") + Suffix && Token != TEXT("-") + Flag + TEXT("Resume") &&
+                Token != TEXT("-") + Flag + TEXT("Report") && !(bTransmit && Token == TEXT("-BHNorthPassTransmit")) &&
+                !(bFreeRoam && Token == TEXT("-BHNorthPassEpilogue")))
             {
                 return false;
             }
@@ -114,7 +151,7 @@ struct FDepotProbe
 
     bool Finish(const TCHAR* Detail, bool bOk = false) const
     {
-        UE_LOG(LogTemp, Display, TEXT("BH_TEST_EASTERN_DEPOT result=%s detail=%s operation=%s step=%d wave=%d"),
+        UE_LOG(LogTemp, Display, TEXT("%s result=%s detail=%s operation=%s step=%d wave=%d"), Prefix,
             bOk ? TEXT("success") : TEXT("failure"), Detail, *Order.ToString(), static_cast<int32>(Phase), Wave);
         FPlatformMisc::RequestExitWithStatus(false, bOk ? 0 : 1);
         return false;
@@ -140,12 +177,14 @@ struct FDepotProbe
         return (IsValid(Save) && Save->HasValidSaveGame() && Save->LoadProgress()) || Finish(TEXT("load_rejected"));
     }
 
-    bool Enter() const
+    bool MenuKey(FKey Button = EKeys::Enter) const
     {
-        const FKeyEvent Key(EKeys::Enter, FModifierKeysState(), 0u, false, 13, 13);
+        const uint32 FunctionCode = Button == EKeys::F6 ? 0x75u : Button == EKeys::F7 ? 0x76u : 0u;
+        const uint32 Code = Button == EKeys::D ? 68u : 13u;
+        const FKeyEvent Key(Button, FModifierKeysState(), 0u, false, FunctionCode ? 0u : Code, FunctionCode ? FunctionCode : Code);
         const bool bHandled = FSlateApplication::Get().ProcessKeyDownEvent(Key);
         FSlateApplication::Get().ProcessKeyUpEvent(Key);
-        return bHandled || Finish(TEXT("enter_unhandled"));
+        return bHandled || Finish(TEXT("menu_key_unhandled"));
     }
 
     void Input(FKey Key, bool bDown) const
@@ -189,7 +228,7 @@ struct FDepotProbe
         if (!IsValid(H) || !IsValid(I) || !IsValid(W) || H->IsDead()) { return false; }
         const bool bKey = Pawn->HasKeycard(TEXT("RedKeycard")) &&
             Pawn->GetCollectedKeycardPersistenceIDs().Contains(FName(TEXT("FirstLightRedKeycard")));
-        UE_LOG(LogTemp, Display, TEXT("BH_TEST_EASTERN_DEPOT phase=inventory stage=%s health=%.2f armor=%.2f magazine=%d reserve=%d dressings=%d medkits=%d frag=%d smoke=%d charges=%d keycard=%d"),
+        UE_LOG(LogTemp, Display, TEXT("%s phase=inventory stage=%s health=%.2f armor=%.2f magazine=%d reserve=%d dressings=%d medkits=%d frag=%d smoke=%d charges=%d keycard=%d"), Prefix,
             Stage, H->GetCurrentHealth(), I->GetBodyArmorDurability(), W->GetMagazineAmmo(), W->GetReserveAmmo(), I->GetFieldDressingCount(),
             I->GetMedkitCount(), Pawn->GetFragGrenadeCount(), Pawn->GetSmokeGrenadeCount(), Pawn->GetEngineeringChargeCount(), bKey);
         bool bValid = bKey && !Pawn->GetLivingFieldSquadCount() && Pawn->GetFieldSquadMemberStates().IsEmpty() &&
@@ -217,12 +256,13 @@ struct FDepotProbe
         TSet<FName> Seen;
         for (const auto& M : Members)
         {
-            UE_LOG(LogTemp, Display, TEXT("BH_TEST_EASTERN_DEPOT phase=survivor stage=%s actor=%s health=%.2f magazine=%d reserve=%d grenades=%d archetype=%d"),
+            UE_LOG(LogTemp, Display, TEXT("%s phase=survivor stage=%s actor=%s health=%.2f magazine=%d reserve=%d grenades=%d archetype=%d"), Prefix,
                 Stage, *M.MemberID.ToString(), M.Health, M.MagazineAmmo, M.ReserveAmmo, M.FragGrenades, static_cast<int32>(M.Archetype));
             auto Match = [&](const auto& Other) { return M.MemberID == Other.MemberID && M.Archetype == Other.Archetype; };
-            auto Exact = [&](const auto& Other) { return Match(Other) && FMath::IsNearlyEqual(Other.Health, M.Health) &&
+            auto Exact = [&](const auto& Other) { return Match(Other) && Other.bIncapacitated == M.bIncapacitated && FMath::IsNearlyEqual(Other.Health, M.Health) &&
                 Other.MagazineAmmo == M.MagazineAmmo && Other.ReserveAmmo == M.ReserveAmmo && Other.FragGrenades == M.FragGrenades; };
-            bValid &= !M.MemberID.IsNone() && !Seen.Contains(M.MemberID) && !M.bIncapacitated && M.Health > 0 &&
+            bValid &= !M.MemberID.IsNone() && !Seen.Contains(M.MemberID) &&
+                ((!M.bIncapacitated && M.Health > 0) || (bPass && Phase == EPhase::Radio && M.bIncapacitated)) &&
                 Saved.OperationSupportRoster.ContainsByPredicate(Exact) && Original->OperationSupportRoster.ContainsByPredicate(Match);
             if (bActive && (!bFull || bResume)) { bValid &= Original->OperationSupportRoster.ContainsByPredicate(Exact); }
             Seen.Add(M.MemberID);
@@ -230,37 +270,77 @@ struct FDepotProbe
         return bValid && Members.Num() == Saved.OperationSupportRoster.Num() && (!bActive || Members.Num() == 2);
     }
 
+    bool Liberated(const UBHWarSubsystem& War) const
+    {
+        const auto Sectors = War.GetSectorStates();
+        return War.GetCampaignOutcome() == EBHWarCampaignOutcome::FriendlyVictory && !War.HasCommittedOperation() &&
+            War.GetPrioritySectorID().IsNone() && War.GetPriorityType() == EBHWarPriorityType::None && Sectors.Num() == 6 &&
+            !Sectors.ContainsByPredicate([](const auto& S) { return S.Owner != EBHWarFaction::Friendly; }) &&
+            War.GetRecentWarEvents().FilterByPredicate([](const auto& E) { return E.EventType == TEXT("CampaignVictory"); }).Num() == 1;
+    }
+
+    bool FacingRadio(const TCHAR* Stage, const UBHSaveGame& Save) const
+    {
+        // The transmit process started from the earlier, unacknowledged radio checkpoint.
+        const double ExpectedYaw = (bTransmit ? Save.PlayerTransform : Original->PlayerTransform).Rotator().Yaw;
+        const double DiskYaw = Save.PlayerTransform.Rotator().Yaw;
+        const double ActorYaw = Pawn->GetActorRotation().Yaw;
+        const double ControlYaw = PC->GetControlRotation().Yaw;
+        const FVector ToRadio = Center + FVector(0, -170, 82) - Save.PlayerTransform.GetLocation();
+        const auto Aligned = [ExpectedYaw](double Yaw) { return FMath::Abs(FMath::FindDeltaAngleDegrees(ExpectedYaw, Yaw)) <= 3; };
+        const bool bValid = Aligned(DiskYaw) && Aligned(ActorYaw) && Aligned(ControlYaw) && ToRadio.Size2D() <= 300 &&
+            FMath::Abs(FMath::FindDeltaAngleDegrees(ExpectedYaw, ToRadio.Rotation().Yaw)) <= 8 &&
+            Save.SavedSmokeGrenadeCount == 0 && Pawn->GetSmokeGrenadeCount() == 0;
+        UE_LOG(LogTemp, Display, TEXT("%s phase=facing stage=%s expected=%.1f saved=%.1f actor=%.1f controller=%.1f radio=%.1f smoke=%d success=%d"),
+            Prefix, Stage, ExpectedYaw, DiskYaw, ActorYaw, ControlYaw, ToRadio.Rotation().Yaw, Pawn->GetSmokeGrenadeCount(), bValid);
+        return bValid;
+    }
+
     bool Report(const UBHWarSubsystem& War)
     {
-        const bool bFourth = !bResume && !bReview;
-        const TCHAR* Stage = bFourth ? TEXT("fourth") : bResume ? TEXT("report") : TEXT("cold_report");
+        const bool bPrior = !bResume && !bReview && !bTransmit;
+        const bool bVictory = bPass && !bPrior;
+        const bool bFresh = bResume || bTransmit;
+        const TCHAR* Stage = bPass ? (bPrior ? TEXT("sixth") : bReview ? TEXT("cold_victory") : TEXT("victory"))
+            : (bPrior ? TEXT("fourth") : bReview ? TEXT("cold_report") : TEXT("report"));
         const auto* Save = UBHSaveSubsystem::ReadPrimaryForTest();
         const auto* Widget = Screen<UBHMissionCompleteWidget>();
         if (!Save || !Widget || !Widget->IsVisible()) { return Finish(TEXT("report_unavailable")); }
         const auto* Body = Cast<UTextBlock>(Widget->GetWidgetFromName(TEXT("MissionCompleteText")));
         const FString Copy = Save->OperationDebrief.ToString();
-        const FName Sector = bFourth ? FName(TEXT("SouthBridge")) : Depot;
+        const FName Sector = bPrior ? FName(bPass ? TEXT("EasternDepot") : TEXT("SouthBridge")) : Objective;
         const auto Results = War.GetCampaignProgression();
         const auto& Last = Results.LastAfterAction;
         const int32 Support = Save->OperationSupportRoster.Num();
+        const int32 Resolved = Last.EnemyCasualties + Last.EnemyRouted;
+        const bool bLosses = bPass ? (bPrior ? Resolved == 6 || Resolved == 8 :
+            bTransmit ? Resolved == InitialHostiles + PerWave * (Waves - 1) : Resolved > 0) : Resolved == (bPrior ? 9 : 8);
+        const TCHAR* Heading = bPass
+            ? (bPrior ? TEXT("EASTERN DEPOT HELD // RECEIVING BAYS SECURE") : TEXT("CAMPAIGN VICTORY // KORONA LIBERATED"))
+            : (bPrior ? TEXT("SOUTH BRIDGE HELD // COUNTERATTACK REPELLED") : TEXT("EASTERN DEPOT SECURED // FREIGHT YARD HELD"));
         const bool bValid = Kit(Stage, *Save, false, false) && IsValid(Body) && Body->IsVisible() && Body->GetText().ToString() == Copy &&
-            Copy.Contains(bFourth ? TEXT("SOUTH BRIDGE HELD // COUNTERATTACK REPELLED") : TEXT("EASTERN DEPOT SECURED // FREIGHT YARD HELD")) &&
-            Copy.Contains(FString::Printf(TEXT("NEXT DEPLOYMENT // RETURNING SUPPORT %d"), Support)) &&
+            Copy.Contains(Heading) && (bVictory ? !Copy.Contains(TEXT("NEXT DEPLOYMENT")) && Liberated(War) && FacingRadio(Stage, *Save) &&
+                Copy.Contains(FString::Printf(TEXT("FINAL ROSTER // SURVIVING SUPPORT %d"), Support)) :
+                Copy.Contains(FString::Printf(TEXT("NEXT DEPLOYMENT // RETURNING SUPPORT %d"), Support))) &&
             Pawn->IsMissionComplete() && !Pawn->IsMissionFailed() && !Pawn->IsOperationDebriefAcknowledged() &&
-            !Save->bOperationDebriefAcknowledged && !War.HasCommittedOperation() && War.GetSectorState(Sector).Owner == EBHWarFaction::Friendly &&
+            !Save->bOperationDebriefAcknowledged && !Save->bCampaignEpilogueAcknowledged && !War.HasCommittedOperation() &&
+            War.GetSectorState(Sector).Owner == EBHWarFaction::Friendly && War.IsCampaignResolved() == bVictory &&
             War.GetTurnNumber() == Save->WarTurnNumber && (!bResume || War.GetTurnNumber() > Original->WarTurnNumber) &&
-            Results.CompletedOperations == (bFourth ? 4 : 5) && Results.SuccessfulOperations == Results.CompletedOperations &&
+            Results.CompletedOperations == PriorWins + (bPrior ? 0 : 1) && Results.SuccessfulOperations == Results.CompletedOperations &&
             Last.SectorID == Sector && Last.OperationID == Order && Last.bSucceeded && Last.TotalScore > 0 &&
-            Last.OperationType == (bFourth ? EBHWarPriorityType::Defend : EBHWarPriorityType::Attack) &&
-            Last.EnemyCasualties + Last.EnemyRouted == (bFourth ? 9 : 8) && Support + Last.FriendlyCasualties == 2 &&
-            Results.CampaignMerit == Original->CampaignProgression.CampaignMerit + (bResume ? Last.TotalScore : 0) &&
+            Last.OperationType == (bPrior ? EBHWarPriorityType::Defend : EBHWarPriorityType::Attack) &&
+            bLosses && Support + Last.FriendlyCasualties == 2 &&
+            Results.CampaignMerit == Original->CampaignProgression.CampaignMerit + (bFresh ? Last.TotalScore : 0) &&
             FBHOperationAfterActionRecord::StaticStruct()->CompareScriptStruct(&Last, &Save->CampaignProgression.LastAfterAction, 0);
-        UE_LOG(LogTemp, Display, TEXT("BH_TEST_EASTERN_DEPOT phase=%s operation=%s turn=%d completed=%d successful=%d merit=%d score=%d support=%d friendly_losses=%d casualties=%d routed=%d success=%d depot=%.2f dovren=%.2f"),
+        const FString Balances = bPass ? FString::Printf(TEXT("resolved=%d pass=%.2f"), War.IsCampaignResolved(), War.GetSectorState(Objective).Supply) :
+            FString::Printf(TEXT("depot=%.2f dovren=%.2f"), War.GetSectorState(Objective).Supply, War.GetSectorState(Source).Supply);
+        UE_LOG(LogTemp, Display, TEXT("%s phase=%s operation=%s turn=%d completed=%d successful=%d merit=%d score=%d support=%d friendly_losses=%d casualties=%d routed=%d success=%d %s"), Prefix,
             Stage, *Last.OperationID.ToString(), War.GetTurnNumber(), Results.CompletedOperations, Results.SuccessfulOperations, Results.CampaignMerit,
-            Last.TotalScore, Support, Last.FriendlyCasualties, Last.EnemyCasualties, Last.EnemyRouted, bValid,
-            War.GetSectorState(Depot).Supply, War.GetSectorState(Source).Supply);
-        return bValid ? Go(bResume ? EPhase::End : EPhase::Continue,
-            bFourth ? TEXT("Fourth.png") : bReview ? TEXT("ColdReport.png") : TEXT("Report.png")) : Finish(TEXT("wrong_report"));
+            Last.TotalScore, Support, Last.FriendlyCasualties, Last.EnemyCasualties, Last.EnemyRouted, bValid, *Balances);
+        if (!bValid) { return Finish(TEXT("wrong_report")); }
+        const TCHAR* Frame = bPass ? (bPrior ? TEXT("Sixth.png") : bReview ? TEXT("ColdVictory.png") : TEXT("Victory.png")) :
+            (bPrior ? TEXT("Fourth.png") : bReview ? TEXT("ColdReport.png") : TEXT("Report.png"));
+        return Go(bFresh ? EPhase::End : EPhase::Continue, Frame);
     }
 
     bool Map(const UBHWarSubsystem& War)
@@ -271,47 +351,76 @@ struct FDepotProbe
         {
             return Finish(TEXT("orders_not_focused"));
         }
-        const auto Sector = War.GetPrioritySectorID();
-        const auto Type = War.GetPriorityType();
+        const bool bPassSelected = bPass && Phase != EPhase::Orders;
+        const auto Sector = bPassSelected ? Objective : War.GetPrioritySectorID();
+        const auto Type = bPassSelected ? EBHWarPriorityType::Attack : War.GetPriorityType();
         const auto Staging = War.GetOperationSupplySource(Sector, Type);
         const float Charge = War.GetOperationSupplyCost(Sector, Type);
         const float Balance = War.GetSectorState(Staging).Supply;
-        if (Phase == EPhase::Orders)
+        if (Phase == EPhase::Orders || Phase == EPhase::Select)
         {
-            const TCHAR* Stage = bReview ? TEXT("next_orders") : TEXT("orders");
-            UE_LOG(LogTemp, Display, TEXT("BH_TEST_EASTERN_DEPOT phase=%s sector=%s type=%d source=%s cost=%.2f supply=%.2f turn=%d support=%d"),
+            const TCHAR* Stage = bPassSelected ? TEXT("selected") : bReview ? TEXT("next_orders") : TEXT("orders");
+            if (bPass && !bPassSelected && (Sector != TEXT("SouthBridge") || Type != EBHWarPriorityType::Defend))
+            {
+                return Finish(TEXT("unexpected_priority"));
+            }
+            if (bPassSelected)
+            {
+                // North Pass is the first sector after the priority. Recon only appears when viable.
+                const auto Sectors = War.GetSectorStates();
+                if (Sectors.IsEmpty() || Sectors[0].SectorID != Objective || !War.IsViableOperation(Objective, Type) ||
+                    !MenuKey(EKeys::D) || (War.IsViableOperation(Objective, EBHWarPriorityType::Recon) && !MenuKey(EKeys::D)))
+                {
+                    return Finish(TEXT("map_selection_failed"));
+                }
+                Source = Staging;
+                EnemySource = War.GetOperationEnemySource(Objective, Type);
+                PaidSupply = Balance - Charge;
+            }
+            UE_LOG(LogTemp, Display, TEXT("%s phase=%s sector=%s type=%d source=%s cost=%.2f supply=%.2f turn=%d support=%d"), Prefix,
                 Stage, *Sector.ToString(), static_cast<int32>(Type), *Staging.ToString(), Charge, Balance, War.GetTurnNumber(),
                 Original->OperationSupportRoster.Num());
             if (!Kit(Stage, *Original, false, false) || War.GetTurnNumber() != Original->WarTurnNumber ||
                 War.GetCampaignProgression().CampaignMerit != Original->CampaignProgression.CampaignMerit) { return Finish(TEXT("command_changed")); }
+            if (bPass) { return bPassSelected ? Go(EPhase::Deploy, TEXT("Selected.png")) : Go(EPhase::Select, TEXT("Orders.png")); }
             return bReview ? Go(EPhase::End, TEXT("NextOrders.png")) : Go(EPhase::Deploy, TEXT("Orders.png"));
         }
-        if (Sector != Depot || Type != EBHWarPriorityType::Attack || Staging != Source || !FMath::IsNearlyEqual(Balance, 55.f) ||
+        if (Sector != Objective || Type != EBHWarPriorityType::Attack || Staging != Source || !FMath::IsNearlyEqual(Balance, PaidSupply + 10.f) ||
             !FMath::IsNearlyEqual(Charge, 10.f) || !War.CanFundOperation(Sector, Type)) { return Finish(TEXT("wrong_order")); }
-        if (!Enter()) { return false; }
+        if (!MenuKey()) { return false; }
         if (!War.HasCommittedOperation() && Phase == EPhase::Deploy) { return Go(EPhase::Confirm); }
         Order = War.GetCommittedOperationID();
-        return Order.IsNone() || Order == Original->CampaignProgression.LastAfterAction.OperationID ?
+        return Order.IsNone() || Order == Original->CampaignProgression.LastAfterAction.OperationID ||
+            War.GetCommittedOperationSectorID() != Objective || War.GetCommittedOperationType() != Type ?
             Finish(TEXT("missing_new_id")) : Go(EPhase::Inspect);
+    }
+
+    bool ReadPassPackage(const FBHOpenWorldOperationState& State)
+    {
+        InitialHostiles = State.AttackEnemyCount;
+        Waves = 1 + State.AttackReinforcementWaveCount;
+        PerWave = State.AttackReinforcementsPerWave;
+        return InitialHostiles >= 3 && InitialHostiles <= 6 && Waves >= 2 && Waves <= 3 && PerWave >= 2 && PerWave <= 3;
     }
 
     bool Active(const UBHWarSubsystem& War, const FBHOpenWorldOperationState& State) const
     {
-        return State.bHasSnapshot && State.bOperationActivated && State.OperationID == Order && State.OperationVariationIndex == 1 &&
-            State.OperationCenter.Equals(Center, 1) && State.AttackEnemyCount == 4 && State.AttackReinforcementWaveCount == 2 &&
-            State.AttackReinforcementsPerWave == 2 && War.GetCommittedOperationID() == Order && War.GetCommittedOperationSectorID() == Depot &&
+        return State.bHasSnapshot && State.bOperationActivated && State.OperationID == Order && State.OperationVariationIndex == (bPass ? 0 : 1) &&
+            State.OperationCenter.Equals(Center, 1) && State.AttackEnemyCount == InitialHostiles && State.AttackReinforcementWaveCount == Waves - 1 &&
+            State.AttackReinforcementsPerWave == PerWave && War.GetCommittedOperationID() == Order && War.GetCommittedOperationSectorID() == Objective &&
             War.GetCommittedOperationType() == EBHWarPriorityType::Attack && War.GetCommittedOperationSupplySourceSectorID() == Source &&
-            War.GetCommittedOperationEnemySourceSectorID() == Depot && Pawn->GetAssignedWarSectorID() == Depot &&
+            War.GetCommittedOperationEnemySourceSectorID() == EnemySource && Pawn->GetAssignedWarSectorID() == Objective &&
             Pawn->GetAssignedWarPriorityType() == EBHWarPriorityType::Attack && Pawn->GetAssignedWarSupplySourceSectorID() == Source &&
             Pawn->IsRuntimeWarOperation() && Pawn->GetCurrentObjectiveID() == BHObjectiveIds::EliminateGuard &&
             Pawn->InputEnabled() && !PC->IsMoveInputIgnored() && !PC->IsLookInputIgnored() && !Pawn->IsWarMapOpen();
     }
 
-    static bool Grounded(const ACharacter& Unit)
+    bool Grounded(const ACharacter& Unit) const
     {
         const auto* M = Unit.GetCharacterMovement();
-        const auto* Floor = IsValid(M) ? Cast<ABHFirstLightDepot>(M->CurrentFloor.HitResult.GetActor()) : nullptr;
-        return IsValid(Floor) && !Floor->IsHidden() && M->IsMovingOnGround() && M->CurrentFloor.IsWalkableFloor() && !Unit.GetAttachParentActor();
+        const auto* Floor = IsValid(M) ? M->CurrentFloor.HitResult.GetActor() : nullptr;
+        return IsValid(Floor) && (bPass ? Floor->IsA<ABHFirstLightPass>() : Floor->IsA<ABHFirstLightDepot>()) &&
+            !Floor->IsHidden() && M->IsMovingOnGround() && M->CurrentFloor.IsWalkableFloor() && !Unit.GetAttachParentActor();
     }
 
     bool Inspect(const UBHWarSubsystem& War)
@@ -325,23 +434,30 @@ struct FDepotProbe
         const auto Results = War.GetCampaignProgression();
         const auto Local = Pawn->GetActorLocation() - Center;
         const float Balance = War.GetSectorState(Source).Supply;
-        const auto* Dovren = Save->WarSectorStates.FindByPredicate([this](const auto& S) { return S.SectorID == Source; });
+        const auto* Staging = Save->WarSectorStates.FindByPredicate([this](const auto& S) { return S.SectorID == Source; });
         int32 Directors = 0, Crates = 0, Hostiles = 0;
         ABHOpenWorldOperationDirector* Director = nullptr;
         for (TActorIterator<ABHOpenWorldOperationDirector> It(World.Get()); It; ++It)
         {
             if (It->IsOperationInProgress()) { Director = *It; ++Directors; }
         }
-        if (Directors != 1 || !Director->IsDepotAssault() || !Director->IsOperationActivated()) { return Finish(TEXT("wrong_site")); }
+        if (Directors != 1 || !(bPass ? Director->IsPassAssault() : Director->IsDepotAssault()) ||
+            !Director->IsOperationActivated()) { return Finish(TEXT("wrong_site")); }
+        if (bPass)
+        {
+            PassDirector = Director;
+            if (Director->IsAwaitingPassSignal() || TActorIterator<ABHPassRadio>(World.Get())) { return Finish(TEXT("radio_armed_early")); }
+            if (!bReloaded && !bResume && !ReadPassPackage(State)) { return Finish(TEXT("invalid_pass_package")); }
+        }
         for (TActorIterator<ABHSectorResupplyStation> It(World.Get()); It; ++It)
         {
             auto* Crate = *It;
-            if (!ABHFirstLightDepot::ContainsPosition(Crate->GetActorLocation(), Center)) { continue; }
+            if (!OnSite(Crate->GetActorLocation())) { continue; }
             const bool bUsable = Director->CanUsePreparationStation(*Crate);
             if (!bUsable && Crate->IsHidden() && !Crate->GetActorEnableCollision()) { continue; }
             ++Crates;
             if (!bUsable || Crate->GetOwner() != Director || Crate->GetSectorID() != Source || Crate->IsHidden() ||
-                !Crate->GetActorEnableCollision() || FVector::Dist2D(Crate->GetActorLocation(), Center + FVector(-161, 3044, 0)) > 2)
+                !Crate->GetActorEnableCollision() || FVector::Dist2D(Crate->GetActorLocation(), Center + FVector(-161, Approach - 156, 0)) > 2)
             {
                 return Finish(TEXT("invalid_staging_crate"));
             }
@@ -349,11 +465,15 @@ struct FDepotProbe
         }
         const bool bStock = Kit(Stage, *Save, true, bUsed);
         TSet<FName> Friends;
-        bool bOnSite = Grounded(*Pawn.Get()) && FVector::Dist2D(Local, FVector(0, ABHFirstLightDepot::ApproachDistance, 0)) < 35 &&
+        bool bOnSite = Grounded(*Pawn.Get()) && FVector::Dist2D(Local, FVector(0, Approach, 0)) < 35 &&
             (bUsed || PC->GetControlRotation().Vector().Y < -0.97);
         for (TActorIterator<ABHEnemySoldier> It(World.Get()); It; ++It)
         {
             if (It->IsDead() || !It->IsOperationGarrisonActive()) { continue; }
+            if (bPass && It->IsFirstLightCompoundGuard())
+            {
+                return Finish(TEXT("compound_guard_active"));
+            }
             if (It->GetCombatFaction() == EBHCombatFaction::Friendly)
             {
                 const FName ID = It->GetFieldOperativeID();
@@ -361,7 +481,7 @@ struct FDepotProbe
                     (!bUsed || !It->NeedsCombatService()) && Save->OperationSupportRoster.ContainsByPredicate([ID](const auto& M) { return M.MemberID == ID; });
                 Friends.Add(ID);
             }
-            else if (It->IsHostileTo(Pawn.Get()) && ABHFirstLightDepot::ContainsPosition(It->GetActorLocation(), Center))
+            else if (It->IsHostileTo(Pawn.Get()) && OnSite(It->GetActorLocation()))
             {
                 ++Hostiles;
                 bOnSite &= FVector::Dist2D(It->GetActorLocation(), Center) < 2000 && !It->IsHidden();
@@ -369,33 +489,35 @@ struct FDepotProbe
         }
         const float Rate = 2.f * FMath::Clamp(War.GetCampaignDifficulty().MedicalPressureMultiplier, 0.5f, 2.f) *
             (War.HasCampaignCapability(EBHCampaignCapability::CasualtyRecoveryNetwork) ? 0.85f : 1.f);
-        const bool bBudget = Dovren && FMath::IsNearlyEqual(Dovren->Supply, Balance, 0.001f) &&
-            (bResume ? (FMath::IsNearlyEqual(Balance, 40.f - Rate, 0.001f) || FMath::IsNearlyEqual(Balance, 40.f - 2.f * Rate, 0.001f))
-                : FMath::IsNearlyEqual(Balance, bUsed ? 45.f - Cost : 45.f, 0.001f));
-        const bool bSnapshot = Save->SchemaVersion >= 64 && Disk.OperationID == Order && Save->WarCommittedOperationID == Order &&
-            Disk.bDepotResupplied == bUsed && Disk.CurrentWave == 1 && Disk.LivingEnemyCount == 4 && Disk.LivingAllyCount == 2 &&
-            Results.CompletedOperations == 4 && Results.SuccessfulOperations == 4 && War.GetTurnNumber() == Original->WarTurnNumber &&
+        const bool bBudget = Staging && FMath::IsNearlyEqual(Staging->Supply, Balance, 0.001f) &&
+            (bResume && !bPass ? (FMath::IsNearlyEqual(Balance, 40.f - Rate, 0.001f) || FMath::IsNearlyEqual(Balance, 40.f - 2.f * Rate, 0.001f))
+                : FMath::IsNearlyEqual(Balance, PaidSupply - (bUsed ? Cost : 0.f), 0.001f));
+        const bool bSnapshot = Save->SchemaVersion >= (bPass ? 66 : 64) && Disk.OperationID == Order && Save->WarCommittedOperationID == Order &&
+            Serviced(Disk) == bUsed && Disk.CurrentWave == 1 && Disk.LivingEnemyCount == InitialHostiles && Disk.LivingAllyCount == 2 &&
+            (!bPass || (Active(War, Disk) && Save->AssignedWarSupplySourceSectorID == Source && Disk.EnemySourceSectorID == EnemySource)) &&
+            Results.CompletedOperations == PriorWins && Results.SuccessfulOperations == PriorWins && War.GetTurnNumber() == Original->WarTurnNumber &&
             Results.CampaignMerit == Original->CampaignProgression.CampaignMerit &&
             FBHOperationAfterActionRecord::StaticStruct()->CompareScriptStruct(&Results.LastAfterAction, &Original->CampaignProgression.LastAfterAction, 0);
         const bool bValid = bStock && bOnSite && bSnapshot && bBudget && Active(War, State) && Crates == (bUsed ? 0 : 1) &&
-            State.CurrentWave == 1 && State.LivingEnemyCount == 4 && State.LivingAllyCount == 2 && Friends.Num() == 2 &&
-            State.bDepotResupplied == bUsed && Hostiles == 4 && !State.bWaitingForWave;
-        UE_LOG(LogTemp, Display, TEXT("BH_TEST_EASTERN_DEPOT phase=%s operation=%s sector=%s type=%d route=B source=%s turn=%d merit=%d wave=%d hostiles=%d support=%d used=%d crates=%d dovren=%.2f depot=%.2f success=%d stock=%d site=%d saved=%d budget=%d"),
+            State.CurrentWave == 1 && State.LivingEnemyCount == InitialHostiles && State.LivingAllyCount == 2 && Friends.Num() == 2 &&
+            Serviced(State) == bUsed && Hostiles == InitialHostiles && !State.bWaitingForWave;
+        UE_LOG(LogTemp, Display, TEXT("%s phase=%s operation=%s sector=%s type=%d route=%s source=%s turn=%d merit=%d wave=%d hostiles=%d support=%d used=%d crates=%d %s=%.2f %s=%.2f success=%d stock=%d site=%d saved=%d budget=%d waves=%d per_wave=%d"), Prefix,
             Stage, *Order.ToString(), *War.GetCommittedOperationSectorID().ToString(), static_cast<int32>(War.GetCommittedOperationType()),
-            *War.GetCommittedOperationSupplySourceSectorID().ToString(), War.GetTurnNumber(), Results.CampaignMerit, State.CurrentWave,
-            Hostiles, Friends.Num(), State.bDepotResupplied, Crates, Balance, War.GetSectorState(Depot).Supply, bValid, bStock, bOnSite, bSnapshot, bBudget);
-        if (!bValid) { return Finish(TEXT("depot_handoff")); }
+            bPass ? TEXT("A") : TEXT("B"), *War.GetCommittedOperationSupplySourceSectorID().ToString(), War.GetTurnNumber(), Results.CampaignMerit, State.CurrentWave,
+            Hostiles, Friends.Num(), Serviced(State), Crates, bPass ? TEXT("supply") : TEXT("dovren"), Balance, bPass ? TEXT("pass") : TEXT("depot"),
+            War.GetSectorState(Objective).Supply, bValid, bStock, bOnSite, bSnapshot, bBudget, Waves, PerWave);
+        if (!bValid) { return Finish(TEXT("assault_handoff")); }
         if (bResume)
         {
-            if (Save->SavedHealth < 80.f) { SmokeBefore = Pawn->GetSmokeGrenadeCount(); }
+            if (bPass || Save->SavedHealth < 80.f) { SmokeBefore = Pawn->GetSmokeGrenadeCount(); }
             HitMarker = Screen<UBHHitMarkerWidget>();
-            UE_LOG(LogTemp, Display, TEXT("BH_TEST_EASTERN_DEPOT phase=wave wave=1 living=4 support=2 casualties=0 routed=0"));
+            UE_LOG(LogTemp, Display, TEXT("%s phase=wave wave=1 living=%d support=2 casualties=0 routed=0"), Prefix, Hostiles);
             return HitMarker.IsValid() ? Go(EPhase::Nav, TEXT("Resume.png")) : Finish(TEXT("missing_marker"));
         }
         if (bServiced)
         {
-            UE_LOG(LogTemp, Display, TEXT("BH_TEST_EASTERN_DEPOT phase=station actor=%s needy=%d cost=%.2f before=45.00 after=%.2f"),
-                *CrateName, Needy, Cost, Balance);
+            UE_LOG(LogTemp, Display, TEXT("%s phase=station actor=%s needy=%d cost=%.2f before=%.2f after=%.2f"), Prefix,
+                *CrateName, Needy, Cost, PaidSupply, Balance);
             return Go(EPhase::End, TEXT("Refit.png"));
         }
         if (!bReloaded) { return Go(EPhase::Reload, TEXT("Deploy.png")); }
@@ -403,6 +525,7 @@ struct FDepotProbe
         Needy = Director->GetSupportForResupply(*Station.Get(), 1600.f).Num();
         Cost = 5.f + Needy * Rate;
         if (Needy < 1 || Needy > 2 || !FMath::IsNearlyEqual(Cost, Station->GetResupplySupplyCost(Needy), 0.001f) ||
+            !Station->GetClass()->ImplementsInterface(UBHInteractable::StaticClass()) ||
             !IBHInteractable::Execute_GetInteractionText(Station.Get()).ToString().EndsWith(FText::AsNumber(Cost).ToString() + TEXT(" from ") + War.GetSectorState(Source).DisplayName.ToString()))
         {
             return Finish(TEXT("wrong_quote"));
@@ -410,31 +533,48 @@ struct FDepotProbe
         return Go(EPhase::Aim, TEXT("Paid.png"));
     }
 
-    bool Aim()
+    bool Aim(bool bSignal = false)
     {
-        if (!Station.IsValid()) { return Finish(TEXT("lost_station")); }
+        AActor* Panel = bSignal ? static_cast<AActor*>(Radio.Get()) : static_cast<AActor*>(Station.Get());
+        if (!IsValid(Panel) || !Panel->GetClass()->ImplementsInterface(UBHInteractable::StaticClass()))
+        {
+            return Finish(TEXT("lost_interaction_target"));
+        }
         FVector Eye;
         FRotator View;
         PC->GetPlayerViewPoint(Eye, View);
         FHitResult Hit;
-        if (!Look((Station->GetActorLocation() - Eye).Rotation(), 2) ||
+        if (bSignal && FVector::Dist2D(Pawn->GetActorLocation(), Center) > 90) { Walk(0, 0); return true; }
+        if (bSignal) { Stop(); }
+        if (!Look((Panel->GetActorLocation() - Eye).Rotation(), 2) ||
             !World->LineTraceSingleByChannel(Hit, Eye, Eye + View.Vector() * 300, ECC_Visibility,
-                FCollisionQueryParams(SCENE_QUERY_STAT(BHDepotStation), false, Pawn.Get())) || Hit.GetActor() != Station.Get())
+                FCollisionQueryParams(SCENE_QUERY_STAT(BHAssaultInteraction), false, Pawn.Get())) || Hit.GetActor() != Panel)
         {
             AlignedAt = 0;
             return true;
         }
         const auto Now = World->GetTimeSeconds();
         if (!AlignedAt) { AlignedAt = Now; }
-        return Now - AlignedAt < 0.25 || Go(EPhase::Interact, TEXT("Station.png"));
+        if (Now - AlignedAt < 0.25) { return true; }
+        if (bSignal)
+        {
+            if (!PassDirector.IsValid() || !PassDirector->IsAwaitingPassSignal() ||
+                IBHInteractable::Execute_GetInteractionText(Panel).IsEmpty()) { return Finish(TEXT("radio_not_usable")); }
+            UE_LOG(LogTemp, Display, TEXT("%s phase=transmit actor=%s distance_cm=%.1f yaw=%.1f"), Prefix, *Panel->GetName(), Hit.Distance, View.Yaw);
+            return Go(EPhase::Transmit, TEXT("Transmit.png"));
+        }
+        return Go(EPhase::Interact, TEXT("Station.png"));
     }
 
     bool Path(double Side) const
     {
-        const FVector Points[] = {{0, 3150, -20}, {Side, 3150, -20}, {Side, 350, -20}, {0, 350, -20}};
-        for (int32 Leg = 1; Leg < static_cast<int32>(UE_ARRAY_COUNT(Points)); ++Leg)
+        const FVector DepotLane[] = {{0, Approach - 50, -20}, {LaneX, Approach - 50, -20}, {LaneX, 350, -20}, {0, 350, -20}};
+        const FVector* Points = bPass ? PassLane : DepotLane;
+        const int32 PointCount = static_cast<int32>(bPass ? UE_ARRAY_COUNT(PassLane) : UE_ARRAY_COUNT(DepotLane));
+        const FVector Mirror(Side < 0 ? -1 : 1, 1, 1);
+        for (int32 Leg = 1; Leg < PointCount; ++Leg)
         {
-            const FVector A = Points[Leg - 1] + Center, B = Points[Leg] + Center;
+            const FVector A = Points[Leg - 1] * Mirror + Center, B = Points[Leg] * Mirror + Center;
             auto* Route = UNavigationSystemV1::FindPathToLocationSynchronously(World.Get(), A, B, Pawn.Get());
             if (!IsValid(Route) || !Route->IsValid() || Route->IsPartial() || Route->PathPoints.Num() < 2 ||
                 FVector::Dist2D(Route->PathPoints[0], A) > 85 || FVector::Dist2D(Route->PathPoints.Last(), B) > 85) { return false; }
@@ -446,6 +586,21 @@ struct FDepotProbe
         return true;
     }
 
+    bool PassCover(double Side) const
+    {
+        const auto* Movement = Pawn->GetCharacterMovement();
+        const auto* Site = IsValid(Movement) ? Cast<ABHFirstLightPass>(Movement->CurrentFloor.HitResult.GetActor()) : nullptr;
+        if (!IsValid(Site) || Site->IsHidden()) { return false; }
+        // Use the road surface as the height datum. The objective marker sits 40 cm above it.
+        const FVector Start = Site->GetActorLocation() + FVector(Side * 1240, 1870, 145);
+        const FVector End = Site->GetActorLocation() + FVector(Side * 1090, -240, 145);
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(BHPassCover), false, Pawn.Get());
+        Query.MobilityType = EQueryMobilityType::Static;
+        FHitResult Hit;
+        return World->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Query) &&
+            Hit.GetActor() == Site && !Hit.bStartPenetrating && FMath::Abs(Hit.ImpactPoint.Y - Site->GetActorLocation().Y - 1100) <= 5;
+    }
+
     void Stop()
     {
         Hold(EKeys::LeftMouseButton, bFiring, false);
@@ -453,12 +608,12 @@ struct FDepotProbe
         Hold(EKeys::W, bMoving, false);
     }
 
-    void Walk(double X, double Y)
+    void Walk(double X, double Y, bool bSprint = true)
     {
         const FVector Delta = Center + FVector(X, Y, 0) - Pawn->GetActorLocation();
         const bool bTravel = Delta.Size2D() > 35;
         const bool bFacing = Look(FRotator(-3, bTravel ? Delta.Rotation().Yaw : -90, 0), 9);
-        Hold(EKeys::LeftShift, bRunning, bFacing && Delta.Size2D() > 220);
+        Hold(EKeys::LeftShift, bRunning, bSprint && bFacing && Delta.Size2D() > 220);
         Hold(EKeys::W, bMoving, bFacing && bTravel);
     }
 
@@ -483,8 +638,14 @@ struct FDepotProbe
         const double Now = World->GetTimeSeconds();
         if (SmokeAt < 0)
         {
-            // Throw through the gap above the blast wall from the protected entry.
-            if (!Look(FRotator(11, -77, 0), 0.5)) { return true; }
+            // Throw over the pass screen or through the depot blast wall opening.
+            if (!Look(FRotator(11, bPass ? -88 : -77, 0), 0.5)) { return true; }
+            if (bPass)
+            {
+                const FRotator View = PC->GetControlRotation().GetNormalized();
+                UE_LOG(LogTemp, Display, TEXT("%s phase=throw leg=1 x=%.1f y=%.1f pitch=%.1f yaw=%.1f"), Prefix,
+                    Previous.X, Previous.Y, View.Pitch, View.Yaw);
+            }
             Press(EKeys::K);
             SmokeAt = Now;
             return true;
@@ -492,15 +653,15 @@ struct FDepotProbe
         if (Now - SmokeAt < 2.4) { return true; }
         const int32 Remaining = Pawn->GetSmokeGrenadeCount();
         if (Remaining != SmokeBefore - 1) { return Finish(TEXT("smoke_not_consumed")); }
-        const FVector Lane = Center + FVector(760, 2150, 115);
+        const FVector Lane = Center + (bPass ? FVector(1190, 1900, 115) : FVector(760, 2150, 115));
         for (TActorIterator<ABHEnemySoldier> It(World.Get()); It; ++It)
         {
             const FVector Guard = It->GetActorLocation();
             if (!It->IsDead() && It->IsOperationGarrisonActive() && It->IsHostileTo(Pawn.Get()) &&
-                ABHFirstLightDepot::ContainsPosition(Guard, Center) &&
+                OnSite(Guard) &&
                 ABHTacticalSupportZone::IsLineObscuredBySmoke(World.Get(), Lane, Guard + FVector(0, 0, 55)))
             {
-                UE_LOG(LogTemp, Display, TEXT("BH_TEST_EASTERN_DEPOT phase=smoke before=%d after=%d obscured=1 guard=%s elapsed=%.2f"),
+                UE_LOG(LogTemp, Display, TEXT("%s phase=smoke before=%d after=%d obscured=1 guard=%s elapsed=%.2f"), Prefix,
                     SmokeBefore, Remaining, *It->GetName(), Now - SmokeAt);
                 SmokeBefore = INDEX_NONE;
                 return true;
@@ -509,30 +670,84 @@ struct FDepotProbe
         return Now - SmokeAt < 4 || Finish(TEXT("smoke_missed_approach"));
     }
 
+    bool BeginRally(const FVector& Here, double Now)
+    {
+        RallyAt = Now;
+        const FVector Feet = Pawn->GetActorLocation();
+        const bool bInside = ABHTacticalSupportZone::IsLineObscuredBySmoke(World.Get(), Feet, Feet + FVector(0, 0, 60));
+        UE_LOG(LogTemp, Display, TEXT("%s phase=rally x=%.1f y=%.1f smoke=%d wait=4.5"), Prefix, Here.X, Here.Y, bInside);
+        if (!bInside) { return Finish(TEXT("rally_outside_smoke")); }
+        FScreenshotRequest::RequestScreenshot(Folder / TEXT("Smoke.png"), true, false);
+        return true;
+    }
+
+    bool ObservePassFlank(const FVector& Here, double Now)
+    {
+        const double Step = FVector::Dist2D(Previous, Here);
+        const bool bAtScreen = Here.Y >= 2220 && Here.Y <= 2420;
+        const bool bTimedOut = FPlatformTime::Seconds() - Since > 55;
+        const bool bGrounded = Grounded(*Pawn.Get());
+        if (bTimedOut || !bGrounded || Step > 150 || (bAtScreen && (Here.X < 1130 || Here.X > 1410)) ||
+            (Here.Y < 1250 && FMath::Abs(Here.X - LaneX) > 170))
+        {
+            const auto* Movement = Pawn->GetCharacterMovement();
+            const auto* Floor = IsValid(Movement) ? Movement->CurrentFloor.HitResult.GetActor() : nullptr;
+            UE_LOG(LogTemp, Display, TEXT("%s phase=flank_failure leg=%d x=%.1f y=%.1f z=%.1f grounded=%d step=%.1f floor=%s walking=%d walkable=%d"), Prefix,
+                PassLeg, Here.X, Here.Y, Here.Z, bGrounded, Step, *GetNameSafe(Floor),
+                IsValid(Movement) && Movement->IsMovingOnGround(), IsValid(Movement) && Movement->CurrentFloor.IsWalkableFloor());
+            return Finish(bTimedOut ? TEXT("pass_approach_blocked") : TEXT("pass_flank_interrupted"));
+        }
+        if (!bPassedScreen && Previous.Y >= 2320 && Here.Y < 2320)
+        {
+            bPassedScreen = true;
+            UE_LOG(LogTemp, Display, TEXT("%s phase=screen x=%.1f y=%.1f grounded=1"), Prefix, Here.X, Here.Y);
+        }
+        Previous = Here;
+        if (Here.Y < 3000 && Step > 1) { ++Samples; }
+        if (PassLeg == 4 && !bApproachFrame && Here.X > 1140 && !FScreenshotRequest::IsScreenshotRequested())
+        {
+            FVector Eye;
+            FRotator View;
+            PC->GetPlayerViewPoint(Eye, View);
+            const FVector Forward = View.Vector();
+            FCollisionQueryParams Query(SCENE_QUERY_STAT(BHPassApproach), false, Pawn.Get());
+            Query.AddIgnoredActor(Pawn->GetWeaponComponent()->GetEquippedRifle());
+            if (Forward.Y < -0.93 && !World->LineTraceTestByChannel(Eye, Eye + Forward * 380, ECC_Visibility, Query))
+            {
+                FScreenshotRequest::RequestScreenshot(Folder / TEXT("Approach.png"), true, false);
+                bApproachFrame = true;
+                UE_LOG(LogTemp, Display, TEXT("%s phase=approach lane=right x=%.1f y=%.1f"), Prefix, Here.X, Here.Y);
+            }
+        }
+        if (FVector::Dist2D(Here, PassLane[PassLeg]) <= 55)
+        {
+            if (PassLeg == 2)
+            {
+                UE_LOG(LogTemp, Display, TEXT("%s phase=cover leg=2 x=%.1f y=%.1f health=%.1f"), Prefix,
+                    Here.X, Here.Y, Pawn->GetHealthComponent()->GetCurrentHealth());
+            }
+            if (PassLeg == 4 && !BeginRally(Here, Now)) { return false; }
+            ++PassLeg;
+        }
+        return true;
+    }
+
     bool Flank()
     {
         const auto Here = Pawn->GetActorLocation() - Center;
-        if (!Grounded(*Pawn.Get()) || FVector::Dist2D(Previous, Here) > 150 || (Here.Y < 2980 && FMath::Abs(Here.X - 760) > 170))
+        if (!Grounded(*Pawn.Get()) || FVector::Dist2D(Previous, Here) > 150 || (Here.Y < Approach - 220 && FMath::Abs(Here.X - LaneX) > 170))
         {
             return Finish(TEXT("flank_interrupted"));
         }
         Previous = Here;
         if (!bAtFlank && TreatOrReload(true)) { return true; }
         if (SmokeBefore != INDEX_NONE) { return CoverApproach(); }
-        if (!bAtFlank && Here.X < 715) { Walk(760, 3180); return true; }
+        if (!bAtFlank && Here.X < LaneX - 45) { Walk(LaneX, Approach - 20); return true; }
         bAtFlank = true;
         if (SmokeAt >= 0 && Here.Y <= 1310)
         {
             const double Now = World->GetTimeSeconds();
-            if (RallyAt < 0)
-            {
-                RallyAt = Now;
-                const FVector Feet = Pawn->GetActorLocation();
-                const bool bInside = ABHTacticalSupportZone::IsLineObscuredBySmoke(World.Get(), Feet, Feet + FVector(0, 0, 60));
-                UE_LOG(LogTemp, Display, TEXT("BH_TEST_EASTERN_DEPOT phase=rally x=%.1f y=%.1f smoke=%d wait=4.5"), Here.X, Here.Y, bInside);
-                if (!bInside) { return Finish(TEXT("rally_outside_smoke")); }
-                FScreenshotRequest::RequestScreenshot(Folder / TEXT("Smoke.png"), true, false);
-            }
+            if (RallyAt < 0 && !BeginRally(Here, Now)) { return false; }
             if (Now - RallyAt < 4.5) { Stop(); return true; }
         }
         if (Here.Y < 3000) { ++Samples; }
@@ -549,17 +764,23 @@ struct FDepotProbe
                 // Keep walking while the frame is written.
                 FScreenshotRequest::RequestScreenshot(Folder / TEXT("Approach.png"), true, false);
                 bApproachFrame = true;
-                UE_LOG(LogTemp, Display, TEXT("BH_TEST_EASTERN_DEPOT phase=approach lane=right x=%.1f y=%.1f"), Here.X, Here.Y);
+                UE_LOG(LogTemp, Display, TEXT("%s phase=approach lane=right x=%.1f y=%.1f"), Prefix, Here.X, Here.Y);
             }
         }
-        if (Here.Y > 410) { Walk(760, 350); return true; }
+        if (Here.Y > 410) { Walk(LaneX, 350); return true; }
+        return FinishFlank(Here);
+    }
+
+    bool FinishFlank(const FVector& Here)
+    {
         Stop();
+        if (bPass && !bPassedScreen) { return Finish(TEXT("screen_not_crossed")); }
         if (!bApproachFrame || IFileManager::Get().FileSize(*(Folder / TEXT("Approach.png"))) <= 0)
         {
             return Finish(TEXT("approach_frame_missing"));
         }
         if (Samples < 15) { return Finish(TEXT("flank_not_walked")); }
-        UE_LOG(LogTemp, Display, TEXT("BH_TEST_EASTERN_DEPOT phase=flank lane=right grounded=1 samples=%d x=%.1f y=%.1f"),
+        UE_LOG(LogTemp, Display, TEXT("%s phase=flank lane=right grounded=1 samples=%d x=%.1f y=%.1f"), Prefix,
             Samples, Here.X, Here.Y);
         return Go(EPhase::Fight, TEXT("Flank.png"));
     }
@@ -584,7 +805,7 @@ struct FDepotProbe
                 if (bDiagnostics && IsValid(It->GetHealthComponent()))
                 {
                     const FVector Local = It->GetActorLocation() - Center;
-                    UE_LOG(LogTemp, Display, TEXT("BH_TEST_EASTERN_DEPOT phase=ally actor=%s x=%.1f y=%.1f health=%.1f"),
+                    UE_LOG(LogTemp, Display, TEXT("%s phase=ally actor=%s x=%.1f y=%.1f health=%.1f"), Prefix,
                         *It->GetName(), Local.X, Local.Y, It->GetHealthComponent()->GetCurrentHealth());
                 }
             }
@@ -594,7 +815,7 @@ struct FDepotProbe
             const auto Location = It->GetActorLocation();
             const double Distance = FVector::Dist2D(Eye, Location);
             if (It->IsDead() || !It->IsOperationGarrisonActive() || !It->IsHostileTo(Pawn.Get()) || !IsValid(It->GetHealthComponent()) ||
-                !ABHFirstLightDepot::ContainsPosition(Location, Center)) { continue; }
+                !OnSite(Location)) { continue; }
             // On diagnostic samples, examine all guards without replacing an already visible tracked target.
             const bool bPreferred = !(Best && Best == Target.Get()) && (Distance < Range || *It == Target.Get());
             const bool bFriendly = Allies.ContainsByPredicate([&](const FVector& P)
@@ -620,7 +841,7 @@ struct FDepotProbe
             if (bDiagnostics)
             {
                 const FVector Local = Location - Center;
-                UE_LOG(LogTemp, Display, TEXT("BH_TEST_EASTERN_DEPOT phase=guard actor=%s x=%.1f y=%.1f health=%.1f smoke=%d sight=%d muzzle=%d friendly=%d clear=%d"),
+                UE_LOG(LogTemp, Display, TEXT("%s phase=guard actor=%s x=%.1f y=%.1f health=%.1f smoke=%d sight=%d muzzle=%d friendly=%d clear=%d"), Prefix,
                     *It->GetName(), Local.X, Local.Y, It->GetHealthComponent()->GetCurrentHealth(), Smoke, Obstructed, BlockedMuzzle, bFriendly, bClear);
             }
             else if (Best && Best == Target.Get()) { return Best; }
@@ -641,26 +862,51 @@ struct FDepotProbe
             if (Health <= 0 && LastHealth > 0 && Target->IsDead() && HitMarker->IsVisible())
             {
                 bKill = true;
-                UE_LOG(LogTemp, Display, TEXT("BH_TEST_EASTERN_DEPOT phase=kill actor=%s wave=%d ammo_before=%d ammo_after=%d marker=1"),
+                UE_LOG(LogTemp, Display, TEXT("%s phase=kill actor=%s wave=%d ammo_before=%d ammo_after=%d marker=1"), Prefix,
                     *Target->GetName(), Wave, LastAmmo, Ammo);
             }
         }
+        // Move through the exposed bend under smoke before engaging at the sentry huts.
+        const bool bPassApproach = bPass && Phase == EPhase::Flank;
+        const bool bCrossing = bPassApproach && PassLeg <= 5;
+        const bool bRally = bCrossing && PassLeg == 5 && Now - RallyAt < 4.5;
         FRotator Desired = FRotator::ZeroRotator;
-        ABHEnemySoldier* Contact = State.LivingEnemyCount ? Sight(Rifle, Desired, bDiagnostics) : nullptr;
+        ABHEnemySoldier* Contact = State.LivingEnemyCount && (!bCrossing || bDiagnostics) ? Sight(Rifle, Desired, bDiagnostics) : nullptr;
         if (Contact != Target.Get()) { Misses = 0; }
         if (Misses >= 4) { MoveUntil = Now + 1.3; Misses = 0; }
-        const bool bBusy = TreatOrReload(State.LivingEnemyCount == 0);
+        const bool bBusy = (!bCrossing || PassLeg == 5) && TreatOrReload(State.LivingEnemyCount == 0 || bRally);
+        if (bPass && !bCrossing)
+        {
+            if (!Contact || bBusy || Ammo <= 0 || Now < MoveUntil || Weapon->IsWeaponOverheated()) { PassAimSince = -1; }
+            else if (PassAimSince < 0 || Ammo < LastAmmo) { PassAimSince = Now; }
+            else if (Now - PassAimSince >= 1.4)
+            {
+                UE_LOG(LogTemp, Display, TEXT("%s phase=aim_blocked actor=%s leg=%d elapsed=%.2f ammo=%d"), Prefix,
+                    *GetNameSafe(Contact), PassLeg, Now - PassAimSince, Ammo);
+                MoveUntil = Now + 1.1;
+                PassAimSince = -1;
+            }
+        }
         if (bDiagnostics && State.LivingEnemyCount)
         {
             const FRotator Control = PC->GetControlRotation();
             const FRotator Delta = (Desired - Control).GetNormalized();
-            const TCHAR* Gate = bBusy ? TEXT("service") : !Contact ? TEXT("no_sight") : Now < MoveUntil ? TEXT("reposition") :
+            const TCHAR* Gate = bBusy ? TEXT("service") : bRally ? TEXT("rally") : bCrossing ? TEXT("crossing") :
+                !Contact ? TEXT("no_sight") : Now < MoveUntil ? TEXT("reposition") :
                 Weapon->IsWeaponOverheated() ? TEXT("heat") : !Ammo ? TEXT("empty") :
                 FMath::Abs(Delta.Pitch) >= 1.35 || FMath::Abs(Delta.Yaw) >= 1.35 ? TEXT("align") : TEXT("fire");
-            UE_LOG(LogTemp, Display, TEXT("BH_TEST_EASTERN_DEPOT phase=aim contact=%s gate=%s control=%.1f,%.1f desired=%.1f,%.1f held=%d firing=%d reload=%d sprint=%d"),
+            UE_LOG(LogTemp, Display, TEXT("%s phase=aim contact=%s gate=%s control=%.1f,%.1f desired=%.1f,%.1f held=%d firing=%d reload=%d sprint=%d"), Prefix,
                 *GetNameSafe(Contact), Gate, Control.Pitch, Control.Yaw, Desired.Pitch, Desired.Yaw, bFiring, Weapon->IsFiring(), Weapon->IsReloading(), bRunning);
         }
         if (bBusy) { return true; }
+        if (bCrossing)
+        {
+            if (PassLeg == 2 && SmokeBefore != INDEX_NONE) { Stop(); return CoverApproach(); }
+            if (bRally) { Stop(); return true; }
+            const FVector& Goal = PassLane[PassLeg];
+            Walk(Goal.X, Goal.Y);
+            return true;
+        }
         if (Contact && Now >= MoveUntil && !Weapon->IsWeaponOverheated())
         {
             Hold(EKeys::W, bMoving, false);
@@ -673,11 +919,24 @@ struct FDepotProbe
         }
         Hold(EKeys::LeftMouseButton, bFiring, false);
         const auto Local = Pawn->GetActorLocation() - Center;
+        if (bPassApproach)
+        {
+            const FVector Goal = PassLane[PassLeg];
+            Walk(Goal.X, Goal.Y, false);
+            return true;
+        }
         if (State.bSecuringObjective || State.bWaitingForWave || !State.LivingEnemyCount)
         {
-            // Leave the south face of the warehouse before returning to the capture point.
-            if (Local.Y < -315) { Walk(Local.X, 0); }
+            // Clear the desk or warehouse before crossing back to the objective.
+            if (Local.Y < (bPass ? -100 : -315)) { Walk(Local.X, 0); }
             else { Walk(0, 0); }
+        }
+        else if (bPass)
+        {
+            // Cross in front of the radio desk. The reinforcement lanes flank it on both sides.
+            if (Local.X * PassSide > 810) { PassSide *= -1; }
+            if (Local.Y < -100) { Walk(Local.X, 150); }
+            else { Walk(PassSide * (Now < MoveUntil ? 310 : 900), 140); }
         }
         else
         {
@@ -699,6 +958,7 @@ struct FDepotProbe
         const auto Local = Pawn->GetActorLocation() - Center;
         if (Pawn->IsMissionComplete())
         {
+            if (bPass) { return Finish(TEXT("victory_before_radio")); }
             Stop();
             const auto* GS = World->GetGameState<ABHWarGameState>();
             if (!GS) { return Finish(TEXT("missing_game_state")); }
@@ -715,27 +975,36 @@ struct FDepotProbe
             return Go(EPhase::Report);
         }
         const auto State = Pawn->GetOpenWorldOperationState();
-        if (!Active(War, State) || !State.bDepotResupplied || !IsValid(Pawn->GetWeaponComponent()) || !IsValid(Pawn->GetInjuryComponent()))
+        if (!Active(War, State) || !Serviced(State) || !IsValid(Pawn->GetWeaponComponent()) || !IsValid(Pawn->GetInjuryComponent()))
         {
             return Finish(TEXT("active_order_lost"));
         }
-        const bool bDiagnostics = SmokeAt >= 0 && Now >= NextLog;
+        if (bPass && (!PassDirector.IsValid() || (State.ObjectiveSecureProgress < 8.f &&
+            (PassDirector->IsAwaitingPassSignal() || TActorIterator<ABHPassRadio>(World.Get()))))) { return Finish(TEXT("premature_radio")); }
+        const bool bDiagnostics = Now >= NextLog && (bPass ? Phase == EPhase::Flank ||
+            (PassAimSince >= 0 && Now - PassAimSince >= 0.25) : SmokeAt >= 0);
         if (Now >= NextLog)
         {
-            UE_LOG(LogTemp, Display, TEXT("BH_TEST_EASTERN_DEPOT phase=sample wave=%d living=%d support=%d health=%.1f magazine=%d reserve=%d x=%.1f y=%.1f target=%s"),
+            UE_LOG(LogTemp, Display, TEXT("%s phase=sample wave=%d living=%d support=%d health=%.1f magazine=%d reserve=%d x=%.1f y=%.1f target=%s"), Prefix,
                 Wave, State.LivingEnemyCount, State.LivingAllyCount, H->GetCurrentHealth(), Pawn->GetWeaponComponent()->GetMagazineAmmo(),
                 Pawn->GetWeaponComponent()->GetReserveAmmo(), Local.X, Local.Y, *GetNameSafe(Target.Get()));
             NextLog = Now + 1.0;
         }
         if (Phase == EPhase::Nav)
         {
-            const bool bLeft = Path(-760), bRight = Path(760);
+            const bool bLeft = Path(-LaneX), bRight = Path(LaneX);
             if ((!bLeft || !bRight) && FPlatformTime::Seconds() - Since < 6) { return true; }
-            UE_LOG(LogTemp, Display, TEXT("BH_TEST_EASTERN_DEPOT phase=nav left=%d right=%d"), bLeft, bRight);
+            UE_LOG(LogTemp, Display, TEXT("%s phase=nav left=%d right=%d"), Prefix, bLeft, bRight);
+            if (bPass)
+            {
+                const bool bLeftCover = PassCover(-1), bRightCover = PassCover(1);
+                UE_LOG(LogTemp, Display, TEXT("%s phase=cover_check left=%d right=%d"), Prefix, bLeftCover, bRightCover);
+                if (!bLeftCover || !bRightCover) { return Finish(TEXT("pass_cover_missing")); }
+            }
             Previous = Local;
             return bLeft && bRight ? Go(EPhase::Flank) : Finish(TEXT("depot_paths_missing"));
         }
-        if (Phase == EPhase::Flank)
+        if (Phase == EPhase::Flank && !bPass)
         {
             if (bDiagnostics && IsValid(Pawn->GetWeaponComponent()->GetEquippedRifle()))
             {
@@ -744,25 +1013,30 @@ struct FDepotProbe
             }
             return FPlatformTime::Seconds() - Since < 24 ? Flank() : Finish(TEXT("flank_blocked"));
         }
+        if (Phase == EPhase::Flank)
+        {
+            if (!ObservePassFlank(Local, Now)) { return false; }
+            if (PassLeg == static_cast<int32>(UE_ARRAY_COUNT(PassLane)) - 1) { return FinishFlank(Local); }
+        }
         const int32 Accounted = State.EnemyCasualties + State.EnemyRoutedCount;
         if (State.CurrentWave != Wave)
         {
-            if (Waited != Wave || State.CurrentWave != Wave + 1 || State.CurrentWave > 3 || State.LivingEnemyCount != 2 ||
-                Accounted != 2 + Wave * 2 || State.bWaitingForWave) { return Finish(TEXT("bad_wave")); }
+            if (Waited != Wave || State.CurrentWave != Wave + 1 || State.CurrentWave > Waves || State.LivingEnemyCount != PerWave ||
+                Accounted != InitialHostiles + (Wave - 1) * PerWave || State.bWaitingForWave) { return Finish(TEXT("bad_wave")); }
             Wave = State.CurrentWave;
-            UE_LOG(LogTemp, Display, TEXT("BH_TEST_EASTERN_DEPOT phase=wave wave=%d living=%d support=%d casualties=%d routed=%d"),
+            UE_LOG(LogTemp, Display, TEXT("%s phase=wave wave=%d living=%d support=%d casualties=%d routed=%d"), Prefix,
                 Wave, State.LivingEnemyCount, State.LivingAllyCount, State.EnemyCasualties, State.EnemyRoutedCount);
-            Go(EPhase::Fight, Wave == 2 ? TEXT("Wave2.png") : TEXT("Wave3.png"));
+            Go(Phase, Wave == 2 ? TEXT("Wave2.png") : TEXT("Wave3.png"));
         }
         if (State.bWaitingForWave && Waited != Wave)
         {
-            if (State.LivingEnemyCount || Accounted != 2 + Wave * 2) { return Finish(TEXT("wave_not_clear")); }
+            if (State.LivingEnemyCount || Accounted != InitialHostiles + (Wave - 1) * PerWave) { return Finish(TEXT("wave_not_clear")); }
             Waited = Wave;
-            UE_LOG(LogTemp, Display, TEXT("BH_TEST_EASTERN_DEPOT phase=waiting wave=%d living=0"), Wave);
+            UE_LOG(LogTemp, Display, TEXT("%s phase=waiting wave=%d living=0"), Prefix, Wave);
         }
         if (State.bSecuringObjective)
         {
-            if (Wave != 3 || Waited != 2 || Accounted != 8 || State.ObjectiveSecureProgress < Progress)
+            if (Wave != Waves || Waited != Waves - 1 || Accounted != InitialHostiles + (Waves - 1) * PerWave || State.ObjectiveSecureProgress < Progress)
             {
                 return Finish(TEXT("invalid_secure_progress"));
             }
@@ -772,14 +1046,126 @@ struct FDepotProbe
                 if (HoldAt < 0) { HoldAt = Now; }
                 if (!Progress || FMath::FloorToInt(State.ObjectiveSecureProgress) > FMath::FloorToInt(Progress))
                 {
-                    UE_LOG(LogTemp, Display, TEXT("BH_TEST_EASTERN_DEPOT phase=hold wave=3 progress=%.2f distance_cm=%.1f"),
-                        State.ObjectiveSecureProgress, Local.Size2D());
+                    UE_LOG(LogTemp, Display, TEXT("%s phase=hold wave=%d progress=%.2f distance_cm=%.1f"), Prefix,
+                        Wave, State.ObjectiveSecureProgress, Local.Size2D());
                 }
                 Progress = State.ObjectiveSecureProgress;
                 if (!bHoldFrame && Progress >= 3) { bHoldFrame = true; Go(EPhase::Fight, TEXT("Hold.png")); }
+                if (bPass && Progress >= 8.f)
+                {
+                    Stop();
+                    if (!bHoldFrame || !bKill || Now - HoldAt < 7.4) { return Finish(TEXT("pass_hold_unverified")); }
+                    return Go(EPhase::Radio);
+                }
             }
         }
         return Engage(State, Now, bDiagnostics);
+    }
+
+    bool AwaitingSignal(const FBHOpenWorldOperationState& State) const
+    {
+        return State.bHasSnapshot && State.OperationID == Order && State.bOperationActivated && State.bPassResupplied &&
+            State.bSecuringObjective && !State.bWaitingForWave && !State.bReturningToStaging && State.LivingEnemyCount == 0 &&
+            State.CurrentWave == Waves && State.ObjectiveSecureProgress >= 8.f &&
+            State.EnemyCasualties + State.EnemyRoutedCount == InitialHostiles + (Waves - 1) * PerWave;
+    }
+
+    bool VerifyRadio(const UBHWarSubsystem& War)
+    {
+        const auto State = Pawn->GetOpenWorldOperationState();
+        if (War.IsCampaignResolved() || Pawn->IsMissionComplete() || !Active(War, State) || !AwaitingSignal(State))
+        {
+            return Finish(TEXT("signal_state_lost"));
+        }
+        int32 Radios = 0;
+        for (TActorIterator<ABHPassRadio> It(World.Get()); It; ++It) { Radio = *It; ++Radios; }
+        if (Radios != 1 || !Grounded(*Pawn.Get())) { return Finish(TEXT("missing_radio_or_floor")); }
+        PassDirector = Cast<ABHOpenWorldOperationDirector>(Radio->GetOwner());
+        if (!PassDirector.IsValid() || !PassDirector->IsPassAssault() || !PassDirector->IsAwaitingPassSignal() ||
+            !Radio->GetActorLocation().Equals(Center + FVector(0, -170, 82), 1.0) ||
+            !Radio->GetClass()->ImplementsInterface(UBHInteractable::StaticClass()) ||
+            !IBHInteractable::Execute_GetInteractionText(Radio.Get()).ToString().Contains(TEXT("Transmit")))
+        {
+            return Finish(TEXT("invalid_signal_panel"));
+        }
+        const auto* Save = UBHSaveSubsystem::ReadPrimaryForTest();
+        if (!Save || !AwaitingSignal(Save->OpenWorldOperationState)) { return Finish(TEXT("signal_not_saved")); }
+        const auto& Disk = Save->OpenWorldOperationState;
+        const auto Results = War.GetCampaignProgression();
+        const auto* Balance = Save->WarSectorStates.FindByPredicate([this](const auto& S) { return S.SectorID == Source; });
+        const TCHAR* Stage = bTransmit ? TEXT("radio_restored") : TEXT("radio");
+        if (Save->WarCommittedOperationID != Order || Save->WarTurnNumber != War.GetTurnNumber() ||
+            Save->bMissionComplete || Save->bCampaignEpilogueAcknowledged || !Active(War, Disk) ||
+            Save->AssignedWarSupplySourceSectorID != Source || Disk.EnemySourceSectorID != EnemySource ||
+            Disk.EnemyCasualties != State.EnemyCasualties || Disk.EnemyRoutedCount != State.EnemyRoutedCount ||
+            Disk.LivingAllyCount != State.LivingAllyCount || Disk.FriendlySupportCasualties != State.FriendlySupportCasualties ||
+            !Balance || !FMath::IsNearlyEqual(Balance->Supply, War.GetSectorState(Source).Supply, 0.001f) ||
+            Results.CompletedOperations != 6 || Results.SuccessfulOperations != 6 || Results.CampaignMerit != Original->CampaignProgression.CampaignMerit ||
+            !FBHOperationAfterActionRecord::StaticStruct()->CompareScriptStruct(&Results.LastAfterAction, &Original->CampaignProgression.LastAfterAction, 0) ||
+            Save->SavedSmokeGrenadeCount != 0 || !Kit(Stage, *Save, false, false)) { return Finish(TEXT("radio_checkpoint_changed")); }
+        Wave = State.CurrentWave;
+        UE_LOG(LogTemp, Display, TEXT("%s phase=%s operation=%s turn=%d merit=%d wave=%d living=0 support=%d casualties=%d routed=%d progress=%.2f ready=1 supply=%.2f"),
+            Prefix, Stage, *Order.ToString(), War.GetTurnNumber(), Results.CampaignMerit, Wave, State.LivingAllyCount,
+            State.EnemyCasualties, State.EnemyRoutedCount, State.ObjectiveSecureProgress, Balance->Supply);
+        return bTransmit ? Go(EPhase::AimRadio, TEXT("RadioRestored.png")) : Go(EPhase::End, TEXT("Radio.png"));
+    }
+
+    bool TerminalOrdersUnchanged(const UBHWarSubsystem& War) const
+    {
+        const auto& Baseline = Original->CampaignProgression;
+        const auto Victory = [](const auto& Event) { return Event.EventType == TEXT("CampaignVictory"); };
+        const auto* Expected = Original->WarEventHistory.FindByPredicate(Victory);
+        const auto Events = War.GetRecentWarEvents();
+        const auto* Current = Events.FindByPredicate(Victory);
+        return Expected && Current && FBHWarEventRecord::StaticStruct()->CompareScriptStruct(Expected, Current, 0) &&
+            War.GetCampaignDifficulty().Preset == Original->CampaignDifficulty.Preset &&
+            War.GetActiveTacticalOption() == Baseline.ActiveTacticalOption &&
+            War.GetCampaignProgression().CampaignMerit == Baseline.CampaignMerit &&
+            War.GetTurnNumber() == Original->WarTurnNumber && Liberated(War);
+    }
+
+    bool VerifyEpilogue(const UBHWarSubsystem& War)
+    {
+        if (!TerminalOrdersUnchanged(War)) { return Finish(TEXT("terminal_orders_changed")); }
+        if (!bFreeRoam)
+        {
+            for (const FKey& Button : {EKeys::F6, EKeys::F7})
+            {
+                const auto* Focused = Screen<UBHWarMapWidget>();
+                if (!Focused || !Focused->IsVisible() || !Focused->HasKeyboardFocus() || !Pawn->IsWarMapOpen())
+                {
+                    return Finish(TEXT("terminal_map_unfocused"));
+                }
+                if (!MenuKey(Button)) { return false; }
+                const bool bUnchanged = TerminalOrdersUnchanged(War);
+                UE_LOG(LogTemp, Display, TEXT("%s phase=terminal_key key=%s preset=%d plan=%d merit=%d committed=%d unchanged=%d"), Prefix,
+                    *Button.ToString(), static_cast<int32>(War.GetCampaignDifficulty().Preset), static_cast<int32>(War.GetActiveTacticalOption()),
+                    War.GetCampaignProgression().CampaignMerit, War.HasCommittedOperation(), bUnchanged);
+                if (!bUnchanged) { return Finish(TEXT("terminal_key_changed_orders")); }
+            }
+        }
+        const auto* Save = UBHSaveSubsystem::ReadPrimaryForTest();
+        const auto Results = War.GetCampaignProgression();
+        const auto* MapWidget = Screen<UBHWarMapWidget>();
+        const bool bPresentation = bFreeRoam
+            ? !MapWidget && !Pawn->IsWarMapOpen() && Pawn->InputEnabled() && !PC->IsMoveInputIgnored() && !PC->IsLookInputIgnored() &&
+                Grounded(*Pawn.Get()) && OnSite(Pawn->GetActorLocation())
+            : MapWidget && MapWidget->IsVisible() && MapWidget->HasKeyboardFocus() && Pawn->IsWarMapOpen();
+        const TCHAR* Stage = bFreeRoam ? TEXT("free_roam") : TEXT("epilogue");
+        if (!Save || !Save->bCampaignEpilogueAcknowledged || !Liberated(War) || !Pawn->IsCampaignEpilogueAcknowledged() ||
+            !FacingRadio(Stage, *Save) || !Save->WarCommittedOperationID.IsNone() ||
+            Save->CampaignDifficulty.Preset != Original->CampaignDifficulty.Preset ||
+            Save->CampaignProgression.ActiveTacticalOption != Original->CampaignProgression.ActiveTacticalOption ||
+            Save->CampaignProgression.CampaignMerit != Original->CampaignProgression.CampaignMerit ||
+            Pawn->IsMissionComplete() || Pawn->IsRuntimeWarOperation() || !Pawn->GetAssignedWarSectorID().IsNone() ||
+            Screen<UBHMissionCompleteWidget>() || TActorIterator<ABHPassRadio>(World.Get()) || !bPresentation ||
+            Results.CompletedOperations != 7 || Results.SuccessfulOperations != 7 || Results.LastAfterAction.OperationID != Order ||
+            Results.CampaignMerit != Original->CampaignProgression.CampaignMerit || War.GetTurnNumber() != Original->WarTurnNumber ||
+            !FBHOperationAfterActionRecord::StaticStruct()->CompareScriptStruct(&Results.LastAfterAction, &Original->CampaignProgression.LastAfterAction, 0) ||
+            !Kit(Stage, *Save, false, false)) { return Finish(TEXT("epilogue_changed")); }
+        UE_LOG(LogTemp, Display, TEXT("%s phase=%s operation=%s turn=%d completed=7 successful=7 merit=%d support=%d acknowledged=1 map=%d committed=0"),
+            Prefix, Stage, *Order.ToString(), War.GetTurnNumber(), Results.CampaignMerit, Save->OperationSupportRoster.Num(), Pawn->IsWarMapOpen());
+        return Go(EPhase::End, bFreeRoam ? TEXT("FreeRoam.png") : TEXT("Epilogue.png"));
     }
 
     bool Poll(float)
@@ -794,15 +1180,36 @@ struct FDepotProbe
             if (!FirstLight(Current) || !Current->HasBegunPlay()) { return true; }
             Original.Reset(UBHSaveSubsystem::ReadPrimaryForTest());
             if (!Original.IsValid()) { return Finish(TEXT("no_primary")); }
-            Order = bResume ? War->GetCommittedOperationID() : War->GetCampaignProgression().LastAfterAction.OperationID;
-            if (Order.IsNone() || War->HasCommittedOperation() != bResume || Original->WarTurnNumber != War->GetTurnNumber() ||
-                Original->CampaignProgression.CompletedOperations != (bReview ? 5 : 4) ||
-                (!bReview && Original->OperationSupportRoster.Num() != 2) ||
-                (bResume && (Original->WarCommittedOperationID != Order || !Original->OpenWorldOperationState.bDepotResupplied)))
+            const bool bActive = bResume || bTransmit;
+            const bool bTerminal = bReview || bFreeRoam;
+            Order = bActive ? War->GetCommittedOperationID() : War->GetCampaignProgression().LastAfterAction.OperationID;
+            const auto& Disk = Original->OpenWorldOperationState;
+            if (Order.IsNone() || War->HasCommittedOperation() != bActive || Original->WarTurnNumber != War->GetTurnNumber() ||
+                Original->CampaignProgression.CompletedOperations != PriorWins + (bTerminal ? 1 : 0) ||
+                (!bTerminal && !bTransmit && Original->OperationSupportRoster.Num() != 2) ||
+                (bActive && (Original->WarCommittedOperationID != Order || !Serviced(Disk))))
             {
                 return Finish(TEXT("wrong_campaign"));
             }
-            return Load(bResume ? EPhase::Inspect : EPhase::Report);
+            if (bPass)
+            {
+                if (War->IsCampaignResolved() != bTerminal || Original->bCampaignEpilogueAcknowledged != bFreeRoam ||
+                    Original->CampaignProgression.SuccessfulOperations != Original->CampaignProgression.CompletedOperations)
+                {
+                    return Finish(TEXT("wrong_pass_outcome"));
+                }
+                if (bActive)
+                {
+                    Source = War->GetCommittedOperationSupplySourceSectorID();
+                    EnemySource = War->GetCommittedOperationEnemySourceSectorID();
+                    const auto* Balance = Original->WarSectorStates.FindByPredicate([this](const auto& S) { return S.SectorID == Source; });
+                    if (!Balance || Source.IsNone() || !ReadPassPackage(Disk) || AwaitingSignal(Disk) != bTransmit ||
+                        Original->SchemaVersion < 66 || Disk.EnemySourceSectorID != EnemySource ||
+                        Original->AssignedWarSupplySourceSectorID != Source) { return Finish(TEXT("wrong_pass_checkpoint")); }
+                    PaidSupply = Balance->Supply;
+                }
+            }
+            return Load(bFreeRoam ? EPhase::FreeRoam : bTransmit ? EPhase::Radio : bResume ? EPhase::Inspect : EPhase::Report);
         }
         if (Phase == EPhase::Load)
         {
@@ -811,8 +1218,9 @@ struct FDepotProbe
             if (!FirstLight(Current) || Current->GetGameInstance() != Game.Get()) { return Finish(TEXT("wrong_world")); }
             auto* Controller = Current->GetFirstPlayerController();
             auto* Character = IsValid(Controller) ? Cast<ABHCharacter>(Controller->GetPawn()) : nullptr;
-            if (!IsValid(Character) || !Controller->IsLocalController() || !Character->IsRuntimeWarOperation() ||
-                (AfterLoad == EPhase::Report ? !Character->IsMissionComplete() : !Character->GetOpenWorldOperationState().bOperationActivated))
+            if (!IsValid(Character) || !Controller->IsLocalController()) { return true; }
+            if (bFreeRoam ? !Character->IsCampaignEpilogueAcknowledged() : (!Character->IsRuntimeWarOperation() ||
+                (AfterLoad == EPhase::Report ? !Character->IsMissionComplete() : !Character->GetOpenWorldOperationState().bOperationActivated)))
             {
                 return true;
             }
@@ -832,8 +1240,9 @@ struct FDepotProbe
         switch (Phase)
         {
         case EPhase::Report: return Time - Since < 0.5 || Report(*War);
-        case EPhase::Continue: return Enter() && Go(EPhase::Orders);
+        case EPhase::Continue: return MenuKey() && Go(bPass && bReview ? EPhase::Epilogue : EPhase::Orders);
         case EPhase::Orders:
+        case EPhase::Select:
         case EPhase::Deploy:
         case EPhase::Confirm: return Time - Since < 0.4 || Map(*War);
         case EPhase::Inspect: return Time - Since < 0.5 || Inspect(*War);
@@ -843,25 +1252,43 @@ struct FDepotProbe
         case EPhase::Nav:
         case EPhase::Flank:
         case EPhase::Fight: return Field(*War);
+        case EPhase::Radio: return Time - Since < (bTransmit ? 0.6 : 1.25) || VerifyRadio(*War);
+        case EPhase::AimRadio: return Time - Since < 7 ? Aim(true) : Finish(TEXT("radio_blocked"));
+        case EPhase::Transmit: Press(EKeys::F); return Go(EPhase::Victory);
+        case EPhase::Victory:
+            if (Time - Since > 5) { return Finish(TEXT("transmission_unconfirmed")); }
+            return Time - Since < 0.6 || !Pawn->IsMissionComplete() || Report(*War);
+        case EPhase::Epilogue:
+        case EPhase::FreeRoam: return Time - Since < 0.8 || VerifyEpilogue(*War);
         case EPhase::End:
+            if (bPass)
+            {
+                return Finish(bResume ? TEXT("north_pass_radio_ready") : bTransmit ? TEXT("north_pass_victory") :
+                    bReview ? TEXT("north_pass_acknowledged") : bFreeRoam ? TEXT("north_pass_epilogue") : TEXT("north_pass_refit"), true);
+            }
             return Finish(bResume ? TEXT("eastern_depot_secured") : bReview ? TEXT("eastern_depot_restored") : TEXT("eastern_depot_refit"), true);
         default: return Finish(TEXT("invalid_phase"));
         }
     }
 };
 
+void StartFirstLightAssaultProbe(UWorld* World, bool bPass)
+{
+    const auto Probe = MakeShared<FFirstLightAssaultProbe>(bPass);
+    if (!Probe->Isolated(World))
+    {
+        UE_LOG(LogTemp, Error, TEXT("%s result=failure detail=unsafe_fixture"), Probe->Prefix);
+        return;
+    }
+    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
+        [Probe](float DeltaTime) { return Probe->Poll(DeltaTime); }), 0.035f);
+}
+
 FAutoConsoleCommandWithWorld GDepotSmokeProbe(TEXT("BH.TestEasternDepot"),
     TEXT("Exercise the fifth First Light operation using an isolated offscreen save."),
-    FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
-    {
-        const auto Probe = MakeShared<FDepotProbe>();
-        if (!Probe->Isolated(World))
-        {
-            UE_LOG(LogTemp, Error, TEXT("BH_TEST_EASTERN_DEPOT result=failure detail=unsafe_fixture"));
-            return;
-        }
-        FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
-            [Probe](float DeltaTime) { return Probe->Poll(DeltaTime); }), 0.035f);
-    }));
+    FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World) { StartFirstLightAssaultProbe(World, false); }));
+FAutoConsoleCommandWithWorld GPassSmokeProbe(TEXT("BH.TestNorthPass"),
+    TEXT("Exercise the final First Light assault and epilogue using an isolated offscreen save."),
+    FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World) { StartFirstLightAssaultProbe(World, true); }));
 }
 #endif

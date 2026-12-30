@@ -11,6 +11,8 @@ class ABHDoor;
 class ABHEnemySoldier;
 class ABHPatrolPoint;
 class ABHRaidSabotageTarget;
+class ABHFirstLightPass;
+class ABHPassRadio;
 class ABHSectorAnchor;
 class ABHSectorResupplyStation;
 enum class EBHActiveOperationPhase : uint8;
@@ -78,7 +80,11 @@ public:
     bool IsDepotAssault() const { return bDepotAssault; }
     bool IsDefendingCapturedDepot() const { return bDefendingCapturedDepot; }
     bool IsDepotOperation() const { return bDepotAssault || bDefendingCapturedDepot; }
-    bool UsesFirstLightSite() const { return IsBridgeOperation() || IsDepotOperation(); }
+    bool IsPassAssault() const { return PassSite.IsValid(); }
+    bool IsAwaitingPassSignal() const;
+    void TransmitPassSignal(ABHPassRadio& Radio, AActor* Operator);
+    bool HasAssaultSupply() const { return bDepotAssault || IsPassAssault(); }
+    bool UsesFirstLightSite() const { return IsBridgeOperation() || IsDepotOperation() || IsPassAssault(); }
     FVector GetFirstLightInsertionOffset() const;
     bool ContainsSitePosition(const FVector& Location) const;
     bool CanUsePreparationStation(const ABHSectorResupplyStation& Station) const;
@@ -409,6 +415,10 @@ private:
     bool bDefendingCapturedBridge = false;
     bool bDepotAssault = false;
     bool bDefendingCapturedDepot = false;
+    TWeakObjectPtr<ABHFirstLightPass> PassSite;
+    TWeakObjectPtr<ABHPassRadio> PassRadio;
+    void ArmPassRadio(bool bCheckpoint);
+    bool UsesCompoundAttack() const;
     bool HasDefensePreparation() const { return bDefendingCapturedBridge || bDefendingCapturedDepot; }
     bool bPreparationSupplied = false;
     TWeakObjectPtr<ABHSectorResupplyStation> PreparationStation;

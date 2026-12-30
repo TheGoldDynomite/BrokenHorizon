@@ -275,7 +275,8 @@ void ABHFirstLightSite::RefreshConditions(int32 TurnNumber, FName, EBHWarPriorit
         Haze->SetFogDensity(bFog ? 0.18f : bStorm ? 0.12f : bRain ? 0.072f : 0.032f);
         Haze->SetStartDistance(bFog || bStorm ? 400.0f : 800.0f);
     }
-    if ((bDusk || bNight || bDawn) && !IsValid(Grading))
+    const bool bGrade = bDusk || bNight || bDawn || !FMath::IsNearlyZero(DaylightExposureBias);
+    if (bGrade && !IsValid(Grading))
     {
         Grading = NewObject<UPostProcessComponent>(this);
         Grading->SetupAttachment(GetRootComponent());
@@ -285,11 +286,11 @@ void ABHFirstLightSite::RefreshConditions(int32 TurnNumber, FName, EBHWarPriorit
     }
     if (IsValid(Grading))
     {
-        Grading->bEnabled = bDusk || bNight || bDawn;
+        Grading->bEnabled = bGrade;
         auto& Settings = Grading->Settings;
         Settings.bOverride_AutoExposureBias = true;
-        Settings.AutoExposureBias = bNight ? -1.45f : bDawn ? -0.45f : -0.8f;
-        Settings.bOverride_ColorGain = true;
+        Settings.AutoExposureBias = bNight ? -1.45f : bDawn ? -0.45f : bDusk ? -0.8f : DaylightExposureBias;
+        Settings.bOverride_ColorGain = bDusk || bNight || bDawn;
         Settings.ColorGain = bNight ? FVector4(0.67, 0.82, 1.0, 0.88) :
             bDawn ? FVector4(0.84, 0.93, 1.0, 0.96) : FVector4(1.0, 0.87, 0.83, 0.94);
     }
