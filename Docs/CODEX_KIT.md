@@ -26,6 +26,12 @@
   Use `Tools/TestCounterattack.ps1 -FromDeployment Deployment_<guid>`
   with that run's main profile to defend the compound, reload between
   waves, and compare the second debrief and command screen after restart.
+  Use `Tools/TestSouthBridge.ps1 -FromDefense Defense_<guid>` with the
+  first defense profile that saved a victory with both soldiers. This
+  verifies the paid Route B order, restart and road crossing. Add
+  `-ThroughAssault` to play the covered walkway, west bank and third
+  debrief in two more processes. To replay just the assault and debrief,
+  use `-FromPaid Defense_<guid>` with the profile containing `Paid.png`.
   See `Docs/TEST_MATRIX.md` for engine selection, isolation and pass criteria.
 - Git change review with whitespace/conflict-marker checks, generated-output protection, and JSON summaries.
 - Full validation gate and JSON summaries.

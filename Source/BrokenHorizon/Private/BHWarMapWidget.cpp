@@ -794,6 +794,15 @@ FBHDeploymentTravelPreview BuildDeploymentTravelPreview(
         World, TargetSectorID, OperationType, Variation,
         PlayerLocation, Player->GetActorForwardVector());
 
+    if (Destination.bBridgeAssault)
+    {
+        Preview.Route = NSLOCTEXT("BrokenHorizon", "SouthBridgeApproach",
+            "ROUTE B // EAST BANK INSERTION").ToString();
+        Preview.Text = NSLOCTEXT("BrokenHorizon", "SouthBridgeCrossing",
+            "32 M TO CHECKPOINT   /   ROAD OR COVERED WALKWAY").ToString();
+        return Preview;
+    }
+
     if (Destination.bDefendingCapturedCompound)
     {
         Preview.Route = NSLOCTEXT("BrokenHorizon", "KoronaCounterattack",
@@ -2106,7 +2115,7 @@ int32 UBHWarMapWidget::NativePaint(
             const FString EventLine = FString::Printf(
                 TEXT("T%03d // %s"),
                 Event.TurnNumber,
-                *Event.Summary.Left(76)
+                *Event.Summary.Left(96)
             );
             DrawLabel(
                 OutDrawElements,
@@ -2119,7 +2128,8 @@ int32 UBHWarMapWidget::NativePaint(
                     ),
                 EventLine,
                 IntelFont,
-                DisplayIndex == 0 ? White : Muted
+                DisplayIndex == 0 ? White : Muted,
+                EventPanelWidth - 32.0f
             );
         }
     }

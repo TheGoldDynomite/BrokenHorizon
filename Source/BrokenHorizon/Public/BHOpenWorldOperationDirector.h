@@ -71,6 +71,7 @@ public:
     FName GetEnemySourceSectorID() const { return EnemySourceSectorID.IsNone() ? SectorID : EnemySourceSectorID; }
     FName GetSupportSourceSectorID() const { return SupplySourceSectorID.IsNone() ? SectorID : SupplySourceSectorID; }
     bool IsDefendingCapturedCompound() const { return bDefendingCapturedCompound; }
+    bool IsBridgeAssault() const { return bBridgeAssault; }
     bool IsCompoundOperation() const { return bDefendingCapturedCompound || StagingShelter.IsValid(); }
     bool IsDefenseLineOverrun() const { return bDefenseLineOverrun; }
     bool IsHoldingDefenseCenter() const { return bHoldingDefenseCenter; }
@@ -390,6 +391,7 @@ private:
     TWeakObjectPtr<class APlayerStart> StagingShelter;
     bool bReturningToStaging = false;
     bool bDefendingCapturedCompound = false;
+    bool bBridgeAssault = false;
     bool bDefenseLineOverrun = false;
     bool bHoldingDefenseCenter = false;
     TArray<TWeakObjectPtr<ABHEnemySoldier>> PausedRouteGuards;

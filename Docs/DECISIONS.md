@@ -126,3 +126,19 @@ On success or failure, the character now records the totals as one
 war event. Direct callers that have no live director can still use
 `UBHWarSubsystem::ApplyOperationCasualtyResult` to apply a batch.
 Older checkpoints retain the balances they already recorded.
+
+## D-013 - South Bridge in solo First Light
+
+Accepted 2026-12-30. The offset attack marker lies off the playable floor.
+The marker creates an overlap trigger. Deployment or restoring a player
+at the site adds the crossing and navigation bounds before movement.
+Registering them at map start put a soldier from the original compound
+formation on the disconnected east bank during a rendered test. The same
+marker supplies the destination for command, deployment and restore.
+An east bank insertion is constrained to the road. A paid order already
+on the crossing keeps its saved position.
+
+This change is limited to the solo First Light prototype. It uses project
+materials and native components, so no binary map, asset conversion or
+save version change is required. Replace the temporary geometry and its
+navigation volume together when an authored crossing takes over.

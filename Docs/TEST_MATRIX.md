@@ -162,6 +162,42 @@ the run. Dead support must be absent from the returning roster.
 paths, restored enemy source, repeated reports, wave directions, breach
 urgency and final hold.
 
+## Solo South Bridge continuation
+
+    .\Tools\TestSouthBridge.ps1 -FromDefense Defense_<guid>
+
+Use the main defense profile with a saved second victory and both soldiers
+alive. The runner accepts `-EngineRoot` and uses two new isolated profiles.
+It loads only the primary result, opens command and deploys to South Bridge.
+Require one new operation ID and a single Western FOB debit. Compare health,
+armor, rounds, consumables, keycard and each returning soldier across the
+handoff, a checkpoint load and a fresh game process. The second process
+must resume without another debit. Check for two support soldiers and
+four live hostiles on Route B.
+
+Inspect `ColdReport.png`, `Orders.png`, `Bridge.png`, `Paid.png`,
+`Resume.png` and `Crossing.png` under the logged profiles. Require
+complete navigation paths along the road and walkway and continuous,
+grounded movement across the deck. Inspect the actual screenshot at
+1280x720 for waypoint readability and the campaign log width.
+
+Add `-ThroughAssault` to follow the second route from the same paid order.
+For a focused rerun use `-FromPaid Defense_<guid>` with the profile
+containing `Paid.png`. Each process starts in a fresh directory containing
+only the designated primary checkpoint. Neither route changes the source.
+
+Require a physical walkway crossing, a confirmed rifle kill, one or more
+original soldiers on the west bank and a matching crossing trace for
+every returning soldier. Check four guards, two pairs of reinforcements,
+two breaks, a real ammo pickup with a reserve increase between waves and
+eight seconds on the objective. Check `Pickup.png` and, if medical stock
+was recovered, `Medical.png`. The run should apply one casualty summary,
+one victory and one result checkpoint. Check `Wave2.png`, `Wave3.png`,
+`Secure.png` and `BridgeReport.png`. After a fresh process, compare the
+same operation, totals, supplies, roster and player inventory before and
+after Enter. Check `ColdBridgeReport.png` and `BridgeOrders.png`.
+Real weapons and damage remain enabled. A failed assault is a failed run.
+
 ## NorthPass Attack A respawn
 
 After building the Development Editor, run this standalone check separately

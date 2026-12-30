@@ -11,19 +11,24 @@ bool BHOperationPlacement::TryFindGroundedInsertion(
     const FVector& Center,
     float PreferredDistance,
     FVector& OutLocation,
-    FRotator& OutRotation
+    FRotator& OutRotation,
+    const FVector& RequiredApproach
 )
 {
     UWorld* World = Character.GetWorld();
     const UCapsuleComponent* Capsule = Character.GetCapsuleComponent();
     const UCharacterMovementComponent* Movement = Character.GetCharacterMovement();
     if (!IsValid(World) || !IsValid(Capsule) || !IsValid(Movement) ||
-        Center.ContainsNaN() || !FMath::IsFinite(PreferredDistance) || PreferredDistance <= 0.0f)
+        Center.ContainsNaN() || RequiredApproach.ContainsNaN() ||
+        !FMath::IsFinite(PreferredDistance) || PreferredDistance <= 0.0f)
     {
         return false;
     }
 
-    FVector RadialDirection = (Character.GetActorLocation() - Center).GetSafeNormal2D();
+    const bool bFixedApproach = !RequiredApproach.IsNearlyZero();
+    FVector RadialDirection = bFixedApproach ? RequiredApproach.GetSafeNormal2D()
+        : (Character.GetActorLocation() - Center).GetSafeNormal2D();
+    if (bFixedApproach && RadialDirection.IsNearlyZero()) { return false; }
     if (RadialDirection.IsNearlyZero())
     {
         RadialDirection = -Character.GetActorForwardVector().GetSafeNormal2D();
@@ -42,6 +47,7 @@ bool BHOperationPlacement::TryFindGroundedInsertion(
         {
             Distances.Add(Distance);
         }
+        if (bFixedApproach) { break; }
     }
 
     const FCollisionShape Shape = FCollisionShape::MakeCapsule(
@@ -49,11 +55,15 @@ bool BHOperationPlacement::TryFindGroundedInsertion(
     FCollisionQueryParams Query(SCENE_QUERY_STAT(BHOperationInsertion), false, &Character);
     const FCollisionResponseParams Responses(Capsule->GetCollisionResponseToChannels());
     const ECollisionChannel Channel = Capsule->GetCollisionObjectType();
-    constexpr float VerticalSearch = 20000.0f;
+    const float VerticalSearch = bFixedApproach ? 200.0f : 20000.0f;
     constexpr float FloorClearance = 2.0f;
+    static constexpr float RadialAngles[] = {0.0f, 45.0f, -45.0f, 90.0f, -90.0f, 180.0f};
+    static constexpr float ApproachAngles[] = {0.0f, 4.0f, -4.0f};
+    const TConstArrayView<float> Angles = bFixedApproach
+        ? TConstArrayView<float>(ApproachAngles) : TConstArrayView<float>(RadialAngles);
     for (const float Distance : Distances)
     {
-        for (const float Angle : {0.0f, 45.0f, -45.0f, 90.0f, -90.0f, 180.0f})
+        for (const float Angle : Angles)
         {
             const FVector Offset = RadialDirection.RotateAngleAxis(Angle, FVector::UpVector) * Distance;
             const FVector Column = Center + Offset;

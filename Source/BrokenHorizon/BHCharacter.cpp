@@ -1,5 +1,6 @@
 #include "BHCharacter.h"
 #include "Private/BHOperationPlacement.h"
+#include "Private/BHFirstLightBridge.h"
 #include "Private/BHOperationDestination.h"
 #include "Private/BHDefenseAMultiplayerTest.h"
 
@@ -49,6 +50,7 @@
 #include "BHFieldTransport.h"
 #include "BHSectorResupplyStation.h"
 #include "BHSectorAnchor.h"
+#include "BHSupplyBase.h"
 #include "BHSupplyConvoyTarget.h"
 #include "BHSaveSubsystem.h"
 #include "BHPlaytestTelemetrySubsystem.h"
@@ -5004,6 +5006,13 @@ void ABHCharacter::SynchronizeReplicatedOperationPresentation()
         LastNotifiedOperationSectorID = Snapshot.SectorID;
         LastNotifiedOperationPhase = NotificationPhase;
 
+        // The solo director already supplies the briefing and live waypoint.
+        // A delayed join banner can otherwise cover the next wave or crossing.
+        if (GetNetMode() == NM_Standalone)
+        {
+            return;
+        }
+
         DisplayStatusNotificationLocally(
             FText::Format(
                 Snapshot.Phase == EBHActiveOperationPhase::Approach
@@ -5028,6 +5037,22 @@ void ABHCharacter::SynchronizeReplicatedOperationPresentation()
 
 FText ABHCharacter::GetAttackWaypointInstruction(const FBHActiveOperationSnapshot& Snapshot)
 {
+    if (IsValid(OpenWorldOperationDirector) && OpenWorldOperationDirector->IsBridgeAssault())
+    {
+        const FVector Offset = GetActorLocation() - Snapshot.OperationCenter;
+        if (Offset.X > ABHFirstLightBridge::DeckEnd)
+        {
+            return NSLOCTEXT("BrokenHorizon", "BridgeChooseApproach", "CROSS WEST // ROAD OR WALKWAY ON RIGHT");
+        }
+        if (Offset.X > ABHFirstLightBridge::DeckStart)
+        {
+            return Offset.Y < -530.0
+                ? NSLOCTEXT("BrokenHorizon", "BridgeWalkway", "COVERED WALKWAY // FLANK THE CHECKPOINT")
+                : NSLOCTEXT("BrokenHorizon", "BridgeRoad", "CROSS THE SPAN // USE THE BARRIERS");
+        }
+        return NSLOCTEXT("BrokenHorizon", "BridgeWestBank", "CLEAR THE WEST BANK CHECKPOINT");
+    }
+
     // The operation replaces the tutorial objective list. Keep the access
     // instructions local to each player until they cross the doorway.
     if (Snapshot.OperationState.OperationVariationIndex == 0)
@@ -5285,6 +5310,18 @@ void ABHCharacter::UpdateOperationWaypointHUD()
                     )
                 )
             );
+            if (IsValid(OpenWorldOperationDirector) && OpenWorldOperationDirector->IsBridgeAssault())
+            {
+                const auto* Settings = GetGameInstance()
+                    ? GetGameInstance()->GetSubsystem<UBHUserSettingsSubsystem>() : nullptr;
+                const FString InteractKey = IsValid(Settings)
+                    ? Settings->GetInputBindingPrompt(TEXT("Interact")) : TEXT("F");
+                OperationStatusText = FText::Format(IsValid(InjuryComponent) &&
+                    (InjuryComponent->GetFieldDressingCount() == 0 || InjuryComponent->GetMedkitCount() == 0)
+                    ? NSLOCTEXT("BrokenHorizon", "BridgeRecoverMedical", "{0}\n[{1}] MEDICAL // WHITE CROSS")
+                    : NSLOCTEXT("BrokenHorizon", "BridgeRecoverAmmo", "{0}\n[{1}] AMMO // YELLOW STRIPES"),
+                    OperationStatusText, FText::FromString(InteractKey));
+            }
             break;
         case EBHActiveOperationPhase::Securing:
             if (bReturning)
@@ -6217,6 +6254,9 @@ void ABHCharacter::UpdateTransportWaypointHUD(float DeltaTime)
 
             if (!IsValid(Candidate) ||
                 Candidate->IsImmobilized() ||
+                (IsValid(OpenWorldOperationDirector) && OpenWorldOperationDirector->IsBridgeAssault() &&
+                    !ABHFirstLightBridge::ContainsPosition(Candidate->GetActorLocation(),
+                        OpenWorldOperationDirector->GetOperationCenter())) ||
                 (IsValid(Candidate->GetOccupant()) &&
                  Candidate->GetOccupant() != this))
             {
@@ -8176,6 +8216,12 @@ bool ABHCharacter::ResolveInteractionTarget(
         {
             AActor* Candidate = *It;
             if (!IsInteractable(Candidate) || Candidate == this)
+            {
+                continue;
+            }
+            // Used field supplies retain their bounds while hidden. They
+            // must not steal focus from a second item beside them.
+            if (const auto* Supply = Cast<ABHSupplyBase>(Candidate); Supply && Supply->IsConsumed())
             {
                 continue;
             }
@@ -13363,10 +13409,12 @@ bool ABHCharacter::ApplyRapidOperationRedeployment()
     }
 
     const FVector OperationCenter = OpenWorldOperationDirector->GetOperationCenter();
+    const bool bBridge = OpenWorldOperationDirector->IsBridgeAssault();
     FVector InsertionLocation;
     FRotator InsertionRotation;
     if (!BHOperationPlacement::TryFindGroundedInsertion(
-            *this, OperationCenter, 20000.0f, InsertionLocation, InsertionRotation) ||
+            *this, OperationCenter, bBridge ? ABHFirstLightBridge::ApproachDistance : 20000.0f,
+            InsertionLocation, InsertionRotation, bBridge ? FVector::ForwardVector : FVector::ZeroVector) ||
         !SetActorLocationAndRotation(InsertionLocation, InsertionRotation,
             false, nullptr, ETeleportType::TeleportPhysics))
     {
@@ -13376,6 +13424,10 @@ bool ABHCharacter::ApplyRapidOperationRedeployment()
     }
 
     GetCharacterMovement()->StopMovementImmediately();
+    if (bBridge && IsValid(GetController()))
+    {
+        GetController()->SetControlRotation(InsertionRotation);
+    }
     const float DistanceMeters = FVector::Dist2D(GetActorLocation(), OperationCenter) / 100.0f;
     ShowStatusNotification(FText::Format(NSLOCTEXT(
         "BrokenHorizon", "RapidOperationRedeploymentGrounded",
@@ -14981,7 +15033,7 @@ void ABHCharacter::ShowStatusNotification(
 void ABHCharacter::ShowOperationPhaseNotification(const FText& Message, bool bUrgent)
 {
     if (GetNetMode() == NM_Standalone && IsLocallyControlled() && IsValid(OpenWorldOperationDirector) &&
-        OpenWorldOperationDirector->IsCompoundOperation())
+        (OpenWorldOperationDirector->IsCompoundOperation() || OpenWorldOperationDirector->IsBridgeAssault()))
     {
         const auto Priority = bUrgent ? EBHNotificationPriority::Critical : EBHNotificationPriority::Normal;
         DisplayStatusNotificationLocally(Message, Priority,
@@ -16290,7 +16342,8 @@ void ABHCharacter::EnterMissionCompleteState(
         {
             return Member.bIncapacitated;
         });
-        if (OpenWorldOperationDirector->IsDefendingCapturedCompound())
+        const bool bBridge = OpenWorldOperationDirector->IsBridgeAssault();
+        if (OpenWorldOperationDirector->IsDefendingCapturedCompound() || bBridge)
         {
             int32 Rounds = 0;
             int32 LowestHealth = MAX_int32;
@@ -16303,13 +16356,16 @@ void ABHCharacter::EnterMissionCompleteState(
                 ? NSLOCTEXT("BrokenHorizon", "KoronaNoSupport", "No support survivors returned.")
                 : FText::Format(NSLOCTEXT("BrokenHorizon", "KoronaCondition",
                     "LOWEST HEALTH {0} HP // SQUAD ROUNDS {1}"), FText::AsNumber(LowestHealth), FText::AsNumber(Rounds));
+            const bool bWon = IsValid(ObjectiveComponent) && ObjectiveComponent->IsMissionComplete();
+            const FText Heading = bBridge
+                ? (bWon ? NSLOCTEXT("BrokenHorizon", "BridgeWon", "SOUTH BRIDGE SECURED // WEST BANK HELD")
+                        : NSLOCTEXT("BrokenHorizon", "BridgeLost", "SOUTH BRIDGE // ASSAULT WITHDRAWN"))
+                : (bWon ? NSLOCTEXT("BrokenHorizon", "KoronaHeld", "COUNTERATTACK REPELLED // COMPOUND SECURE")
+                        : NSLOCTEXT("BrokenHorizon", "KoronaLost", "COMPOUND LOST // WITHDRAW TO STAGING"));
             MissionCompleteMessage = FText::Format(
                 NSLOCTEXT("BrokenHorizon", "KoronaResult",
                     "{0}\n{1}\n\nNEXT DEPLOYMENT // RETURNING SUPPORT {2}\n{3}"),
-                IsValid(ObjectiveComponent) && ObjectiveComponent->IsMissionComplete()
-                    ? NSLOCTEXT("BrokenHorizon", "KoronaHeld", "COUNTERATTACK REPELLED // COMPOUND SECURE")
-                    : NSLOCTEXT("BrokenHorizon", "KoronaLost", "COMPOUND LOST // WITHDRAW TO STAGING"),
-                MissionCompleteMessage, FText::AsNumber(StagedOperationSupport.Num()), Condition);
+                Heading, MissionCompleteMessage, FText::AsNumber(StagedOperationSupport.Num()), Condition);
         }
     }
 

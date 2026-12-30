@@ -1,5 +1,6 @@
 #include "BHOperationDestination.h"
 
+#include "BHFirstLightBridge.h"
 #include "BHOperationSiteMarker.h"
 #include "BHSectorAnchor.h"
 #include "BHWarOperationRules.h"
@@ -142,6 +143,8 @@ FBHOperationDestination BHOperationRoute::Resolve(
         {
             Result.Center = It->GetActorLocation();
             Result.bAuthored = true;
+            Result.bBridgeAssault = !Result.Anchor && Type == EBHWarPriorityType::Attack &&
+                bAlternate && SectorID == TEXT("SouthBridge") && ABHFirstLightBridge::Supports(**It);
             return Result;
         }
     }

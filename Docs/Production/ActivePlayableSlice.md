@@ -342,3 +342,22 @@ rounds to the surviving soldiers. Restart the game, load the report, press
 Enter and check that Strategic Command shows the same campaign totals.
 The original compound guards should stay inactive. No Editor changes are
 required.
+
+## From Korona to South Bridge
+
+In solo First Light, continue the second victory report with Enter.
+Choose **Attack South Bridge** and check **Route B // East Bank Insertion**.
+Compare your remaining rounds and the staged support count with the
+debrief. Press Enter to deploy. If the map warns about low ammunition,
+press Enter again only to accept the warning. Load the active checkpoint
+and check that the order and staging supply are unchanged.
+
+Face west from the east bank. Use the staggered road barriers for cover
+or enter the screened walkway on the right. Both routes emerge by the
+checkpoint. Between waves, look down at a blue box with yellow bands
+and press **F** to recover up to 30 rounds. Medical packs have a white
+cross. Use **H** to stop bleeding and **J** to apply a medkit.
+Clear the west bank and both reaction waves, then stand
+within 6.5 m of the objective for eight seconds. Check the result, supply
+change and returning soldiers. Reload the report and press **Enter** to
+return to Strategic Command. No map, input or Blueprint edits are needed.

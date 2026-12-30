@@ -16,6 +16,7 @@ struct FBHOperationDestination
     FName Variation;
     bool bAuthored = false;
     bool bDefendingCapturedCompound = false;
+    bool bBridgeAssault = false;
 
     bool IsWithinActivationRange(float DistanceCentimeters) const;
 };

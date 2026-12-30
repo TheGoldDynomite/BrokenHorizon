@@ -3,6 +3,69 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## South Bridge assault on 2026-12-30
+
+In solo First Light, Strategic Command now sends the South Bridge attack
+to the east bank, facing the checkpoint 32 m away. The former 110 m order
+pointed off the main floor. `ABHFirstLightBridge` builds the crossing
+at `FirstLightAttackB` and adds a local dynamic navigation volume.
+`BHOperationPlacement` checks the landing area and `ABHOpenWorldOperationDirector`
+places the guards and response teams on the west bank. Road barriers and
+the screened walkway lead to the same objective. Two 12-second breaks
+allow first aid and scavenging. The marked field supplies use the existing
+interaction and inventory rules. No changes to the map or save schema.
+
+`Tools/TestSouthBridge.ps1 -FromPaid` completed an assault with a loss
+in `Defense_ae2ebfbe9849455dad1d50c61c1b4bf8`. The scout crossed the road.
+The player used the walkway, took 30 rounds and two medical packs, and
+secured the west bank for eight seconds. The result applied once.
+`Defense_d6047a1fbd574c50bc7fe17c238a9bc3` reloaded only the primary
+save, opened command and matched turn 3, three victories, 292 merit,
+78.97 health, 12/0 rounds and the scout's 20 health and 5/30 rounds.
+The fallen rifleman was absent. The source save and player slots were
+untouched. Logs and frames are under `Saved/Logs/Codex` and
+`Saved/TestUsers` respectively.
+
+The longer `-ThroughAssault` run from
+`Defense_02a1948c75134db59caf259ed67da769` saved the paid order in
+`Defense_9af8384a8fa34ba1a7fc3be7f5483ec2`. Western FOB paid ten supply
+once. `Defense_74195c37a28841c89843b29849d48d53` verified both paths
+and walked the road. `Defense_d8268e6ad265482da038ed79c5ab264b` crossed
+the walkway while both veterans crossed the road. Both returned.
+`Defense_4bc58a6e98a34abaaf5b7e0423005c02` reopened the report and
+command with 300 merit, 17/6 player rounds, the rifleman at 24 health
+and 12/60 and the scout at 17 health and 10/30. Both attempts showed
+the expected next order to defend South Bridge.
+
+Regression run `Deployment_df4b65f95b784edabbad9a99bc87b33c` revealed
+that registering the bridge at level start stranded one soldier at
+(-513, -399) during the original compound assault. The site now adds its
+floor and navigation bounds on demand. The shorter east bank and a
+local projection keep the two spawn areas apart. The four-process
+bridge check passed again with `Defense_2b1b832da12f45a9a275609ae11de62c`
+(order), `Defense_bdd26080b03047bb9bdfde32cc939565` (road),
+`Defense_c448d366519742fb8cc83deba10d211a` (walkway and hold) and
+`Defense_2b38306866ee4c18a62e8fdf8a1a2880` (restart and command).
+The AI can report a navigation fallback for the first two frames of
+tile generation. Both lanes had complete paths and actual crossings.
+The original route then passed `Tools/TestAttackDeployment.ps1
+-ThroughContinuation` in `Deployment_725b52de5712405da80ba26f195f63f7`.
+Both soldiers crossed, reached staging and rejoined after a restart.
+The solo respawn and Korona defense regression checks also passed
+in `Attack_21770f206bef4d9aa90f1cf42912bc89` and
+`Defense_7de4d563d0ee4df6abe3a22d5fff6f61`.
+
+The editor build and `Tools/Validate.ps1 -RequireTests` passed on UE
+5.9.0. All 169 tests passed with the same nine warning cases. See
+`Saved/Logs/Codex/AutomationReport-20261230-075800/index.json`.
+The attack, assignment and ballistics validators passed under
+`Saved/AttackPlayerQA/SouthBridge_validate_*/Check.log`.
+The original map still logs
+a pre-existing Nanite material warning for the keycard. The bridge
+uses static components for kit materials lacking instanced shaders.
+Interactive PIE, multiplayer and packaged play remain unverified.
+The next order still targets the separate defense pad, 45 m away.
+
 ## Korona counterattack and second debrief on 2026-12-30
 
 In solo First Light, the captured compound takes three waves. In the
@@ -64,11 +127,9 @@ The separate legacy `validate_persistent_war.py` still expects older APIs
 and schema 37. A source scan found 19 pre-existing mismatches there.
 Project Doctor flags OneDrive. The project remains associated with 5.8.
 
-The recommended South Bridge order shows Route B at 110 m. Read-only
-inspection of First Light found the `FirstLightAttackB` marker at
-(-4700, -1800, 40), outside both the main floor and navigation bounds.
-The Dovren kit is nearby. The next step is a playable approach for
-the returning squad. Multiplayer and interactive PIE remain unverified.
+Inspection of First Light found the `FirstLightAttackB` marker at
+(-4700, -1800, 40), outside the original floor and navigation bounds.
+The Dovren checkpoint kit is nearby.
 
 ## First Light campaign continuation on 2026-12-29
 

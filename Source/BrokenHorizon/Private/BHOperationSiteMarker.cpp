@@ -1,10 +1,12 @@
 #include "BHOperationSiteMarker.h"
+#include "BHFirstLightBridge.h"
 
 #include "Components/ArrowComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/TextRenderComponent.h"
 
 #include "Engine/Engine.h"
+#include "Engine/World.h"
 
 ABHOperationSiteMarker::ABHOperationSiteMarker()
 {
@@ -31,6 +33,25 @@ ABHOperationSiteMarker::ABHOperationSiteMarker()
     SiteLabel->SetTextRenderColor(FColor(92, 220, 200, 255));
     SiteLabel->SetText(NSLOCTEXT("BrokenHorizon", "UnconfiguredOperationSite", "OPERATION SITE"));
     SiteLabel->SetHiddenInGame(false);
+}
+
+void ABHOperationSiteMarker::PostInitializeComponents()
+{
+    Super::PostInitializeComponents();
+    if (ABHFirstLightBridge::Supports(*this))
+    {
+        // Only the overlap trigger is needed until deployment or a saved
+        // player position requests the site.
+        FActorSpawnParameters Spawn;
+        Spawn.Owner = this;
+        Spawn.ObjectFlags |= RF_Transient;
+        Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        if (GetWorld()->SpawnActor<ABHFirstLightBridge>(
+            GetActorLocation() - FVector(0, 0, 40), FRotator::ZeroRotator, Spawn))
+        {
+            SiteLabel->SetHiddenInGame(true);
+        }
+    }
 }
 
 void ABHOperationSiteMarker::BeginPlay()

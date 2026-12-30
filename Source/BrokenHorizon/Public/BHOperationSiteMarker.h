@@ -49,6 +49,7 @@ public:
     FText ApproachLabel;
 
 protected:
+    virtual void PostInitializeComponents() override;
     virtual void BeginPlay() override;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Operations|Presentation")

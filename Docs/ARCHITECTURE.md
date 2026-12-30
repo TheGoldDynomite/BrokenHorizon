@@ -240,6 +240,37 @@ at resolution. `RecordOperationAfterAction` ignores a replay of the latest
 operation ID. The terminal checkpoint stores the displayed report and the
 survivor manifest together.
 
+### Solo South Bridge crossing
+
+`ABHOperationSiteMarker::PostInitializeComponents` creates the transient
+`ABHFirstLightBridge` trigger at `FirstLightAttackB` in solo First Light.
+Deployment or a restored player entering the trigger builds the road,
+sheltered walkway and banks. Keeping the bridge out of the initial
+navigation mesh prevents the starting compound formation from snapping
+onto the far side of a gap. The site registers a local volume with
+dynamic Recast. The runtime actor
+owns the meshes, navigation volume and local presentation. The concrete
+floor, parapets and substantial cover have collision. Paint, trim and
+the river surface do not affect navigation.
+
+`BHOperationRoute::Resolve` gives the map and director the same offset
+site for the South Bridge attack. The director places the initial guard
+force and reaction waves on the west bank. `BHOperationPlacement` limits
+new arrivals and respawns to clear, walkable ground 32 m east of the
+checkpoint. The same rule recovers a paid order stranded on the old
+compound floor. On a normal load, `UBHSaveSubsystem` restores the player
+transform before the operation. Positions within the crossing survive.
+The route is derived from the map marker, order and variation.
+The campaign uses the existing operation snapshot and support manifest.
+
+While the local character is within the crossing, the site listens for
+spawned supply actors. It waits for deferred creation to finish before
+placing the existing ammo and medical pickups on the deck. The player
+uses the usual interaction trace. `ABHSupplyBase` owns consumption and
+the individual supply classes apply the inventory change. Loose runtime
+drops are local to the loaded world. The player's collected supplies are
+part of the normal checkpoint.
+
 The current source already contains the weapon foundation. The next Codex
 slice should not recreate it; manual Blueprint/presentation review and the
 broader authored arsenal remain roadmap work.

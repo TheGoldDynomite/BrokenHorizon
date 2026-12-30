@@ -5,6 +5,7 @@
 #include "BHUIStyle.h"
 #include "BHUserSettingsSubsystem.h"
 #include "Blueprint/WidgetTree.h"
+#include "Components/Border.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/PanelWidget.h"
@@ -734,6 +735,15 @@ void UBHCombatStatusWidget::InitializeVitalsLayout()
     GroupSlot->SetPosition(FVector2D(-34.0f, BoundsMin.Y));
     GroupSlot->SetSize(BoundsMax - BoundsMin);
     GroupSlot->SetAutoSize(false);
+    // Keep the values legible against bright skies. The background shares
+    // the authored safe-area layout and never receives pointer input.
+    auto* Backdrop = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("NativeVitalsBackdrop"));
+    Backdrop->SetBrushColor(FLinearColor(0.012f, 0.022f, 0.022f, 0.85f));
+    Backdrop->SetVisibility(ESlateVisibility::HitTestInvisible);
+    UCanvasPanelSlot* BackdropSlot = VitalsGroup->AddChildToCanvas(Backdrop);
+    BackdropSlot->SetAnchors(FAnchors(0, 0, 1, 1));
+    BackdropSlot->SetOffsets(FMargin(-12, -8));
+    BackdropSlot->SetZOrder(-1);
     int32 GroupZOrder = Children[0].ZOrder;
     for (const FChildLayout& Child : Children)
     {
