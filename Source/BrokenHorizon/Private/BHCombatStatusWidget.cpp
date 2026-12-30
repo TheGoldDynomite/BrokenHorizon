@@ -608,7 +608,8 @@ int32 DrawTransportWaypoint(
     const FString& Label,
     bool bImmobilized,
     const FSlateRect& SafeRect,
-    const FSlateRect& VitalsRect
+    const FSlateRect& VitalsRect,
+    const FSlateRect& ObjectiveRect
 )
 {
     const FVector2D WidgetSize = Geometry.GetLocalSize();
@@ -626,7 +627,11 @@ int32 DrawTransportWaypoint(
     const float MarkerX =
         (WidgetSize.X * 0.5f) +
         (NormalizedBearing * WidgetSize.X * 0.42f);
-    const float MarkerY = 214.0f;
+    // Preserve the bearing when the objective list wraps onto the vehicle icon.
+    const bool bHasObjective = ObjectiveRect.Right > ObjectiveRect.Left;
+    const bool bMarkerOverPanel = bHasObjective && MarkerX + 18.0f > ObjectiveRect.Left &&
+        MarkerX - 18.0f < ObjectiveRect.Right;
+    const float MarkerY = bMarkerOverPanel ? FMath::Max(214.0f, ObjectiveRect.Bottom + 22.0f) : 214.0f;
     const FLinearColor MarkerColor = bImmobilized
         ? FLinearColor(1.0f, 0.28f, 0.08f, 0.98f)
         : FLinearColor(0.30f, 0.72f, 1.0f, 0.98f);
@@ -672,10 +677,19 @@ int32 DrawTransportWaypoint(
 
     const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 15);
     const float FontScale = Geometry.GetAccumulatedLayoutTransform().GetScale();
-    const float LaneLeft = SafeRect.Left + 18.0f;
+    float LaneLeft = SafeRect.Left + 18.0f;
     float LaneRight = FMath::Max(LaneLeft + 1.0f, SafeRect.Right - 18.0f);
+    float LabelY = MarkerY + 16.0f;
+    if (bHasObjective && LabelY < ObjectiveRect.Bottom + 8.0f)
+    {
+        // Reserve only the part of the lane used by the actual, scaled panel.
+        const float AfterObjective = ObjectiveRect.Right + 12.0f;
+        const float BeforeVitals = VitalsRect.Right > VitalsRect.Left && LabelY < VitalsRect.Bottom
+            ? FMath::Min(LaneRight, VitalsRect.Left - 12.0f) : LaneRight;
+        if (BeforeVitals - AfterObjective >= 220.0f) { LaneLeft = FMath::Max(LaneLeft, AfterObjective); }
+        else { LabelY = ObjectiveRect.Bottom + 12.0f; }
+    }
     float LabelWidth = FMath::Min(680.0f, LaneRight - LaneLeft);
-    const float LabelY = MarkerY + 16.0f;
     FWrappedHUDText WrappedLabel = WrapHUDText(Label, Font, LabelWidth, FontScale, FontScale);
     if (VitalsRect.Right > VitalsRect.Left && LabelY < VitalsRect.Bottom &&
         LabelY + WrappedLabel.Height() > VitalsRect.Top)
@@ -684,8 +698,15 @@ int32 DrawTransportWaypoint(
         LabelWidth = FMath::Min(680.0f, LaneRight - LaneLeft);
         WrappedLabel = WrapHUDText(Label, Font, LabelWidth, FontScale, FontScale);
     }
-    const FVector2D TextPosition(FMath::Clamp(MarkerX - LabelWidth * 0.5f,
-        LaneLeft, FMath::Max(LaneLeft, LaneRight - LabelWidth)), LabelY);
+    const FVector2D TextPosition(FMath::Clamp(MarkerX - WrappedLabel.MeasuredWidth * 0.5f,
+        LaneLeft, FMath::Max(LaneLeft, LaneRight - WrappedLabel.MeasuredWidth)), LabelY);
+    // Give the cyan text contrast against daylight without shading the full lane.
+    const FVector2D Padding(8.0f, 3.0f);
+    const FVector2D LabelSize(WrappedLabel.MeasuredWidth, WrappedLabel.Height());
+    FSlateDrawElement::MakeBox(DrawElements, LayerId + 1,
+        Geometry.ToPaintGeometry(LabelSize + Padding * 2.0f, FSlateLayoutTransform(TextPosition - Padding)),
+        FCoreStyle::Get().GetBrush(TEXT("WhiteBrush")), ESlateDrawEffect::None,
+        FLinearColor(0.016f, 0.026f, 0.028f, 0.80f));
     DrawWrappedHUDText(Geometry, DrawElements, LayerId + 2, WrappedLabel, TextPosition, Font, MarkerColor);
 
     return LayerId + 2;
@@ -2396,6 +2417,8 @@ int32 UBHCombatStatusWidget::NativePaint(
                     *DistanceLabel
                 );
 
+        FSlateRect ObjectiveRect(0, 0, 0, 0);
+        LocalRenderedBounds(ObjectivePanel.Get(), ObjectiveRect);
         MaxLayer = DrawTransportWaypoint(
             AllottedGeometry,
             OutDrawElements,
@@ -2404,7 +2427,8 @@ int32 UBHCombatStatusWidget::NativePaint(
             WaypointLabel,
             bTransportWaypointImmobilized,
             StatusSafeRect,
-            VitalsRect
+            VitalsRect,
+            ObjectiveRect
         );
     }
 

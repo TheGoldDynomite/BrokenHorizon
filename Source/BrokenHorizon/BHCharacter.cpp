@@ -774,6 +774,7 @@ void ABHCharacter::BeginPlay()
 
         if (IsValid(CombatStatusWidget))
         {
+            CombatStatusWidget->SetObjectivePanel(ObjectiveWidget);
             CombatStatusWidget->AddToViewport();
             CombatStatusWidget->SetHealth(
                 HealthComponent
@@ -6337,7 +6338,9 @@ void ABHCharacter::UpdateTransportWaypointHUD(float DeltaTime)
 
     TransportWaypointRefreshRemaining = 0.25f;
 
-    if (Cast<ABHFieldTransport>(GetAttachParentActor()) || IsReviewingIsolatedBattlefield(*this) ||
+    const bool bReadingBriefing = IsValid(ObjectiveNotificationWidget) &&
+        ObjectiveNotificationWidget->IsDisplayingNotificationFrom(TEXT("StrategicBriefing"));
+    if (bReadingBriefing || Cast<ABHFieldTransport>(GetAttachParentActor()) || IsReviewingIsolatedBattlefield(*this) ||
         ABHFirstLightShelter::IsInsideShelter(*this))
     {
         CombatStatusWidget->SetTransportWaypoint(
@@ -15929,6 +15932,9 @@ void ABHCharacter::RefreshStrategicBriefing()
         War->GetOperationTitle(AssignedWarSectorID, AssignedWarPriorityType),
         War->GetOperationMissionBriefing(AssignedWarSectorID, AssignedWarPriorityType)),
         EBHNotificationPriority::High, EBHNotificationAudioCue::StrategicWarning);
+    // Clear the marker for the first briefing frame, before the next waypoint update.
+    TransportWaypointRefreshRemaining = 0.0f;
+    UpdateTransportWaypointHUD(0.0f);
 }
 
 bool ABHCharacter::StartOpenWorldOperationDirector(

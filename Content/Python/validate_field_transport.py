@@ -34,6 +34,28 @@ def _require_source_fragments(relative_path, fragments):
             raise RuntimeError(
                 "%s is missing: %s" % (relative_path, fragment)
             )
+    return source
+
+
+def _require_save_player_lookup(source):
+    # Only authority may fall back to other controllers when no local pawn resolves.
+    signature = "ABHCharacter* UBHSaveSubsystem::FindPlayerCharacter("
+    body = source.partition(signature)[2].partition("\n}")[0]
+    remaining = " ".join(body.split())
+    for step in (
+        "if (ABHCharacter* LocalCharacter = BHPlayerResolver::Find(World)) { return LocalCharacter; }",
+        "if (!IsValid(World) || World->GetNetMode() == NM_Client) { return nullptr; }",
+        "World->GetPlayerControllerIterator()",
+        "const APlayerController* PlayerController = ControllerIt->Get();",
+        "APawn* PlayerPawn = IsValid(PlayerController) ? PlayerController->GetPawn() : nullptr;",
+        "if (ABHCharacter* Character = Cast<ABHCharacter>(PlayerPawn)) { return Character; }",
+        "if (const ABHFieldTransport* Transport = Cast<ABHFieldTransport>(PlayerPawn)) {",
+        "if (ABHCharacter* Occupant = Transport->GetOccupant()) { return Occupant; }",
+        "return nullptr;",
+    ):
+        _, found, remaining = remaining.partition(step)
+        if not found:
+            raise RuntimeError("FindPlayerCharacter missing or out of order: " + step)
 
 
 def _validate_source_contract():
@@ -61,11 +83,10 @@ def _validate_source_contract():
         "Source/BrokenHorizon/Private/BHAmbientWarDirector.cpp",
         ("return BHPlayerResolver::Find(this);",),
     )
-    _require_source_fragments(
+    save_source = _require_source_fragments(
         "Source/BrokenHorizon/Private/BHSaveSubsystem.cpp",
         (
             "SaveData->FieldTransportStates.Add(TransportState);",
-            "return BHPlayerResolver::Find(World);",
             "Transport->RestorePersistentState(",
             "TransportState.FuelFraction =",
             "TransportState.HullFraction =",
@@ -83,6 +104,7 @@ def _validate_source_contract():
             "RestoredWreck->RestoreSalvageWreck(",
         ),
     )
+    _require_save_player_lookup(save_source)
     _require_source_fragments(
         "Source/BrokenHorizon/Private/BHEnemySoldier.cpp",
         ("BHPlayerResolver::Find(this);",),
@@ -191,7 +213,8 @@ def _validate_source_contract():
     _require_source_fragments(
         "Source/BrokenHorizon/Public/BHSaveGame.h",
         (
-            "CurrentSchemaVersion = 37;",
+            "inline constexpr int32 CurrentSchemaVersion = 66;",
+            "int32 SchemaVersion = BHSave::CurrentSchemaVersion;",
             "struct FBHConvoySalvageSaveState",
             "TArray<FBHConvoySalvageSaveState> ConvoySalvageStates;",
             "float FuelFraction = 1.0f;",

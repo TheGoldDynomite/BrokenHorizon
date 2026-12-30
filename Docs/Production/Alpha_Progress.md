@@ -23,12 +23,12 @@ Three checks link the current work to the design.
   both server paths, presentation, accessibility and performance.
   G5 requires the complete campaign in supported multiplayer modes.
 
-| Evidence from the Editor | Limits for alpha |
+| Current evidence | Limits for alpha |
 | --- | --- |
 | Start Solo and Continue Solo use a separate save pair. A squad can take and defend Korona, South Bridge and Eastern Depot, then transmit at North Pass and return to the shelter. | The seven-operation path exercises Attack and Defense in a solo campaign. Regional development ran ahead of A1. A connected co-op campaign, Raid and Resupply still need player acceptance. |
 | The squad can withdraw, reopen a failed report and pay for one replacement order. On restart the same soldiers, ammunition and spent supplies carry forward. Wave checks counted five, four, two and zero actual enemies at distinct checkpoints. | This is scripted, rendered Q4 evidence. The opening mission and a deployed Attack A use separate enemies and progression. |
 | Two rendered players on a dedicated server and on a player host took the card, opened the door, fought and extracted. Both received the same report, opened Strategic Command and kept their individual health and remaining kit. A separate fresh connection received the pending report. | A1 Q3 still needs two people to check actual controls, sound and feel. These runs used Unreal input events and isolated test profiles on one machine. No WAN, account identity or full inventory recovery on reconnect is implied. |
-| The UE 5.9.0 Editor override passed `Validate.ps1 -RequireTests` in `AutomationReport-20261230-150429` with 178 successes including nine with warnings. Five gameplay and UI checks passed. | The project still targets 5.8. Performance, packaged multiplayer and remote reliability remain open. The lighting map edit was not performed. |
+| The UE 5.9.0 Editor override passed `Validate.ps1 -RequireTests` in `AutomationReport-20261230-152726` with 178 successes including nine with warnings. Six gameplay and UI checks passed. | The project still targets 5.8. Performance, server distribution and remote reliability remain open. The lighting map edit was not performed. |
 
 See [Project State](../PROJECT_STATE.md) for per-run results and
 [Active Playable Slice](ActivePlayableSlice.md) for the player steps.
@@ -64,10 +64,13 @@ review remain open.
 The same gameplay checks passed on a private Win64 Development
 build using a packaged player host and, separately, two packaged
 clients connected to an Editor server. The packaged player host
-also recovered both checkpoints. A fresh listen guest was missing
-the local sky and route signs. Its transport label also crossed the
-objective at 150% scale. See [Project State](../PROJECT_STATE.md)
-for the run IDs. Visual acceptance and server distribution remain open.
+also recovered both checkpoints. A fresh guest previously had no
+sky or route signs when local input setup preceded player state.
+The corrected guest view retained the signs and sky at spawn, at
+Rally and after each restart. At 150% scale the vehicle label
+cleared the objective list and stayed hidden during the briefing.
+See [Project State](../PROJECT_STATE.md) for the run IDs. Visual
+acceptance, remote play and server distribution remain open.
 
 ## Earlier record on 2026-09-07
 

@@ -12,6 +12,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/Controller.h"
 #include "Misc/App.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
@@ -50,8 +51,13 @@ ABHFirstLightShelter* ABHFirstLightShelter::FindOrCreate(ABHCharacter& Player)
     UWorld* World = Player.GetWorld();
     if (!IsValid(World) || !World->IsGameWorld() || World->GetNetMode() == NM_DedicatedServer ||
         !World->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox"))) { return nullptr; }
-    if (World->GetNetMode() != NM_Standalone &&
-        (!FApp::CanEverRender() || !Player.IsPlayerControlled() || !Player.IsLocallyControlled())) { return nullptr; }
+    if (World->GetNetMode() != NM_Standalone)
+    {
+        // Input setup can precede PlayerState replication on a fresh join.
+        // The local player controller already owns this view at that point.
+        const AController* Controller = Player.GetController();
+        if (!FApp::CanEverRender() || !IsValid(Controller) || !Controller->IsLocalPlayerController()) { return nullptr; }
+    }
 
     for (TActorIterator<ABHFirstLightShelter> It(World); It; ++It)
     {

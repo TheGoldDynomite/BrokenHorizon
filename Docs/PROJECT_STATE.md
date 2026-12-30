@@ -3,6 +3,63 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## First Light guest view on 2026-12-30
+
+On a player host, the guest in `Coop_919450f0137546a5a0d0ab21b1da916d`
+had local input before the pawn received its player state. No local
+corridor existed. `ABHFirstLightShelter::FindOrCreate` now recognizes
+the local player controller during input setup. The test checks for
+one visible corridor owned by that player, sky, post-processing and
+the Security and Rally signs at startup, extraction and restored play.
+
+At 150% scale the vehicle label crossed the last objective at Rally.
+`UBHCombatStatusWidget` now positions the marker using the actual
+objective panel and backs the text with a dark strip. `ABHCharacter`
+hides the marker while the strategic briefing is visible. In
+`Coop_7c6a1ec2f14d493da605d96bafd0d155` the guest's 1280×720
+capture showed the label clear of the objective and both players
+extracted. Separate briefing checks ran at 1280×720 and 1920×1080.
+The guest's first frame can still be bright while exposure settles.
+
+With the UE 5.9.0 override, `Tools/BuildEditor.ps1` and
+`Tools/Validate.ps1 -RequireTests` passed. The report under
+`Saved/Logs/Codex/AutomationReport-20261230-152726` recorded 169
+clean successes, nine with warnings and no failures or skipped tests.
+Six Python checks passed for Attack and Defense, assignment, ballistics,
+tactical AI, UI and field transport. The transport check now covers the
+schema 66 default and the server's transport occupant lookup. It ends
+with the convoy salvage check. A separate run under
+`Saved/AttackPlayerQA/FirstLightTransportProof_validate_field_transport`
+confirmed its success marker and zero errors.
+
+The private Win64 Development archive `Packaged/A1-Views-e32e38a`
+completed with one shadow setting warning. All 50 files matched
+the copy used for play. In `Coop_930067060ad94713a74422aec1a66f99`
+A took the card and B opened Security. Both extracted and received
+the same report. The guest's vehicle label cleared the last objective
+at 150% scale. The opening briefing was legible against a bright scene.
+
+Two fresh hosts loaded copies of that campaign. The pending report
+in `Recovery_29c9cc3590d2470a9e8070dae06eb98c` required both players
+to continue. In `Recovery_9cb5d67aa1bd43b2bafe29b61fd6706d` the report
+stayed closed. Both runs kept the host at 64 HP, 30/78 rounds,
+one victory, 94 merit and turn one. The new guest started with
+a fresh kit. After closing Command all four views had the correct
+local scene, a visible HUD and 43–49 cm of grounded movement.
+
+In `Coop_58473a83fa05409c925eec9c9591851c` the first packaged
+client timed out. The dedicated Editor server had loaded its game state
+but had yet to leave engine initialization. `Tools/TestFirstLightCoop.ps1`
+now waits for that second startup message before launching client A.
+The connection timeout is unchanged. In `Coop_88b100bb73324ad69f2ad0ba2cebd847`
+the server finished initializing 8.6 seconds after game state became
+ready. Two packaged clients joined, used the card and door, fought,
+reloaded, extracted and returned to Command with one shared result.
+Both saw the route signs. These were offscreen loopback sessions.
+A distributed dedicated server, remote play, lighting, physical controls
+and sound still need validation. Next is networked aid and field
+respawn in First Light.
+
 ## Restarting a hosted First Light campaign on 2026-12-30
 
 The first restart reproduced three live opening guards at a secured

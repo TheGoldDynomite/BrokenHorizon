@@ -26,6 +26,13 @@ health or complete the route on the server. Retain both profiles in
   Enter and B uses M. Compare both players' health, equipment and the
   new defense priority after five seconds in command. Check retained
   images for clipping or unreadable prompts.
+- At `Start.png` and `Extraction.png` check both players have one
+  visible local corridor with sky, post-processing and the Security
+  and Rally signs. Repeat at `Field.png` after each host restart.
+  Look for `phase=scene` with one local owner and all four checks
+  equal to 1. On B's 150% view, inspect the transport label beside
+  the last objective at Rally and check the initial briefing for
+  overlap. Neither player should see a black sky and raw grid walls.
 - Separately run `Scripts/Test-BrokenHorizonFirstLightMultiplayer.ps1
   -EngineRoot <engine>`. The headless server drives its scripted route.
   Check the loot and HUD assertions, then the fresh client's four

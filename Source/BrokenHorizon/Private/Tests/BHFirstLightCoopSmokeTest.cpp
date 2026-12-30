@@ -4,6 +4,7 @@
 #include "BHCharacter.h"
 #include "BHDoor.h"
 #include "BHEnemySoldier.h"
+#include "BHFirstLightShelter.h"
 #include "BHHealthComponent.h"
 #include "BHHitMarkerWidget.h"
 #include "BHInjuryComponent.h"
@@ -27,8 +28,11 @@
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/PostProcessComponent.h"
 #include "Components/ScrollBox.h"
+#include "Components/SkyAtmosphereComponent.h"
 #include "Components/TextBlock.h"
+#include "Components/TextRenderComponent.h"
 #include "Containers/Ticker.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -72,7 +76,7 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
     int32 InitialAmmo = 0, ReloadAmmo = 0, Reserve = 0, Hits = 0, Kills = 0, Completed = -1, Leg = 0;
     double Start = FPlatformTime::Seconds(), Since = Start, NextLog = 0, NextHeal = 0;
     double Lane = 0, Aperture = 0, LastX = 0, ClearedAt = 0;
-    bool bPassedLeaf = false;
+    bool bPassedLeaf = false, bStartSceneChecked = false;
     TWeakObjectPtr<UWorld> World;
     TWeakObjectPtr<APlayerController> PC;
     TWeakObjectPtr<ABHCharacter> Me, Peer;
@@ -588,6 +592,36 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
         return War && State && War->GetTurnNumber() == 1 && State->GetReplicatedWarTurn() == 1;
     }
 
+    bool CheckScene(const TCHAR* Stage) const
+    {
+        const FText RallyLabel = NSLOCTEXT("BrokenHorizon", "RallySign", "04  /  RALLY");
+        const FText SecurityLabel = NSLOCTEXT("BrokenHorizon", "SecurityEntry", "02  /  SECURITY");
+        int32 Count = 0, Local = 0, Hidden = 0, Skies = 0, Grades = 0, Rally = 0, Security = 0;
+        FString OwnerName = TEXT("None");
+        for (TActorIterator<ABHFirstLightShelter> It(World.Get()); It; ++It)
+        {
+            ++Count;
+            OwnerName = GetNameSafe(It->GetOwner());
+            Local += It->GetOwner() == Me.Get();
+            if (It->IsHidden()) { ++Hidden; continue; }
+            const auto* Sky = It->FindComponentByClass<USkyAtmosphereComponent>();
+            const auto* Grade = It->FindComponentByClass<UPostProcessComponent>();
+            Skies += IsValid(Sky) && Sky->IsRegistered() && Sky->ShouldRender();
+            Grades += IsValid(Grade) && Grade->IsRegistered() && Grade->bEnabled && Grade->BlendWeight > 0;
+            TInlineComponentArray<UTextRenderComponent*> Signs(*It);
+            for (const auto* Sign : Signs)
+            {
+                if (!Sign->IsRegistered() || !Sign->ShouldRender()) { continue; }
+                Rally += Sign->Text.EqualTo(RallyLabel);
+                Security += Sign->Text.EqualTo(SecurityLabel);
+            }
+        }
+        UE_LOG(LogTemp, Display, TEXT("%s role=%s phase=scene stage=%s count=%d owner=%s local=%d hidden=%d visible=%d sky=%d post=%d rally=%d security=%d"),
+            bRecovery ? TEXT("BH_TEST_FIRST_LIGHT_RECOVERY") : TEXT("BH_TEST_FIRST_LIGHT_COOP"),
+            *Role, Stage, Count, *OwnerName, Local, Hidden, Count - Hidden, Skies, Grades, Rally, Security);
+        return Count == 1 && Local == 1 && Hidden == 0 && Skies == 1 && Grades == 1 && Rally == 1 && Security == 1;
+    }
+
     bool AtShelter() const
     {
         const auto Staged = [](const ABHCharacter* Pawn)
@@ -967,7 +1001,13 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
         switch (Step)
         {
         case EStep::Start:
-            if (Elapsed < 0.4 || (!bA && Other.X < 650)) { return true; }
+            if (Elapsed < 0.4) { return true; }
+            if (!bStartSceneChecked)
+            {
+                if (!CheckScene(TEXT("start"))) { return Finish(TEXT("invalid_start_scene")); }
+                bStartSceneChecked = true;
+            }
+            if (!bA && Other.X < 650) { return true; }
             if (bA)
             {
                 // The second spawn is usually beside A. Pass it before strafing; leave clearance from shelter cover at Y=-200.
@@ -1091,6 +1131,7 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
             if (!PeerPadView.IsEmpty())
             {
                 if (!PadViewComplete(PeerPadView) || !PadViewComplete(Folder / TEXT("Extraction.png"))) { return true; }
+                if (!CheckScene(TEXT("extraction"))) { return Finish(TEXT("invalid_extraction_scene")); }
                 PeerPadView.Reset();
                 UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=pad_ready views=2"), *Role);
             }
@@ -1209,6 +1250,7 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
                 if (Elapsed < 0.8 || Me->GetVelocity().Size2D() > 1.0) { return true; }
                 return Go(EStep::FieldCapture, TEXT("Field.png"));
             }
+            if (!CheckScene(TEXT("field"))) { return Finish(TEXT("invalid_field_scene")); }
             UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_RECOVERY role=%s phase=field controls=1 grounded=1 distance_cm=%.1f hud=1 turn=1 merit=%d"),
                 *Role, Distance, Earned);
             return Finish(bAcknowledged ? TEXT("first_light_acknowledged") : TEXT("first_light_restored"), true);

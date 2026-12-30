@@ -102,7 +102,9 @@ cannot prove player traversal or feel.
    Options > Number of Players** to **2** and **Net Mode** to **Play As Client**.
    Start **New Editor Window (PIE)**. Keep both game windows visible. Leave
    Strategic Command closed until extraction so this stays on the opening
-   four-objective route.
+   four-objective route. Check the sky and the **Korona / Staging**
+   sign in both views. The transport marker should stay out of the
+   opening strategic briefing and reappear when the briefing ends.
 6. Have one player take the red card in **01 / Admin** with **F**. The
    other player uses **F** at **02 / Security**. Both pass the open leaf,
    fire with **left mouse**, check the hit indicators and reload with **R**.
@@ -110,7 +112,9 @@ cannot prove player traversal or feel.
 7. After the three guards fall, turn back toward Security. Take either
    outer lane alongside the compound and round the far end. Watch for
    the armored vehicle. Regroup at **04 / Rally** and enter the marked
-   zone. Compare both reports before either player continues.
+   zone. Verify that both views have a readable **04 / Rally** sign.
+   The vehicle label should clear the upper-left objective list. Compare
+   both reports before either player continues.
 8. On an overflowing report, use the wheel, **Page Down**, **Page Up**,
    **End** and **Home**. Check the final line and the fixed Continue hint.
    Have one player press **Enter** and the other **M**. Check both are

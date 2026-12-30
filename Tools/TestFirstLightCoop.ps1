@@ -139,10 +139,19 @@ function Wait-BHCoopMarker {
     throw "Timed out waiting for $Marker in $($roles[$Role].log)"
 }
 
+function Assert-BHCoopScene {
+    param([string]$Log, [string]$Role, [string]$Stage)
+    if ($Log -notmatch "role=$Role phase=scene stage=$Stage count=1 owner=\S+ local=1 hidden=0 visible=1 sky=1 post=1 rally=1 security=1\b") {
+        throw "Missing local sky or route signs for $Role during $Stage."
+    }
+}
+
 function Test-BHCoopRoute {
     Start-BHCoopRole $serverRole
     Wait-BHCoopMarker $serverRole 'BH_WAR_GAME_STATE_READY' 120
     if ($Topology -eq 'Dedicated') {
+        # The server can bind before startup finishes. Wait until its game loop can service the first handshake.
+        Wait-BHCoopMarker Host 'LogInit: Display: Engine is initialized\. Leaving FEngineLoop::Init' 120
         Start-BHCoopRole A
         Wait-BHCoopMarker A 'BH_WAR_SNAPSHOT_APPLIED' 120
     }
@@ -215,6 +224,8 @@ function Test-BHCoopRoute {
         if ($client -match 'BH_TEST_FIRST_LIGHT_PLAYABLE_ROUTE|BH_WAR_OPERATION_COMMITTED|BH_TEST_FIRST_LIGHT_COOP .*result=failure|No owning connection.*ServerStopAllActions') {
             throw "Invalid co-op evidence for $role"
         }
+        Assert-BHCoopScene $client $role 'start'
+        Assert-BHCoopScene $client $role 'extraction'
         if ($client -notmatch "role=$role phase=pad_ready views=2\b") {
             throw "Player $role entered extraction before both rally views were captured."
         }
@@ -286,6 +297,7 @@ function Test-BHCoopRecovery {
             [double]$Matches[1] -lt 35) {
             throw "Player $role could not return to the field and walk."
         }
+        Assert-BHCoopScene $log $role 'field'
         foreach ($image in $screen,'Command','Field') {
             $file = Get-Item -LiteralPath (Join-Path $roles[$role].profile "$image.png")
             if (!$file.Length) { throw "Empty recovery view $file" }

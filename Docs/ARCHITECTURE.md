@@ -139,7 +139,13 @@ filters invalid/duplicate completed IDs and reconstructs the first incomplete
 objective when needed.
 
 When the objective changes, `UBHObjectiveWidget` measures its wrapped
-text before sizing the background. `UBHMissionCompleteWidget` keeps
+text before sizing the background. The character gives its combat HUD
+a weak reference to that panel. `UBHCombatStatusWidget` maps the panel
+bounds to local coordinates before placing the vehicle icon and wrapping
+its label. The character hides this waypoint while the strategic briefing
+is on screen. A queued or suppressed briefing leaves the waypoint alone.
+
+`UBHMissionCompleteWidget` keeps
 Continue outside the scroll box. Keyboard and D-pad navigation move
 the report and the scroll hint appears only when content overflows.
 The `DressCheckpoint` method on `ABHFirstLightShelter` draws the
@@ -526,7 +532,11 @@ Standalone First Light calls `ABHFirstLightShelter::PrepareCorridor`
 from `ABHCharacter::BeginPlay`. Network play calls it from
 `SetupPlayerInputComponent` after local possession. Only a rendered local
 player builds the transient network scene. Dedicated servers skip it and
-the survivor display stays exclusive to solo play.
+the survivor display stays exclusive to solo play. On a fresh guest
+`ABHFirstLightShelter::FindOrCreate` asks the controller whether it
+owns the local view. The pawn's player state may arrive after input
+setup. Using that record to classify the pawn at startup could skip
+the entire corridor for a guest.
 The character's overlap events switch presentation between
 Korona and a distant site. When Continue is applying a checkpoint,
 `HandleSoloReady` waits for the session to finish placing the pawn.

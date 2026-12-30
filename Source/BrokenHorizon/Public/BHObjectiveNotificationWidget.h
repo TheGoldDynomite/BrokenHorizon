@@ -70,6 +70,10 @@ public:
     void SetPresentationSuppressed(bool bSuppressed);
     bool IsPresentationSuppressed() const { return bPresentationSuppressed; }
     bool HasNotificationForSource(FName Source) const;
+    bool IsDisplayingNotificationFrom(FName Source) const
+    {
+        return !Source.IsNone() && ActiveSource == Source && !bPresentationSuppressed && IsNotificationActive();
+    }
 
     static bool ShouldPreemptNotification(
         EBHNotificationPriority Incoming,
