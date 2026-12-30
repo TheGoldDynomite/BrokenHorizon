@@ -147,6 +147,7 @@ private:
         float DangerRadius,
         float TimeUntilDetonation
     );
+    void ContinuePassageEvade(ABHEnemySoldier* Soldier);
     void ResumeAfterExplosiveEvade();
     void EnterRetreat(AActor* ThreatActor);
     void CompleteAmmunitionWithdrawal();
@@ -227,6 +228,7 @@ private:
     TWeakObjectPtr<AActor> StagingTarget;
     bool bUsingPassage = false;
     bool bClearingThreshold = false;
+    double PendingWallRun = 0.0;
     double PassageProgressDistance = 0.0;
     double PassageProgressAt = 0.0;
     double PassageRetryAt = 0.0;

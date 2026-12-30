@@ -15,6 +15,7 @@
 #include "BHMissionCompleteWidget.h"
 #include "BHOpenWorldOperationDirector.h"
 #include "BHSaveGame.h"
+#include "BHSaveLoadTestObserver.h"
 #include "BHSaveSubsystem.h"
 #include "BHSessionSubsystem.h"
 #include "BHSupplyBase.h"
@@ -57,7 +58,7 @@
 
 namespace
 {
-struct FSoloCampaignProbe
+struct FSoloCampaignProbe : TSharedFromThis<FSoloCampaignProbe>
 {
     enum class EStep { Menu, Enter, Travel, Fresh, Map, Deploy, Order, Leave, Returning, Resume, Invalid,
         Confirm, Withdraw, Report, VerifyFailure, Acknowledge, Command, Dispatch, Defense, End };
@@ -68,6 +69,10 @@ struct FSoloCampaignProbe
     TWeakObjectPtr<UGameInstance> Game;
     TWeakObjectPtr<UWorld> World;
     TStrongObjectPtr<UBHSaveGame> Expected;
+    TStrongObjectPtr<UBHSaveLoadTestObserver> ReadyObserver;
+    TWeakObjectPtr<UWorld> ReadyWorld;
+    TWeakObjectPtr<ABHCharacter> ReadyPlayer;
+    const TCHAR* ReadyFailure = TEXT("missing_ready_event");
     TArray<uint8> InvalidPrimary, InvalidBackup;
     FName NewOrder;
     FName NextSector;
@@ -137,8 +142,20 @@ struct FSoloCampaignProbe
         return Game.IsValid() || Reject(TEXT("missing_game_instance"));
     }
 
-    bool Finish(const TCHAR* Detail, bool bSuccess = false) const
+    void StopObserving()
     {
+        if (!ReadyObserver.IsValid()) { return; }
+        if (auto* Session = Game.IsValid() ? Game->GetSubsystem<UBHSessionSubsystem>() : nullptr)
+        {
+            Session->OnSessionStateChanged.RemoveDynamic(ReadyObserver.Get(), &UBHSaveLoadTestObserver::HandleSessionStateChanged);
+        }
+        ReadyObserver->OnSessionIdle = nullptr;
+        ReadyObserver.Reset();
+    }
+
+    bool Finish(const TCHAR* Detail, bool bSuccess = false)
+    {
+        StopObserving();
         UE_LOG(LogTemp, Display, TEXT("BH_TEST_SOLO_MENU result=%s case=%s detail=%s step=%d"),
             bSuccess ? TEXT("success") : TEXT("failure"), *Scenario, Detail, static_cast<int32>(Step));
         FPlatformMisc::RequestExitWithStatus(false, bSuccess ? 0 : 1);
@@ -400,7 +417,7 @@ struct FSoloCampaignProbe
         // CaptureSaveState counts tracked units only. Include untracked level actors in this independent census.
         const auto Live = Player.GetOpenWorldOperationState();
         int32 Authored = 0, Dynamic = 0, Other = 0, Passive = 0, Inconsistent = 0;
-        for (TActorIterator<ABHEnemySoldier> It(World.Get()); It; ++It)
+        for (TActorIterator<ABHEnemySoldier> It(Player.GetWorld()); It; ++It)
         {
             if (It->GetCombatFaction() != EBHCombatFaction::Hostile || It->IsDead() || It->IsSurrendered()) { continue; }
             if (!It->IsOperationGarrisonActive() && It->IsHidden() && !It->GetActorEnableCollision() &&
@@ -533,7 +550,24 @@ struct FSoloCampaignProbe
         }
         const auto Members = Player.GetOperationSupportRoster();
         TSet<FName> Seen;
-        if (Members.Num() != Data.OperationSupportRoster.Num()) { return false; }
+        const auto RosterMismatch = [&]()
+        {
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_SOLO_MENU phase=mismatch reason=roster live=%d saved=%d"),
+                Members.Num(), Data.OperationSupportRoster.Num());
+            const auto LogRoster = [](const TCHAR* Source, const auto& Roster)
+            {
+                for (const auto& Soldier : Roster)
+                {
+                    UE_LOG(LogTemp, Display, TEXT("BH_TEST_SOLO_MENU phase=roster source=%s id=%s role=%d incapacitated=%d health=%.2f magazine=%d reserve=%d grenades=%d"),
+                        Source, *Soldier.MemberID.ToString(), static_cast<int32>(Soldier.Archetype), Soldier.bIncapacitated,
+                        Soldier.Health, Soldier.MagazineAmmo, Soldier.ReserveAmmo, Soldier.FragGrenades);
+                }
+            };
+            LogRoster(TEXT("live"), Members);
+            LogRoster(TEXT("saved"), Data.OperationSupportRoster);
+            return false;
+        };
+        if (Members.Num() != Data.OperationSupportRoster.Num()) { return RosterMismatch(); }
         for (const auto& Member : Members)
         {
             if (Member.MemberID.IsNone() || Seen.Contains(Member.MemberID) ||
@@ -543,7 +577,7 @@ struct FSoloCampaignProbe
                         Member.bIncapacitated == Other.bIncapacitated && FMath::IsNearlyEqual(Member.Health, Other.Health, 0.01f) &&
                         Member.MagazineAmmo == Other.MagazineAmmo && Member.ReserveAmmo == Other.ReserveAmmo &&
                         Member.FragGrenades == Other.FragGrenades;
-                })) { return false; }
+                })) { return RosterMismatch(); }
             Seen.Add(Member.MemberID);
         }
         return true;
@@ -581,7 +615,7 @@ struct FSoloCampaignProbe
             return false;
         }
         int32 Directors = 0;
-        for (TActorIterator<ABHOpenWorldOperationDirector> It(World.Get()); It; ++It)
+        for (TActorIterator<ABHOpenWorldOperationDirector> It(Player.GetWorld()); It; ++It)
         {
             if (It->IsOperationInProgress() && It->IsOperationActivated()) { ++Directors; }
         }
@@ -799,6 +833,45 @@ struct FSoloCampaignProbe
         return Go(EStep::Defense);
     }
 
+    const TCHAR* CheckRestore(const ABHCharacter& Character, const UBHWarSubsystem& War) const
+    {
+        const auto* Primary = UBHSaveSubsystem::ReadPrimaryForTest(true);
+        const auto& Disk = Expected->OpenWorldOperationState;
+        const bool bKoronaResume = Scenario == TEXT("Resume") && !Expected->WarCommittedOperationID.IsNone() &&
+            Disk.bOperationActivated && Disk.OperationVariationIndex == 0 && Expected->AssignedWarSectorID == TEXT("KoronaCrossroads") &&
+            Expected->AssignedWarPriorityType == EBHWarPriorityType::Attack;
+        if ((Scenario == TEXT("Withdraw") || bKoronaResume) &&
+            !CheckGarrison(TEXT("resumed"), Character, Primary)) { return TEXT("wrong_restored_garrison"); }
+        if (!IsValid(Primary) || Primary->SavedLevelName != Expected->SavedLevelName ||
+            !Restored(Character, War, *Expected.Get()) || !Restored(Character, War, *Primary)) { return TEXT("restore_mismatch"); }
+        return nullptr;
+    }
+
+    void ObserveResume(UBHSessionSubsystem& Session)
+    {
+        // The first world tick after Idle can already spend support ammunition.
+        ReadyObserver.Reset(NewObject<UBHSaveLoadTestObserver>());
+        const TWeakPtr<FSoloCampaignProbe> Weak = AsShared();
+        ReadyObserver->OnSessionIdle = [Weak]()
+        {
+            const auto Probe = Weak.Pin();
+            if (!Probe || Probe->Step != EStep::Travel || !Probe->Game.IsValid() || Probe->ReadyWorld.IsValid()) { return; }
+            UWorld* Applied = Probe->Game->GetWorld();
+            if (!IsMap(Applied, false) || Applied == Probe->World.Get() || Applied->GetGameInstance() != Probe->Game.Get()) { return; }
+            auto* Local = Applied->GetFirstPlayerController();
+            auto* Character = IsValid(Local) ? Cast<ABHCharacter>(Local->GetPawn()) : nullptr;
+            const auto* War = Probe->Game->GetSubsystem<UBHWarSubsystem>();
+            const auto* Save = Probe->Game->GetSubsystem<UBHSaveSubsystem>();
+            Probe->ReadyWorld = Applied;
+            Probe->ReadyPlayer = Character;
+            Probe->ReadyFailure = IsValid(Character) && IsValid(War) && IsValid(Save) && Save->IsSoloCampaign()
+                ? Probe->CheckRestore(*Character, *War) : TEXT("invalid_ready_context");
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_SOLO_MENU phase=handoff case=Resume player=%s success=%d"),
+                *GetNameSafe(Character), Probe->ReadyFailure == nullptr);
+        };
+        Session.OnSessionStateChanged.AddDynamic(ReadyObserver.Get(), &UBHSaveLoadTestObserver::HandleSessionStateChanged);
+    }
+
     bool Poll()
     {
         const double Time = FPlatformTime::Seconds();
@@ -827,16 +900,14 @@ struct FSoloCampaignProbe
             if (!Expected.IsValid()) { return Go(EStep::Fresh); }
             auto* Local = Current->GetFirstPlayerController();
             auto* Character = IsValid(Local) ? Cast<ABHCharacter>(Local->GetPawn()) : nullptr;
-            const auto* Primary = UBHSaveSubsystem::ReadPrimaryForTest(true);
-            const auto& Disk = Expected->OpenWorldOperationState;
-            const bool bKoronaResume = Scenario == TEXT("Resume") && !Expected->WarCommittedOperationID.IsNone() &&
-                Disk.bOperationActivated && Disk.OperationVariationIndex == 0 && Expected->AssignedWarSectorID == TEXT("KoronaCrossroads") &&
-                Expected->AssignedWarPriorityType == EBHWarPriorityType::Attack;
-            if (IsValid(Character) && (Scenario == TEXT("Withdraw") || bKoronaResume) &&
-                !CheckGarrison(TEXT("resumed"), *Character, Primary)) { return Finish(TEXT("wrong_restored_garrison")); }
-            if (!IsValid(Character) || !IsValid(Primary) || Primary->SavedLevelName != Expected->SavedLevelName ||
-                !Restored(*Character, *War, *Expected.Get()) ||
-                !Restored(*Character, *War, *Primary)) { return Finish(TEXT("restore_mismatch")); }
+            if (!IsValid(Character)) { return Finish(TEXT("restore_mismatch")); }
+            if (ReadyObserver.IsValid())
+            {
+                StopObserving();
+                if (ReadyFailure) { return Finish(ReadyFailure); }
+                if (ReadyWorld.Get() != Current || ReadyPlayer.Get() != Character) { return Finish(TEXT("ready_context_changed")); }
+            }
+            else if (const TCHAR* Failure = CheckRestore(*Character, *War)) { return Finish(Failure); }
             return Go(IsReport() ? EStep::Report : EStep::Resume);
         }
         if (!IsValid(Current) || Current != World.Get() || Current->GetNetMode() != NM_Standalone ||
@@ -849,6 +920,7 @@ struct FSoloCampaignProbe
         if (Step == EStep::Menu) { return Elapsed < 1 || !Current->HasBegunPlay() || CheckMenu(*Save, *War); }
         if (Step == EStep::Enter)
         {
+            if (Scenario == TEXT("Resume") && Expected.IsValid() && !Expected->WarCommittedOperationID.IsNone()) { ObserveResume(*Session); }
             const auto* Menu = Screen<UBHMainMenuWidget>();
             const auto* Button = Menu ? Cast<UButton>(Menu->GetWidgetFromName(TEXT("SoloCampaignButton"))) : nullptr;
             if (!Button || !Button->HasKeyboardFocus() || !Button->GetIsEnabled() || !MenuKey() ||

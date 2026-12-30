@@ -4,6 +4,7 @@
 #include "BHBattlefieldConditions.h"
 #include "BHCoverPoint.h"
 #include "BHDoor.h"
+#include "BHDoorEvasion.h"
 #include "BHFieldFortification.h"
 #include "BHEnemySoldier.h"
 #include "BHTacticalSupportZone.h"
@@ -364,6 +365,10 @@ void ABHEnemyAIController::Tick(float DeltaSeconds)
             break;
 
         case EBHEnemyAIState::EvadeExplosive:
+            if (PendingWallRun > 0.0 && World->GetTimeSeconds() < StateEndTime - 0.35f)
+            {
+                ContinuePassageEvade(Enemy);
+            }
             UpdateMovementFacing(DeltaSeconds);
 
             if (World->GetTimeSeconds() >= StateEndTime)
@@ -462,6 +467,7 @@ void ABHEnemyAIController::SetFollowTarget(
 
 void ABHEnemyAIController::ClearFollowTarget()
 {
+    PendingWallRun = 0.0;
     bUsingPassage = false;
     bClearingThreshold = false;
     FollowTarget.Reset();
@@ -1138,6 +1144,10 @@ void ABHEnemyAIController::SetState(EBHEnemyAIState NewState)
     }
 
     const EBHEnemyAIState OldState = CurrentState;
+    if (OldState == EBHEnemyAIState::EvadeExplosive)
+    {
+        PendingWallRun = 0.0;
+    }
     CurrentState = NewState;
 
     ABHEnemySoldier* Enemy = GetEnemySoldier();
@@ -1359,6 +1369,7 @@ bool ABHEnemyAIController::EnterExplosiveEvade(
         Enemy->GetActorLocation() +
         AwayDirection * RequiredTravelDistance;
 
+    PendingWallRun = 0.0;
     // A sideways dodge can route the soldier around the leaf even before
     // reaching the threshold. Keep the reserved approach clear of the jamb.
     FTransform Passage;
@@ -1369,10 +1380,9 @@ bool ABHEnemyAIController::EnterExplosiveEvade(
             FollowPassage->TryReservePassage(Enemy)))
         {
             const FVector Threat = Passage.InverseTransformPosition(ThreatLocation);
-            const double Direction = Here.X < Threat.X ? -1.0 : 1.0;
-            // The admin wall limits travel on the approach side of the door.
-            const double ExitX = FMath::Max(-400.0, Here.X + Direction * RequiredTravelDistance);
-            EvadeLocation = Passage.TransformPosition(FVector(ExitX, 0.0, Here.Z));
+            const auto Exit = BHDoorEvasion::PlanExit(Here, Threat, RequiredTravelDistance);
+            EvadeLocation = Passage.TransformPosition(Exit.Goal);
+            PendingWallRun = Exit.WallRun;
         }
     }
 
@@ -1428,6 +1438,58 @@ bool ABHEnemyAIController::EnterExplosiveEvade(
         *EvadeLocation.ToCompactString()
     );
     return true;
+}
+
+void ABHEnemyAIController::ContinuePassageEvade(ABHEnemySoldier* Soldier)
+{
+    FTransform Passage;
+    if (!FollowPassage.IsValid() || !FollowPassage->GetOpenPassage(Passage) ||
+        !HasFollowTarget() || Soldier->IsIncapacitated())
+    {
+        PendingWallRun = 0.0;
+        return;
+    }
+
+    const FVector Here = Passage.InverseTransformPosition(Soldier->GetActorLocation());
+    if (Here.X > BHDoorEvasion::ClearOfLeaf)
+    {
+        return;
+    }
+
+    // The centreline retreat runs out of room at Admin. Once clear, make
+    // just one attempt to keep moving along that wall on the original fuse.
+    const double Travel = PendingWallRun;
+    PendingWallRun = 0.0;
+    UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+    if (!Nav)
+    {
+        return;
+    }
+
+    const FVector Threat = Passage.InverseTransformPosition(LastExplosiveThreatLocation);
+    for (int32 Attempt = 0; Attempt < 2; ++Attempt)
+    {
+        const FVector Goal = BHDoorEvasion::WallGoal(Here, Threat, Travel, Attempt != 0);
+        FNavLocation Projected;
+        FVector Hit;
+        if (!Nav->ProjectPointToNavigation(Passage.TransformPosition(Goal), Projected, FVector(70, 100, 180)) ||
+            !BHDoorEvasion::CanRunAlongWall(Here, Threat, Passage.InverseTransformPosition(Projected.Location)) ||
+            UNavigationSystemV1::NavigationRaycast(this, Soldier->GetNavAgentLocation(), Projected.Location, Hit, {}, this))
+        {
+            continue;
+        }
+
+        // The navigation ray is clear. Disallow detours around the door.
+        const auto Result = MoveToLocation(Projected.Location, 30.0f, false, false);
+        bMoveRequested = Result == EPathFollowingRequestResult::RequestSuccessful;
+        if (bMoveRequested)
+        {
+            UE_LOG(LogTemp, Display, TEXT("BH_AI_GRENADE_WALL_RUN soldier=%s start=%s destination=%s"),
+                *Soldier->GetName(), *Soldier->GetActorLocation().ToCompactString(),
+                *Projected.Location.ToCompactString());
+            return;
+        }
+    }
 }
 
 void ABHEnemyAIController::ResumeAfterExplosiveEvade()
@@ -1939,6 +2001,7 @@ void ABHEnemyAIController::SetFollowPassage(ABHDoor* Door, AActor* ReturnShelter
 {
     FollowPassage = Door;
     StagingTarget = ReturnShelter;
+    PendingWallRun = 0.0;
     bUsingPassage = false;
     bClearingThreshold = false;
     PassageRetryAt = 0.0;

@@ -1,6 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "BHDoor.h"
+#include "BHDoorEvasion.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -58,6 +59,49 @@ bool FBHDoorPassageTest::RunTest(const FString& Parameters)
     World->TimeSeconds += 0.2;
     TestTrue(TEXT("Interrupted renewal releases the opening"), Door->TryReservePassage(Second));
     TestFalse(TEXT("The returning follower must queue"), Door->TryReservePassage(First));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBHDoorEvasionTest,
+    "BrokenHorizon.Gameplay.Interaction.DoorEvasion",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FBHDoorEvasionTest::RunTest(const FString& Parameters)
+{
+    using namespace BHDoorEvasion;
+    const FVector Lane(-100, 25, 88);
+    const FVector Grenade(30, 100, 88);
+    const auto Clipped = PlanExit(Lane, Grenade, 500);
+    TestTrue(TEXT("Clipped retreat stays centred and requests a turn at the Admin wall"),
+        Clipped.Goal.Equals(FVector(-400, 0, 88)) && Clipped.WallRun == 500);
+    const auto Exact = PlanExit(Lane, Grenade, 300);
+    TestTrue(TEXT("Reaching the wall without clipping needs no turn"),
+        Exact.Goal.Equals(Clipped.Goal) && Exact.WallRun == 0);
+    const auto Outbound = PlanExit(Lane, FVector(-200, 100, 88), 600);
+    TestTrue(TEXT("Compound exit stays centred through the leaf and continues straight"),
+        Outbound.Goal.Equals(FVector(500, 0, 88)) && Outbound.WallRun == 0);
+
+    const FVector Clear(-289, 0, 88);
+    const FVector Safe = WallGoal(Clear, Grenade, Clipped.WallRun, false);
+    const FVector Opposite = WallGoal(Clear, Grenade, Clipped.WallRun, true);
+    TestTrue(TEXT("Clear of the leaf the preferred route runs away along the wall"),
+        Safe.Equals(FVector(-320, -500, 88)) && CanRunAlongWall(Clear, Grenade, Safe));
+    const FVector Mirrored(30, -100, 88);
+    TestTrue(TEXT("A grenade on the other side reverses the preferred route"),
+        Opposite.Equals(FVector(-320, 500, 88)) && WallGoal(Clear, Mirrored, 500, false).Equals(Opposite) &&
+        CanRunAlongWall(Clear, Mirrored, Opposite));
+    TestFalse(TEXT("Do not turn until the follower has cleared the leaf"),
+        CanRunAlongWall(FVector(-200, 0, 88), Grenade, Safe));
+    TestFalse(TEXT("Projection cannot take the follower back into the doorway"),
+        CanRunAlongWall(Clear, Grenade, FVector(-200, -500, 88)));
+    TestFalse(TEXT("Projection cannot take the follower through the Admin wall"),
+        CanRunAlongWall(Clear, Grenade, FVector(-401, -500, 88)));
+    TestFalse(TEXT("A collapsed lateral projection is not a wall run"),
+        CanRunAlongWall(Clear, Grenade, FVector(-320, -50, 88)));
+    TestTrue(TEXT("The alternate endpoint is farther from the grenade"),
+        FVector::DistSquared(Opposite, Grenade) > FVector::DistSquared(Clear, Grenade));
+    TestFalse(TEXT("Reject a farther endpoint if the route initially approaches the grenade"),
+        CanRunAlongWall(Clear, Grenade, Opposite));
     return true;
 }
 

@@ -3,6 +3,60 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## First Light follower movement and reload timing on 2026-12-30
+
+In `Deployment_9bfe8ed291eb4020a3b656e88ffb1382` the scout
+retreated along the security lane to X 3911.5 and stopped. The
+grenade exploded at X 4001.5 and incapacitated the scout.
+`Deployment_24ad0f54c02a4ea6a344dfccd3c96a35` showed the same
+stop near the Admin wall. The evasion now keeps the soldier
+in the lane until clear of the open leaf and checks for room
+along the wall. See `BHDoorEvasion.h` and
+`ABHEnemyAIController::ContinuePassageEvade`.
+
+`Deployment_ec76db41eb574c21bf90e2fcf15a8c20` saved both
+soldiers at wave two. In `Solo_513417d9477741bdb3b141ac067af053`,
+`BH_SOLO_READY` logged at 21:18:44.296 UTC. At .298 a follower
+dealt 15 damage. At .327 the test failed its comparison with
+the pre-shot save. `BHSoloCampaignSmokeTest.cpp` now compares
+the two full roster snapshots with live soldiers at the Idle
+event, then checks that the controlled pawn and world persist.
+The game keeps running during both checks.
+
+A replay of that checkpoint passed in `Solo_beb5fbe02d124b45bd0113ed177e3ffc`.
+The handoff matched both soldiers and two enemies before the
+ready log, followed by 100 HP, 30/66 rounds and the keycard in
+play. `Solo_5bbc16ab7dc9438e9adfcc963d6dae12` repeated the check
+with a different second-wave save at 95.22 HP and 30/61 rounds.
+
+`Deployment_febc74e9b0e3459b9f629de6ba6e71c4` ended at player
+death in the first wave. In `Deployment_489acafef04745e49e7fd21195fc4f13`
+both soldiers returned through the security door after all three
+waves. After the next order and two reloads, a separate process
+in `Deployment_fdfe0fe7afd2494ebe3deb91f27c5627` showed the same
+defense, 100 merit and 60 supply. The player kept the keycard,
+84.6 HP and 11/65 rounds. The rifleman had 100 HP and 14/60,
+the scout had 45 HP and 0/45. Neither had grenades.
+
+In `Deployment_ed3a9052863e4baa8053ea207b05197c` the scout
+received a 1.70 s warning. The same retreat toward X 3800 now
+turned at X 3954.75. At Y 219.3 he was still moving at 260 cm/s.
+The grenade exploded at X 4027.07, Y -33.80 with its original 550 cm
+radius and 120 maximum damage. He survived that and a second blast.
+This run did not complete the assault. The rifle killed a defender
+after changing targets, but the test could not confirm a matching
+hit marker. The earlier full run supplied the completion evidence.
+
+The incremental UE 5.9.0 build and `Validate.ps1 -RequireTests`
+passed. `AutomationReport-20261230-132604` recorded 168 clean
+successes including `BrokenHorizon.Gameplay.Interaction.DoorEvasion`,
+the nine prior warning successes and no failures or skips.
+The five additional checks for attack and defense, assignment,
+ballistics, tactical AI and UI passed under
+`Saved/AttackPlayerQA/PassageEscape_validate*`. The paid
+replacement assault also reloaded with five physical enemies
+and the consumed case in `Solo_d2b352e687dc40048ecd855c1ca90cb3`.
+
 ## Korona withdrawal and combat reload on 2026-12-30
 
 A failed assault at Korona can be followed by another paid order.

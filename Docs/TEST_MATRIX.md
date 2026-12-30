@@ -91,6 +91,12 @@ and `inconsistent=0`. The original level guards must stay passive
 while the saved wave is in charge. Compare both soldiers against
 the records on disk. Old count-only profiles cannot prove identity.
 
+For a committed solo resume, require `phase=handoff` with `success=1`
+before `BH_SOLO_READY`. The test listens for the session's transition to
+Idle after applying the save. Both disk comparisons happen there, before
+the next AI shot. On the next poll, require the same world and pawn.
+`phase=roster` logs each soldier's saved and live values on a mismatch.
+
 ## Deployment briefing and operation routes
 
     .\Tools\RunTests.ps1 -TestFilter BrokenHorizon.Missions.OperationVariation
@@ -177,6 +183,16 @@ the live HUD. This run ends at the start of wave two.
 `Tools/Validate.ps1 -RequireTests` in a transient world. It checks the
 closed and swinging door, the fully open passage center, exclusive access,
 renewal and release after an interrupted reservation expires.
+
+`BrokenHorizon.Gameplay.Interaction.DoorEvasion` checks the
+Admin limit, threshold clearance, both grenade directions and
+unsafe projected paths. In a rendered assault, compare
+`BH_AI_GRENADE_EVADE` with `BH_AI_GRENADE_WALL_RUN` and
+`phase=squad` positions for the same follower before the explosion.
+Only a clipped retreat through the lane should turn, and only
+after clearing the open leaf. A run with no grenade at the
+door cannot prove this branch. Do not assume a soldier is immune
+to damage after choosing a viable escape.
 
     .\Tools\TestAttackDeployment.ps1 -ThroughDebrief
 

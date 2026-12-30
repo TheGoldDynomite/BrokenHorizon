@@ -213,7 +213,17 @@ at staging to `ABHCharacter::UpdateOperationWaypointHUD`. Followers use
 the same reserved doorway in reverse. A grenade dodge aims down the lane
 away from the blast while a follower lines up within 2.5 m of the open
 door and 1.2 m of the centerline with the reservation, and while clearing
-the threshold. Other followers still use ordinary evasion. When the leader is within
+the threshold. If the Admin wall cuts that retreat short,
+`BHDoorEvasion::PlanExit` keeps the soldier on the centerline until
+their capsule has cleared the leaf. `ContinuePassageEvade` then
+checks both sides of the wall once, starting with the side away
+from the grenade. A projected point must stay outside the doorway
+and have a clear navigation ray. The movement cannot initially
+close the distance to the threat. Without a clear route the
+original retreat stands. The turn does not extend the evade
+timer, alter speed or renew the passage lease.
+
+Other followers use ordinary evasion. When the leader is within
 9 m of staging, `ABHEnemyAIController::UpdateFollowMovement` switches
 from trailing the leader to positions on either side of the entrance.
 

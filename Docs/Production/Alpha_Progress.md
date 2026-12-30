@@ -16,9 +16,17 @@ agreement and A1 proof of the two-player First Light mission.
 
 See [Project State](../PROJECT_STATE.md) for per-run results and
 [Active Playable Slice](ActivePlayableSlice.md) for the player steps.
-One failed assault lost the player. Others exposed a follower stopping
-beside the Admin wall during grenade evasion. Resolve that issue and
-test the shared First Light route before expanding the campaign.
+In `Deployment_489acafef04745e49e7fd21195fc4f13`, both soldiers
+returned and deployed for defense. A new process matched their
+individual health, ammunition and identities. Active solo saves are
+now checked at session readiness before followers can spend another
+round. Other combat attempts ended with actual casualties.
+
+The First Light log for `Deployment_ec76db41eb574c21bf90e2fcf15a8c20`
+counted eight active hostiles before deployment, including the three
+tutorial guards. Check the five Attack A guards against the
+[operation activation requirement](ModuleImplementationPlan.md)
+and test the shared First Light route before expanding the campaign.
 
 ## Earlier record on 2026-09-07
 
