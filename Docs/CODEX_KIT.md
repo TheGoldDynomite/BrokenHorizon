@@ -23,6 +23,9 @@
   Use `-ThroughContinuation` to reload the result, continue into command,
   deploy on the recommended order, load the active checkpoint again and
   verify it in a separate game process.
+  Use `Tools/TestCounterattack.ps1 -FromDeployment Deployment_<guid>`
+  with that run's main profile to defend the compound, reload between
+  waves, and compare the second debrief and command screen after restart.
   See `Docs/TEST_MATRIX.md` for engine selection, isolation and pass criteria.
 - Git change review with whitespace/conflict-marker checks, generated-output protection, and JSON summaries.
 - Full validation gate and JSON summaries.

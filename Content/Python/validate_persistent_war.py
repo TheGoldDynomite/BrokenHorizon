@@ -2808,7 +2808,7 @@ def _validate_source_contract():
             "void ABHCharacter::OnMissionCompleted()",
             "bool ABHCharacter::FailCurrentWarOperation(",
             "WarSubsystem->ApplyOperationRoutResult(",
-            "WarSubsystem->ApplyOperationCasualtyResult(",
+            "WarSubsystem->RecordOperationCasualtySummary(",
             "void ABHCharacter::HandleWarStateChanged(",
             "void ABHCharacter::CacheObservedWarState(",
             "WarSubsystem->OnWarStateChanged.AddDynamic(",

@@ -701,6 +701,8 @@ public:
     UFUNCTION(BlueprintCallable, Category = "UI")
     void ShowStatusNotification(const FText& Message);
 
+    void ShowOperationPhaseNotification(const FText& Message, bool bUrgent = false);
+
     UFUNCTION(BlueprintCallable, Category = "UI")
     void ShowPriorityStatusNotification(
         const FText& Message,
@@ -1019,7 +1021,8 @@ protected:
     void DisplayStatusNotificationLocally(
         const FText& Message,
         EBHNotificationPriority NotificationPriority,
-        EBHNotificationAudioCue AudioCue
+        EBHNotificationAudioCue AudioCue,
+        FName Source = NAME_None
     );
 
     UFUNCTION(Client, Unreliable)

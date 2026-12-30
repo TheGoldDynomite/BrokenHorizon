@@ -65,6 +65,7 @@
 #include "BHUserSettingsSubsystem.h"
 #include "BHSubtitleWidget.h"
 #include "BHCombatStatusWidget.h"
+#include "BHCounterattack.h"
 #include "BHInventoryWidget.h"
 #include "BHSalvagePickup.h"
 #include "BHWaterSurface.h"
@@ -5152,6 +5153,7 @@ void ABHCharacter::UpdateOperationWaypointHUD()
 
     if (!bShowWaypoint)
     {
+        CombatStatusWidget->SetCounterattackDisplay({});
         CombatStatusWidget->SetOperationWaypoint(
             false,
             false,
@@ -5185,8 +5187,17 @@ void ABHCharacter::UpdateOperationWaypointHUD()
         ? BHOperationRoute::SectorLabel(GetWorld(), OperationSnapshot.SectorID)
         : OpenWorldOperationDirector->GetSectorDisplayName();
     FText OperationStatusText;
+    FBHCounterattackDisplay Counterattack;
 
-    if (bSnapshotHasWaypoint)
+    if (bSnapshotHasWaypoint && bOperationActivated && OperationSnapshot.OperationState.bDefendingCapturedCompound &&
+        IsValid(OpenWorldOperationDirector))
+    {
+        Counterattack = BHCounterattack::Describe(OperationSnapshot.OperationState,
+            OperationSnapshot.SecureSecondsRequired, OpenWorldOperationDirector->GetDefenseBreachDuration(),
+            OpenWorldOperationDirector->IsDefenseLineOverrun(), OpenWorldOperationDirector->IsHoldingDefenseCenter());
+        OperationStatusText = Counterattack.Status;
+    }
+    else if (bSnapshotHasWaypoint)
     {
         const FBHOpenWorldOperationState& ReplicatedOperationState =
             OperationSnapshot.OperationState;
@@ -5443,6 +5454,7 @@ void ABHCharacter::UpdateOperationWaypointHUD()
             ArrivalPreparationReserveSeconds
         ) > ApproachSecondsRemaining;
 
+    CombatStatusWidget->SetCounterattackDisplay(Counterattack);
     CombatStatusWidget->SetOperationWaypoint(
         true,
         bOperationActivated,
@@ -12845,25 +12857,19 @@ bool ABHCharacter::FailCurrentWarOperation(
             : 0;
     EBHRaidOperationalSignature RaidSignature =
         EBHRaidOperationalSignature::Contested;
-    const FName FriendlyLossSectorID =
-        !AssignedWarSupplySourceSectorID.IsNone()
-            ? AssignedWarSupplySourceSectorID
-            : WarSubsystem->GetOperationSupplySource(
-                AssignedWarSectorID,
-                AssignedWarPriorityType
-            );
-    const FName EnemyLossSectorID =
-        WarSubsystem->GetOperationEnemySource(
-            AssignedWarSectorID,
-            AssignedWarPriorityType
-        );
+    const FName FriendlyLossSectorID = IsValid(OpenWorldOperationDirector)
+        ? OpenWorldOperationDirector->GetSupportSourceSectorID()
+        : AssignedWarSupplySourceSectorID;
+    const FName EnemyLossSectorID = IsValid(OpenWorldOperationDirector)
+        ? OpenWorldOperationDirector->GetEnemySourceSectorID()
+        : AssignedWarSectorID;
 
     if (PreviousSector.SectorID.IsNone())
     {
         return false;
     }
 
-    WarSubsystem->ApplyOperationCasualtyResult(
+    WarSubsystem->RecordOperationCasualtySummary(
         AssignedWarSectorID,
         FriendlyLossSectorID,
         EnemyLossSectorID,
@@ -14972,6 +14978,19 @@ void ABHCharacter::ShowStatusNotification(
     );
 }
 
+void ABHCharacter::ShowOperationPhaseNotification(const FText& Message, bool bUrgent)
+{
+    if (GetNetMode() == NM_Standalone && IsLocallyControlled() && IsValid(OpenWorldOperationDirector) &&
+        OpenWorldOperationDirector->IsCompoundOperation())
+    {
+        const auto Priority = bUrgent ? EBHNotificationPriority::Critical : EBHNotificationPriority::Normal;
+        DisplayStatusNotificationLocally(Message, Priority,
+            UBHObjectiveNotificationWidget::ResolveDefaultAudioCue(Priority), TEXT("CompoundOperationPhase"));
+        return;
+    }
+    ShowStatusNotification(Message);
+}
+
 void ABHCharacter::ShowPriorityStatusNotification(
     const FText& Message,
     EBHNotificationPriority NotificationPriority
@@ -15056,7 +15075,8 @@ void ABHCharacter::DisplayStatusNotificationLocally(
 void ABHCharacter::DisplayStatusNotificationLocally(
     const FText& Message,
     EBHNotificationPriority NotificationPriority,
-    EBHNotificationAudioCue AudioCue
+    EBHNotificationAudioCue AudioCue,
+    FName Source
 )
 {
     APlayerController* PlayerController =
@@ -15090,11 +15110,14 @@ void ABHCharacter::DisplayStatusNotificationLocally(
         ObjectiveNotificationWidget->SetCombatIntensityActive(
             IsLocalCombatIntensityActive()
         );
-        ObjectiveNotificationWidget->ShowNotificationWithAudioCue(
-            Message,
-            NotificationPriority,
-            AudioCue
-        );
+        if (Source.IsNone())
+        {
+            ObjectiveNotificationWidget->ShowNotificationWithAudioCue(Message, NotificationPriority, AudioCue);
+        }
+        else
+        {
+            ObjectiveNotificationWidget->ShowKeyedNotification(Source, Message, NotificationPriority, AudioCue);
+        }
     }
 }
 
@@ -15723,22 +15746,16 @@ void ABHCharacter::OnMissionCompleted()
         bool bWarResultApplied = false;
         EBHRaidOperationalSignature RaidSignature =
             EBHRaidOperationalSignature::Contested;
-        const FName FriendlyLossSectorID =
-            !AssignedWarSupplySourceSectorID.IsNone()
-                ? AssignedWarSupplySourceSectorID
-                : WarSubsystem->GetOperationSupplySource(
-                    ResolvedSectorID,
-                    ResolvedMissionType
-                );
-        const FName EnemyLossSectorID =
-            WarSubsystem->GetOperationEnemySource(
-                ResolvedSectorID,
-                ResolvedMissionType
-            );
+        const FName FriendlyLossSectorID = IsValid(OpenWorldOperationDirector)
+            ? OpenWorldOperationDirector->GetSupportSourceSectorID()
+            : AssignedWarSupplySourceSectorID;
+        const FName EnemyLossSectorID = IsValid(OpenWorldOperationDirector)
+            ? OpenWorldOperationDirector->GetEnemySourceSectorID()
+            : ResolvedSectorID;
 
         if (bHasDeploymentAssignment)
         {
-            WarSubsystem->ApplyOperationCasualtyResult(
+            WarSubsystem->RecordOperationCasualtySummary(
                 ResolvedSectorID,
                 FriendlyLossSectorID,
                 EnemyLossSectorID,
@@ -16259,6 +16276,43 @@ void ABHCharacter::EnterMissionCompleteState(
     bool bSaveProgress
 )
 {
+    if (bIsHandlingMissionComplete)
+    {
+        return;
+    }
+
+    // Freeze the return manifest before composing the report, saving, or tearing down the director.
+    if (HasAuthority() && IsValid(OpenWorldOperationDirector) &&
+        OpenWorldOperationDirector->IsOperationActivated())
+    {
+        StagedOperationSupport = OpenWorldOperationDirector->CaptureSupportRoster();
+        StagedOperationSupport.RemoveAll([](const FBHFieldSquadMemberState& Member)
+        {
+            return Member.bIncapacitated;
+        });
+        if (OpenWorldOperationDirector->IsDefendingCapturedCompound())
+        {
+            int32 Rounds = 0;
+            int32 LowestHealth = MAX_int32;
+            for (const FBHFieldSquadMemberState& Member : StagedOperationSupport)
+            {
+                Rounds += FMath::Max(0, Member.MagazineAmmo) + FMath::Max(0, Member.ReserveAmmo);
+                LowestHealth = FMath::Min(LowestHealth, FMath::CeilToInt(Member.Health));
+            }
+            const FText Condition = StagedOperationSupport.IsEmpty()
+                ? NSLOCTEXT("BrokenHorizon", "KoronaNoSupport", "No support survivors returned.")
+                : FText::Format(NSLOCTEXT("BrokenHorizon", "KoronaCondition",
+                    "LOWEST HEALTH {0} HP // SQUAD ROUNDS {1}"), FText::AsNumber(LowestHealth), FText::AsNumber(Rounds));
+            MissionCompleteMessage = FText::Format(
+                NSLOCTEXT("BrokenHorizon", "KoronaResult",
+                    "{0}\n{1}\n\nNEXT DEPLOYMENT // RETURNING SUPPORT {2}\n{3}"),
+                IsValid(ObjectiveComponent) && ObjectiveComponent->IsMissionComplete()
+                    ? NSLOCTEXT("BrokenHorizon", "KoronaHeld", "COUNTERATTACK REPELLED // COMPOUND SECURE")
+                    : NSLOCTEXT("BrokenHorizon", "KoronaLost", "COMPOUND LOST // WITHDRAW TO STAGING"),
+                MissionCompleteMessage, FText::AsNumber(StagedOperationSupport.Num()), Condition);
+        }
+    }
+
     if (bRuntimeWarOperation &&
         AssignedWarPriorityType != EBHWarPriorityType::None &&
         !MissionCompleteMessage.ToString().Contains(
@@ -16284,23 +16338,12 @@ void ABHCharacter::EnterMissionCompleteState(
         );
     }
 
-    if (bIsHandlingMissionComplete)
-    {
-        return;
-    }
-
-    // Freeze the return manifest before the result save and before Continue tears down the director.
-    if (HasAuthority() && IsValid(OpenWorldOperationDirector) &&
-        OpenWorldOperationDirector->IsOperationActivated())
-    {
-        StagedOperationSupport = OpenWorldOperationDirector->CaptureSupportRoster();
-        StagedOperationSupport.RemoveAll([](const FBHFieldSquadMemberState& Member)
-        {
-            return Member.bIncapacitated;
-        });
-    }
     bIsHandlingMissionComplete = true;
     RefreshMissionPresentationVisibility();
+    if (IsValid(ObjectiveNotificationWidget))
+    {
+        ObjectiveNotificationWidget->CancelKeyedNotification(TEXT("CompoundOperationPhase"));
+    }
 
     if (bWarMapOpen)
     {

@@ -262,7 +262,20 @@ def _validate_source_contract():
         (
             "void ABHOpenWorldOperationDirector::ShowOperationNotification(",
             "for (ABHCharacter* Participant : GetPlayerParticipants())",
-            "Participant->ShowStatusNotification(Message);",
+            "Participant->ShowOperationPhaseNotification(Message);",
+        ),
+    )
+    _require_ordered_fragments(
+        "Source/BrokenHorizon/BHCharacter.cpp",
+        "Solo compound phase replacement and shared notification fallback",
+        (
+            "void ABHCharacter::ShowOperationPhaseNotification(",
+            "GetNetMode() == NM_Standalone",
+            "OpenWorldOperationDirector->IsCompoundOperation()",
+            'TEXT("CompoundOperationPhase")',
+            "ShowStatusNotification(Message);",
+            "ObjectiveNotificationWidget->ShowKeyedNotification(Source, Message, NotificationPriority, AudioCue);",
+            'ObjectiveNotificationWidget->CancelKeyedNotification(TEXT("CompoundOperationPhase"));',
         ),
     )
     _require_fragments(

@@ -14,6 +14,7 @@
 #include "BHPlayerResolver.h"
 #include "BHSaveGame.h"
 #include "BHEnemySoldier.h"
+#include "BHOperationDestination.h"
 #include "BHSupplyBase.h"
 #include "BHSupplyConvoyTarget.h"
 #include "BHWarSubsystem.h"
@@ -407,10 +408,13 @@ bool RestoreOperationCommitment(UBHWarSubsystem& War, const UBHSaveGame& Save)
         War.ClearCommittedOperation();
         return true;
     }
+    const FBHOpenWorldOperationState& Operation = Save.OpenWorldOperationState;
+    const bool bSameOperation = Operation.bHasSnapshot &&
+        (Operation.OperationID.IsNone() || Operation.OperationID == Save.WarCommittedOperationID);
     return War.RestoreCommittedOperation(Save.AssignedWarSectorID,
         Save.AssignedWarPriorityType, Save.WarCommittedOperationID,
         Save.SchemaVersion >= 39 ? Save.WarCommittedOperationTargetID : NAME_None,
-        Save.AssignedWarSupplySourceSectorID);
+        Save.AssignedWarSupplySourceSectorID, bSameOperation ? Operation.EnemySourceSectorID : NAME_None);
 }
 }
 
@@ -2478,6 +2482,18 @@ bool UBHSaveSubsystem::ApplySaveData(
             SaveData->CampaignProgression,
             SaveData->SchemaVersion
         );
+
+        // Map actors can finish BeginPlay before a selected checkpoint replaces the campaign.
+        if (BHOperationRoute::IsKoronaCompoundHeld(World))
+        {
+            for (TActorIterator<ABHEnemySoldier> It(World); It; ++It)
+            {
+                if (It->IsFirstLightCompoundGuard() && It->IsOperationGarrisonActive())
+                {
+                    It->SetOperationGarrisonActive(false);
+                }
+            }
+        }
 
         if (SaveData->SchemaVersion >= 21)
         {

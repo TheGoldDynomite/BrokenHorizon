@@ -326,3 +326,19 @@ Check wave 1 of 3, two attackers and support 2/2. Load the deployment
 checkpoint and compare the objective, health, armor, ammunition and
 medical supplies. The Western FOB should have paid for the defense once.
 No Blueprint, input or map edits are required.
+
+## Holding Korona and returning to command
+
+Continue the solo defense above. Cover both flanks, then watch the comms
+corridor. The final pair splits between the corridor and a side lane.
+During a break, check the next approach and countdown. Load the checkpoint
+after the first wave and confirm the cleared wave stays clear.
+
+If hostiles control the center for 20 seconds, the line falls. Move back
+inside the marker to stop the breach. Once all three waves clear, stay
+within 6.5 m for eight seconds. Check the green hold meter and the
+**Counterattack repelled** report. Compare returning support, health and
+rounds to the surviving soldiers. Restart the game, load the report, press
+Enter and check that Strategic Command shows the same campaign totals.
+The original compound guards should stay inactive. No Editor changes are
+required.

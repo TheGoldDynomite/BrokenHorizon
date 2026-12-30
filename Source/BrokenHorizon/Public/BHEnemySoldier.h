@@ -169,6 +169,7 @@ public:
     void SetOperationGarrisonActive(bool bNewOperationGarrisonActive);
     bool IsOperationGarrisonActive() const;
     bool IsFirstLightRouteGuard() const;
+    bool IsFirstLightCompoundGuard() const;
 
     UFUNCTION(BlueprintCallable, Category = "Enemy|Archetype")
     void SetCombatantArchetype(EBHCombatantArchetype NewArchetype);

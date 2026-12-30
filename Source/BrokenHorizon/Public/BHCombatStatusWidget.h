@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "BHWarTypes.h"
+#include "BHCounterattack.h"
 #include "BHLoadoutWeight.h"
 #include "Blueprint/UserWidget.h"
 #include "BHCombatStatusWidget.generated.h"
@@ -111,6 +112,8 @@ public:
 
     UFUNCTION(BlueprintCallable, Category = "Combat Status")
     void SetOperationArrivalDeadlineRisk(bool bAtRisk);
+
+    void SetCounterattackDisplay(const FBHCounterattackDisplay& Display) { Counterattack = Display; }
 
     UFUNCTION(BlueprintCallable, Category = "Combat Status")
     void SetCasualtyWaypoint(
@@ -467,6 +470,7 @@ private:
     TArray<FArmoredThreatState> ArmoredThreats;
     bool bOperationWaypointVisible = false;
     bool bOperationWaypointActive = false;
+    FBHCounterattackDisplay Counterattack;
     FText OperationSectorDisplayName;
     FText OperationStatusText;
     float OperationDistanceCentimeters = 0.0f;

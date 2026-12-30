@@ -12,6 +12,7 @@
 #include "NavigationInvokerComponent.h"
 #include "BHInjuryComponent.h"
 #include "BHImpactEffect.h"
+#include "BHOperationDestination.h"
 #include "BHPatrolPoint.h"
 #include "BHPlayerResolver.h"
 #include "BHSaveSubsystem.h"
@@ -649,6 +650,15 @@ void ABHEnemySoldier::BeginPlay()
         }
         ApplyOperationGarrisonState();
     }
+    else if (HasAuthority() && IsFirstLightCompoundGuard() && BHOperationRoute::IsKoronaCompoundHeld(GetWorld()))
+    {
+        SetOperationGarrisonActive(false);
+    }
+}
+
+bool ABHEnemySoldier::IsFirstLightCompoundGuard() const
+{
+    return IsFirstLightRouteGuard() || ActorHasTag(TEXT("BH_Auto_AttackA_Garrison"));
 }
 
 bool ABHEnemySoldier::IsFirstLightRouteGuard() const
@@ -663,8 +673,7 @@ void ABHEnemySoldier::SetOperationGarrisonActive(
     bool bNewOperationGarrisonActive
 )
 {
-    if (!HasAuthority() || (!bIsOperationGarrison && !IsFirstLightRouteGuard() &&
-        !ActorHasTag(TEXT("BH_Auto_AttackA_Garrison"))))
+    if (!HasAuthority() || (!bIsOperationGarrison && !IsFirstLightCompoundGuard()))
     {
         return;
     }
@@ -817,7 +826,7 @@ void ABHEnemySoldier::RefreshArchetypePresentation()
         return;
     }
     const bool bSpecialist =
-        CombatantArchetype != EBHCombatantArchetype::Rifleman;
+        !bDeathHandled && CombatantArchetype != EBHCombatantArchetype::Rifleman;
     ArchetypeLabel->SetHiddenInGame(!bSpecialist);
     ArchetypeLabel->SetVisibility(bSpecialist);
     ArchetypeLabel->SetText(GetCombatantArchetypeDisplayName());
@@ -1162,6 +1171,7 @@ bool ABHEnemySoldier::StabilizeIncapacitatedSoldier()
     );
     bIncapacitated = false;
     bDeathHandled = false;
+    RefreshArchetypePresentation();
     IncapacitationSecondsRemaining = 0.0f;
     GetWorldTimerManager().ClearTimer(
         IncapacitationTimerHandle
@@ -1286,7 +1296,7 @@ void ABHEnemySoldier::OnRep_OperationGarrisonActive()
 
 void ABHEnemySoldier::ApplyOperationGarrisonState()
 {
-    if (!bIsOperationGarrison && !IsFirstLightRouteGuard() && !ActorHasTag(TEXT("BH_Auto_AttackA_Garrison")))
+    if (!bIsOperationGarrison && !IsFirstLightCompoundGuard())
     {
         return;
     }
@@ -1338,6 +1348,7 @@ void ABHEnemySoldier::OnRep_Incapacitated()
     }
 
     bDeathHandled = true;
+    RefreshArchetypePresentation();
     SetCanBeDamaged(false);
     GetCharacterMovement()->DisableMovement();
 
@@ -3368,6 +3379,7 @@ void ABHEnemySoldier::MulticastDeathPresentation_Implementation(
         }
     }
 
+    RefreshArchetypePresentation();
     OnEnemyDeathCosmetics(DamageCauser);
     PlayDeathReaction(DamageCauser);
 }
@@ -3382,6 +3394,7 @@ void ABHEnemySoldier::
     }
 
     bDeathHandled = false;
+    RefreshArchetypePresentation();
     SetCanBeDamaged(true);
     RestoreFromDeathPresentation();
 

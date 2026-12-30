@@ -6000,6 +6000,13 @@ void ABHWarGameState::HandleWarStateChanged(
     {
         PublishAuthoritativeSnapshot();
 
+        // Deaths, orders and checkpoint restores also broadcast war state changes.
+        // The conditions profile changes only when the strategic turn changes.
+        if (LastConditionsTurn == WarStateSnapshot.TurnNumber)
+        {
+            return;
+        }
+        LastConditionsTurn = WarStateSnapshot.TurnNumber;
         const FBHBattlefieldConditionProfile Conditions =
             UBHBattlefieldConditions::BuildProfileForTurn(
                 WarStateSnapshot.TurnNumber

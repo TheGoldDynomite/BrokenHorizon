@@ -159,6 +159,7 @@ private:
     void MoveToNearestPatrolPoint();
     void UpdateFollowMovement();
     bool UpdateFollowPassage(ABHEnemySoldier* Soldier, float DeltaSeconds);
+    bool IsHoldingHere(const ABHEnemySoldier* Soldier) const;
     void UpdateHoldMovement();
     void HandleHoldMoveFailure(const TCHAR* FailureReason);
     void HandleNavigationMoveFailure();

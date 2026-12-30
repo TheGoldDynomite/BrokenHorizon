@@ -114,3 +114,15 @@ Schema 62 adds an operation roster and the deployed count. Older saves can
 still restore the number of active soldiers. Their earlier combat resources
 and identities cannot be recovered. The director restores an active order
 from its snapshot. Only a new deployment charges the operation cost.
+
+## D-012 - Live operation casualties
+
+Accepted 2026-12-29. The operation director debits each source sector
+when a soldier dies. This lets a mid-wave checkpoint retain the effect
+on supplies, strength and garrison. The previous assault log showed a
+second debit for all nine deaths at victory.
+
+On success or failure, the character now records the totals as one
+war event. Direct callers that have no live director can still use
+`UBHWarSubsystem::ApplyOperationCasualtyResult` to apply a batch.
+Older checkpoints retain the balances they already recorded.

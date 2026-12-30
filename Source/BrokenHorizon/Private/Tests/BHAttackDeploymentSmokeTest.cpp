@@ -4,6 +4,7 @@
 #include "BHDoor.h"
 #include "BHEnemyAIController.h"
 #include "BHEnemySoldier.h"
+#include "BHFragGrenade.h"
 #include "BHHealthComponent.h"
 #include "BHHitMarkerWidget.h"
 #include "BHInjuryComponent.h"
@@ -147,6 +148,9 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
     double FlankSide = 0.0;
     double CenterUntil = 0.0;
     bool bAdvancing = false;
+    bool bOrderDown = false, bCalledThrough = false, bCoverOrdered = false, bRecalled = false;
+    bool bClearedEntrance = false;
+    FKey RoadKey;
     bool bWaveCleared = false;
     bool bWaveTwoCleared = false;
     bool bSawWaveThree = false;
@@ -291,6 +295,12 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
             // Interpolate the capsule centre at the door plane, not at the next ticker sample.
             if (!Member.bInside && Prev.X < DoorHinge.X && Here.X >= DoorHinge.X)
             {
+                if (bDebrief && (!bCalledThrough || Director->IsFriendlySupportHolding()))
+                {
+                    UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=early_passage actor=%s called=%d holding=%d"),
+                        *Soldier->GetName(), bCalledThrough, Director->IsFriendlySupportHolding());
+                    return Finish(false, TEXT("squad_crossed_before_recall"));
+                }
                 const FVector AtDoor = FMath::Lerp(Prev, Here, (DoorHinge.X - Prev.X) / (Here.X - Prev.X));
                 const double Y = AtDoor.Y;
                 const UCapsuleComponent* Capsule = Soldier->GetCapsuleComponent();
@@ -402,6 +412,50 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
     void StopWalking()
     {
         if (bAdvancing) { Input(EKeys::W, IE_Released); bAdvancing = false; }
+    }
+
+    void SquadOrder(const TCHAR* Purpose)
+    {
+        UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=squad_order purpose=%s holding_before=%d"),
+            Purpose, Director->IsFriendlySupportHolding());
+        Input(EKeys::C, IE_Pressed);
+        bOrderDown = true;
+    }
+
+    // Move along the unobstructed center lane while keeping the sights on the current threat.
+    // Direction is relative to the player's aim, so a flank target calls for a strafe.
+    bool MoveThroughBreach(const FVector& Here, bool bFirstWave)
+    {
+        if (Here.X >= 5800.0) { bClearedEntrance = true; }
+        double Along = bFirstWave && !bClearedEntrance ? 1.0 : 0.0;
+        if (Here.X > 4550.0 && Here.X < 7200.0 && FMath::Abs(Here.Y) < 180.0)
+        {
+            double Closest = 650.0;
+            for (TActorIterator<ABHFragGrenade> It(World.Get()); It; ++It)
+            {
+                const FVector Hazard = It->GetActorLocation();
+                const double Distance = FVector::Dist2D(Here, Hazard);
+                if (Distance >= Closest) { continue; }
+                Closest = Distance;
+                Along = Here.X < 5300.0 || (Here.X < 6540.0 && Hazard.X <= Here.X) ? 1.0 : -1.0;
+            }
+        }
+        FKey NextKey;
+        if (Along != 0.0)
+        {
+            StopWalking();
+            const FVector Direction(Along * 120.0, -Here.Y, 0);
+            const double Angle = FRotator::NormalizeAxis(Direction.Rotation().Yaw - Controller->GetControlRotation().Yaw);
+            NextKey = FMath::Abs(Angle) <= 45.0 ? EKeys::W : FMath::Abs(Angle) >= 135.0 ? EKeys::S :
+                Angle > 0.0 ? EKeys::D : EKeys::A;
+        }
+        if (NextKey != RoadKey)
+        {
+            if (RoadKey.IsValid()) { Input(RoadKey, IE_Released); }
+            RoadKey = NextKey;
+            if (RoadKey.IsValid()) { Input(RoadKey, IE_Pressed); }
+        }
+        return RoadKey.IsValid();
     }
 
     bool WalkToward(const FVector& Delta)
@@ -1042,6 +1096,7 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
         }
         const double Now = World->GetTimeSeconds();
         const double Elapsed = Now - StepStarted;
+        if (bOrderDown) { Input(EKeys::C, IE_Released); bOrderDown = false; }
         const bool bGrounded = Movement->IsMovingOnGround() && Movement->CurrentFloor.IsWalkableFloor();
         const bool bControls = Pawn->InputEnabled() && !PC->IsMoveInputIgnored() && !PC->IsLookInputIgnored();
         const bool bLocked = PC->IsMoveInputIgnored() && PC->IsLookInputIgnored();
@@ -1368,6 +1423,8 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
                 return Elapsed < 2.0 || Finish(false, TEXT("locked_prompt_missing"));
             }
             LogPosition(TEXT("locked"));
+            // Keep both followers behind the security wall during the first exchange.
+            if (bDebrief && !Director->IsFriendlySupportHolding()) { SquadOrder(TEXT("cover_breach")); }
             FScreenshotRequest::RequestScreenshot(LockedImage, true, false);
             Step = EStep::LockedCapture;
             break;
@@ -1375,6 +1432,7 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
         case EStep::LockedCapture:
             if (!CaptureDone(LockedImage)) { return true; }
             if (!Door.IsValid() || Door->IsUnlocked()) { return Finish(false, TEXT("door_unlocked_before_input")); }
+            if (bDebrief && !Director->IsFriendlySupportHolding()) { return Finish(false, TEXT("breach_hold_not_received")); }
             LogPosition(TEXT("door_interact"));
             Input(EKeys::F, IE_Pressed);
             Step = EStep::UseDoor;
@@ -1466,7 +1524,14 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
         }
         case EStep::ConfirmCasualty:
         {
-            // Let the operation checkpoint and HUD update after the lethal shot.
+            // Keep fighting while the checkpoint and HUD catch up with the first lethal shot.
+            if (bDebrief)
+            {
+                MoveThroughBreach(Location, true);
+                FRotator Error = FRotator::ZeroRotator;
+                ABHEnemySoldier* Visible = VisibleGarrison(Error);
+                AimAndFire(Visible, Error, Weapon);
+            }
             if (Elapsed < 1.1) { return true; }
             const auto State = Pawn->GetOpenWorldOperationState();
             const int32 Casualties = Director->GetEnemyCasualties();
@@ -1483,6 +1548,13 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
             break;
         }
         case EStep::EngagementCapture:
+            if (bDebrief)
+            {
+                MoveThroughBreach(Location, true);
+                FRotator Error = FRotator::ZeroRotator;
+                ABHEnemySoldier* Visible = VisibleGarrison(Error);
+                AimAndFire(Visible, Error, Weapon);
+            }
             if (!CaptureDone(EngagementImage)) { return true; }
             if (!bAssault) { return Finish(true, TEXT("korona_attack_a_breach")); }
             Step = EStep::Assault;
@@ -1504,6 +1576,13 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
                 NextWaveLog = Now + 1.0;
             }
             bWaveCleared |= bClear;
+            if (bDebrief && !bCalledThrough && (State.LivingEnemyCount <= 2 || Elapsed >= 1.0))
+            {
+                if (!State.bFriendlySupportHolding) { return Finish(false, TEXT("breach_hold_lost_before_recall")); }
+                SquadOrder(TEXT("cross_door"));
+                bCalledThrough = true;
+            }
+            const bool bRoadMove = bDebrief && MoveThroughBreach(Location, !bLaterWaves && !bWaveTwo);
             if (bWaveTwo && ReinforcementsAt < 0.0) { ReinforcementsAt = Now; }
             if (ActionKey.IsValid())
             {
@@ -1522,6 +1601,11 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
                 PC->AddYawInput(0.4f * FMath::Clamp(Correction.Yaw, -8.0, 8.0));
                 PC->AddPitchInput(-0.4f * FMath::Clamp(Correction.Pitch, -8.0, 8.0));
                 bFacingCompound = FMath::Abs(Correction.Yaw) < 3.0 && FMath::Abs(Correction.Pitch) < 3.0;
+                if (bDebrief && bCalledThrough && !bCoverOrdered && Inside == 2 && bFacingCompound && !State.bFriendlySupportHolding)
+                {
+                    SquadOrder(TEXT("cover_entrance"));
+                    bCoverOrdered = true;
+                }
             }
             if (!bLaterWaves && bWaveCleared && bWaveTwo && Inside == 2)
             {
@@ -1561,6 +1645,7 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
                         return Finish(false, TEXT("incomplete_wave_accounting"));
                     }
                     if (bFiring) { Input(EKeys::LeftMouseButton, IE_Released); bFiring = false; }
+                    if (RoadKey.IsValid()) { Input(RoadKey, IE_Released); RoadKey = FKey(); }
                     StopWalking();
                     if (FMath::Abs(Location.Y) > 240.0)
                     {
@@ -1623,7 +1708,7 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
                 return true;
             }
             AimAndFire(Visible, Error, Weapon);
-            if (!Visible && Remaining && (!bWaveCleared || bLaterWaves))
+            if (!bRoadMove && !Visible && Remaining && (!bWaveCleared || bLaterWaves))
             {
                 if (bLaterWaves && Now < CenterUntil)
                 {
@@ -1648,6 +1733,11 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
             const auto State = Pawn->GetOpenWorldOperationState();
             if (!State.bSecuringObjective || State.LivingEnemyCount != 0) { return Finish(false, TEXT("secure_phase_lost")); }
             if (Elapsed > 40.0) { return Finish(false, TEXT("securing_timeout")); }
+            if (!bRecalled && State.bFriendlySupportHolding && State.ObjectiveSecureProgress >= 1.f)
+            {
+                SquadOrder(TEXT("regroup_for_return"));
+                bRecalled = true;
+            }
             if (Now >= NextWaveLog)
             {
                 UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=securing wave=3 living=0 progress=%.2f player=%s distance_m=%.2f waypoint=%d"),

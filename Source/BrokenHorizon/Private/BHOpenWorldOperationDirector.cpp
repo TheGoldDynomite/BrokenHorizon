@@ -1,6 +1,7 @@
 #include "BHOpenWorldOperationDirector.h"
 
 #include "BHCharacter.h"
+#include "BHCounterattack.h"
 #include "BHDoor.h"
 #include "BHOperationDestination.h"
 #include "Misc/Crc.h"
@@ -180,7 +181,10 @@ bool ABHOpenWorldOperationDirector::StartOperation(
             UE_LOG(LogTemp, Display,
                 TEXT("BH_OPERATION_RAPID_INSERTION result=success distance_m=%.1f location=%s center=%s"),
                 DistanceMeters, *PlayerCharacter->GetActorLocation().ToCompactString(), *OperationCenter.ToCompactString());
-            PlayerCharacter->ShowStatusNotification(NSLOCTEXT("BrokenHorizon", "RapidInsertionAccepted", "RAPID INSERTION // Final approach remains on foot or by vehicle."));
+            if (!bDefendingCapturedCompound)
+            {
+                PlayerCharacter->ShowStatusNotification(NSLOCTEXT("BrokenHorizon", "RapidInsertionAccepted", "RAPID INSERTION // Final approach remains on foot or by vehicle."));
+            }
         }
         else
         {
@@ -1203,7 +1207,7 @@ bool ABHOpenWorldOperationDirector::RestoreOperationState(
         0,
         SavedState.EnemyRoutedCount
     );
-    if (!SavedState.EnemySourceSectorID.IsNone())
+    if (IsValid(WarSubsystem) && WarSubsystem->HasSector(SavedState.EnemySourceSectorID))
     {
         EnemySourceSectorID =
             SavedState.EnemySourceSectorID;
@@ -1219,6 +1223,8 @@ bool ABHOpenWorldOperationDirector::RestoreOperationState(
     NextWaveTime = 0.0f;
     ApproachDeadlineTime = -1.0f;
     CurrentWave = 0;
+    bDefenseLineOverrun = false;
+    bHoldingDefenseCenter = false;
 
     if (!bOperationActivated)
     {
@@ -1379,7 +1385,7 @@ bool ABHOpenWorldOperationDirector::RestoreOperationState(
 
     bSuppressProgressCheckpoint = false;
     SetActorTickEnabled(true);
-    PlayerCharacter->ShowStatusNotification(
+    PlayerCharacter->ShowOperationPhaseNotification(
         FText::Format(
             NSLOCTEXT(
                 "BrokenHorizon",
@@ -1637,22 +1643,16 @@ void ABHOpenWorldOperationDirector::Tick(float DeltaSeconds)
                         "BrokenHorizon",
                         "OpenWorldDefenseWaveCleared",
                         "DEFENSE LINE HOLDING\n\n"
-                        "Wave {0}/{2} defeated. "
-                        "Next assault in {1} seconds."
+                        "Wave {0}/{1} defeated. Watch for the next assault."
                     )
                     : NSLOCTEXT(
                         "BrokenHorizon",
                         "OpenWorldAttackReactionDetected",
                         "REACTION FORCE DETECTED\n\n"
-                        "Initial force broken; {3} hostiles routed. "
-                        "Enemy response arrives in {1} seconds."
+                        "Wave {0}/{1} defeated. Enemy reinforcements inbound."
                     ),
                 FText::AsNumber(CurrentWave),
-                FText::AsNumber(
-                    FMath::CeilToInt(InterWaveDelay)
-                ),
-                FText::AsNumber(TotalWaveCount),
-                FText::AsNumber(EnemyRoutedCount)
+                FText::AsNumber(TotalWaveCount)
             )
         );
         RequestOperationCheckpoint();
@@ -1896,6 +1896,10 @@ void ABHOpenWorldOperationDirector::ActivateOperation()
             {
                 AuthoredEnemy->SetCombatFaction(EBHCombatFaction::Hostile);
                 AuthoredEnemy->ConfigureOperationCombatPacing();
+                if (!AuthoredEnemy->IsOperationGarrisonActive())
+                {
+                    AuthoredEnemy->SetOperationGarrisonActive(true);
+                }
                 AuthoredEnemy->SetActorHiddenInGame(false);
                 AuthoredEnemy->SetActorEnableCollision(true);
                 AuthoredEnemy->SetObjectiveIdToCompleteOnDeath(
@@ -2544,7 +2548,7 @@ void ABHOpenWorldOperationDirector::PrepareAttackEntry()
         // counterattack waves can fight and contest this defense.
         for (TActorIterator<ABHEnemySoldier> It(World); It; ++It)
         {
-            if ((It->IsFirstLightRouteGuard() || It->ActorHasTag(TEXT("BH_Auto_AttackA_Garrison"))) &&
+            if (It->IsFirstLightCompoundGuard() &&
                 !It->IsDead() && It->IsOperationGarrisonActive())
             {
                 PausedRouteGuards.Add(*It);
@@ -2597,9 +2601,10 @@ void ABHOpenWorldOperationDirector::PrepareAttackEntry()
 
 void ABHOpenWorldOperationDirector::RestoreRouteGuards()
 {
+    const bool bKeepSecured = BHOperationRoute::IsKoronaCompoundHeld(GetWorld());
     for (const TWeakObjectPtr<ABHEnemySoldier>& Guard : PausedRouteGuards)
     {
-        if (Guard.IsValid() && !Guard->IsDead())
+        if (!bKeepSecured && Guard.IsValid() && !Guard->IsDead())
         {
             Guard->SetOperationGarrisonActive(true);
         }
@@ -2965,11 +2970,10 @@ void ABHOpenWorldOperationDirector::HandleEnemyDeath(
 {
     ++EnemyCasualties;
 
-    // Attack A already shows live losses. Queuing every count during the
-    // breach can leave an old total on screen when reinforcements arrive.
-    if (OperationType == EBHWarPriorityType::Attack && OperationVariationIndex == 0)
+    // The compound HUD already shows live losses. Avoid stale totals between waves.
+    if (bDefendingCapturedCompound || (OperationType == EBHWarPriorityType::Attack && OperationVariationIndex == 0))
     {
-        if (EnemyCasualties == 1)
+        if (!bDefendingCapturedCompound && EnemyCasualties == 1)
         {
             ShowOperationNotification(
                 NSLOCTEXT("BrokenHorizon", "AttackFirstContactDown", "HOSTILE CONTACT DOWN"));
@@ -3531,7 +3535,7 @@ void ABHOpenWorldOperationDirector::UpdateEnemyRouts()
 
     if (IsValid(PlayerCharacter))
     {
-        PlayerCharacter->ShowStatusNotification(
+        PlayerCharacter->ShowOperationPhaseNotification(
             FText::Format(
                 NSLOCTEXT(
                     "BrokenHorizon",
@@ -3658,7 +3662,7 @@ void ABHOpenWorldOperationDirector::
         bSecuringObjective = true;
         ObjectiveSecureProgress = 0.0f;
 
-        PlayerCharacter->ShowStatusNotification(
+        PlayerCharacter->ShowOperationPhaseNotification(
             FText::Format(
                 OperationType == EBHWarPriorityType::Raid
                     ? NSLOCTEXT(
@@ -3763,7 +3767,7 @@ void ABHOpenWorldOperationDirector::
         bSecuringObjective = true;
         ObjectiveSecureProgress = 0.0f;
 
-        PlayerCharacter->ShowStatusNotification(
+        PlayerCharacter->ShowOperationPhaseNotification(
             FText::Format(
                 NSLOCTEXT(
                     "BrokenHorizon",
@@ -3799,7 +3803,8 @@ void ABHOpenWorldOperationDirector::
     const bool bSecureAreaContested =
         IsSecureAreaContested();
 
-    if (bPlayerInsideSecureArea && !bSecureAreaContested)
+    bHoldingDefenseCenter = bPlayerInsideSecureArea && !bSecureAreaContested;
+    if (bHoldingDefenseCenter)
     {
         ObjectiveSecureProgress = FMath::Min(
             SafeSecureDuration,
@@ -3855,11 +3860,10 @@ void ABHOpenWorldOperationDirector::UpdateDefenseBreach(
         FMath::Max(0.0f, DeltaSeconds);
     const float SafeBreachDuration =
         FMath::Max(1.0f, DefenseBreachDuration);
-    const bool bObjectiveOverrun =
-        IsSecureAreaContested() &&
-        !HasLivingDefenderInSecureArea();
+    const bool bContested = IsSecureAreaContested();
+    bDefenseLineOverrun = bContested && !HasLivingDefenderInSecureArea();
 
-    if (bObjectiveOverrun)
+    if (bDefenseLineOverrun)
     {
         DefenseBreachProgress = FMath::Min(
             SafeBreachDuration,
@@ -3899,7 +3903,7 @@ void ABHOpenWorldOperationDirector::UpdateDefenseBreach(
     if (PreviousProgress <= KINDA_SMALL_NUMBER &&
         DefenseBreachProgress > KINDA_SMALL_NUMBER)
     {
-        PlayerCharacter->ShowStatusNotification(
+        PlayerCharacter->ShowOperationPhaseNotification(
             FText::Format(
                 NSLOCTEXT(
                     "BrokenHorizon",
@@ -3912,7 +3916,7 @@ void ABHOpenWorldOperationDirector::UpdateDefenseBreach(
                 FText::AsNumber(
                     FMath::CeilToInt(SafeBreachDuration)
                 )
-            )
+            ), true
         );
         LastCheckpointedDefenseBreachProgress =
             DefenseBreachProgress;
@@ -3932,7 +3936,7 @@ void ABHOpenWorldOperationDirector::UpdateDefenseBreach(
     else if (PreviousProgress > KINDA_SMALL_NUMBER &&
         DefenseBreachProgress <= KINDA_SMALL_NUMBER)
     {
-        PlayerCharacter->ShowStatusNotification(
+        PlayerCharacter->ShowOperationPhaseNotification(
             FText::Format(
                 NSLOCTEXT(
                     "BrokenHorizon",
@@ -4039,7 +4043,7 @@ void ABHOpenWorldOperationDirector::ShowOperationNotification(
     {
         if (IsValid(Participant))
         {
-            Participant->ShowStatusNotification(Message);
+            Participant->ShowOperationPhaseNotification(Message);
         }
     }
 }
@@ -4150,6 +4154,8 @@ bool ABHOpenWorldOperationDirector::
         if (!IsValid(Soldier) ||
             !Soldier->IsOperationGarrisonActive() ||
             Soldier->IsDead() ||
+            Soldier->IsIncapacitated() ||
+            Soldier->IsSurrendered() ||
             Soldier->IsOutOfAmmunition() ||
             Soldier->GetCombatFaction() !=
                 EBHCombatFaction::Hostile)
@@ -4244,7 +4250,9 @@ bool ABHOpenWorldOperationDirector::
         const ABHEnemySoldier* Soldier = *It;
 
         if (!IsValid(Soldier) ||
+            !Soldier->IsOperationGarrisonActive() ||
             Soldier->IsDead() ||
+            Soldier->IsIncapacitated() ||
             Soldier->IsOutOfAmmunition() ||
             Soldier->GetCombatFaction() !=
                 EBHCombatFaction::Friendly)
@@ -4310,7 +4318,8 @@ int32 ABHOpenWorldOperationDirector::GetLivingAllyCount() const
     {
         if (IsValid(Ally) &&
             !Ally->IsDead() &&
-            (bReturningToStaging ? !Ally->IsIncapacitated() : Ally->HasCombatAmmunition()))
+            !Ally->IsIncapacitated() &&
+            (bReturningToStaging || Ally->HasCombatAmmunition()))
         {
             ++LivingAllyCount;
         }
@@ -4377,17 +4386,9 @@ FTransform ABHOpenWorldOperationDirector::BuildSpawnTransform(
 {
     if (bDefendingCapturedCompound || (CurrentWave > 1 && StagingShelter.IsValid()))
     {
-        // A radial spawn can put the reaction force beyond First Light's
-        // solid perimeter. Use the two side lanes, then the comms corridor.
-        // Alternate slots keep collision retries inside the same compound.
-        static const FVector ReactionSlots[] = {
-            FVector(900, -680, 95), FVector(900, 680, 95),
-            FVector(1000, -145, 95), FVector(1000, 145, 95),
-            FVector(480, -680, 95), FVector(480, 680, 95)
-        };
-        const int32 FirstSlot = (CurrentWave + (bDefendingCapturedCompound ? 1 : 0)) % 2 == 0 ? 0 : 2;
-        const int32 Slot = (FirstSlot + EnemyIndex + AttemptIndex) % UE_ARRAY_COUNT(ReactionSlots);
-        const FVector Location = OperationCenter + ReactionSlots[Slot];
+        // Attack A's reaction waves alternate between the two original approaches.
+        const int32 Approach = bDefendingCapturedCompound ? CurrentWave : (CurrentWave % 2 == 0 ? 1 : 2);
+        const FVector Location = OperationCenter + BHCounterattack::SpawnOffset(Approach, EnemyIndex, AttemptIndex);
         return FTransform((OperationCenter - Location).GetSafeNormal2D().Rotation(), Location);
     }
 

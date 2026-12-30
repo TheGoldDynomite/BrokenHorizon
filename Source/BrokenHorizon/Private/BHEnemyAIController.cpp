@@ -485,6 +485,23 @@ void ABHEnemyAIController::SetHoldPosition(
     ConsecutiveHoldMoveFailures = 0;
     NextHoldMoveTime = 0.0f;
 
+    // A patrol or search request can still be moving the pawn when the
+    // command arrives. Clearing bMoveRequested alone does not stop that path.
+    const ABHEnemySoldier* Soldier = GetEnemySoldier();
+    if (IsValid(Soldier) && Soldier->GetCombatFaction() == EBHCombatFaction::Friendly &&
+        CurrentState != EBHEnemyAIState::EvadeExplosive && CurrentState != EBHEnemyAIState::Retreat &&
+        CurrentState != EBHEnemyAIState::Dead)
+    {
+        if (CurrentState != EBHEnemyAIState::Combat)
+        {
+            EnterReturnToPatrol();
+            return;
+        }
+        StopMovement();
+        bMoveRequested = false;
+        ResetCombatTactics();
+    }
+
     if (IsValid(GetPawn()) &&
         FVector::DistSquared2D(
             GetPawn()->GetActorLocation(),
@@ -851,6 +868,13 @@ void ABHEnemyAIController::OnMoveCompleted(
         return;
     }
 
+    // A replacement order deliberately cancels the previous path. It must
+    // not count toward the new hold order's navigation failure limit.
+    if (Result.Code == EPathFollowingResult::Aborted)
+    {
+        return;
+    }
+
     if (HasHoldPosition() &&
         CurrentState == EBHEnemyAIState::Patrol)
     {
@@ -868,15 +892,6 @@ void ABHEnemyAIController::OnMoveCompleted(
                 FRotator(0.0f, HoldFacingYaw, 0.0f)
             );
         }
-    }
-
-    // Aborted requests are commonly superseded by a state transition or a
-    // newer movement request. They are not evidence that navigation failed;
-    // treating them as failures causes false Search/Patrol fallbacks and
-    // obscures the actual path-following result.
-    if (Result.Code == EPathFollowingResult::Aborted)
-    {
-        return;
     }
 
     if (!Result.IsSuccess())
@@ -1342,17 +1357,21 @@ bool ABHEnemyAIController::EnterExplosiveEvade(
         Enemy->GetActorLocation() +
         AwayDirection * RequiredTravelDistance;
 
-    // A sideways dodge in the doorway can route the soldier back around
-    // the moving leaf. Escape down the lane away from the explosive first.
+    // A sideways dodge can route the soldier around the leaf even before
+    // reaching the threshold. Keep the reserved approach clear of the jamb.
     FTransform Passage;
-    if (bClearingThreshold && FollowPassage.IsValid() && FollowPassage->GetOpenPassage(Passage))
+    if (bUsingPassage && FollowPassage.IsValid() && FollowPassage->GetOpenPassage(Passage))
     {
         const FVector Here = Passage.InverseTransformPosition(Enemy->GetActorLocation());
-        const FVector Threat = Passage.InverseTransformPosition(ThreatLocation);
-        const double Direction = Here.X < Threat.X ? -1.0 : 1.0;
-        // The admin wall limits travel on the approach side of the door.
-        const double ExitX = FMath::Max(-400.0, Here.X + Direction * RequiredTravelDistance);
-        EvadeLocation = Passage.TransformPosition(FVector(ExitX, 0.0, Here.Z));
+        if (bClearingThreshold || (FMath::Abs(Here.X) <= 250.0 && FMath::Abs(Here.Y) < 120.0 &&
+            FollowPassage->TryReservePassage(Enemy)))
+        {
+            const FVector Threat = Passage.InverseTransformPosition(ThreatLocation);
+            const double Direction = Here.X < Threat.X ? -1.0 : 1.0;
+            // The admin wall limits travel on the approach side of the door.
+            const double ExitX = FMath::Max(-400.0, Here.X + Direction * RequiredTravelDistance);
+            EvadeLocation = Passage.TransformPosition(FVector(ExitX, 0.0, Here.Z));
+        }
     }
 
     if (UNavigationSystemV1* NavigationSystem =
@@ -1604,7 +1623,7 @@ void ABHEnemyAIController::EnterInvestigate(
 {
     ABHEnemySoldier* Enemy = GetEnemySoldier();
 
-    if (!IsValid(Enemy))
+    if (!IsValid(Enemy) || IsHoldingHere(Enemy))
     {
         return;
     }
@@ -1638,6 +1657,13 @@ void ABHEnemyAIController::EnterSearch(
 
     if (!IsValid(Enemy))
     {
+        return;
+    }
+
+    if (IsHoldingHere(Enemy))
+    {
+        // Recover the ordered location after evading a grenade or losing sight.
+        EnterReturnToPatrol();
         return;
     }
 
@@ -2086,6 +2112,12 @@ void ABHEnemyAIController::UpdateFollowMovement()
             EPathFollowingRequestResult::RequestSuccessful;
 }
 
+bool ABHEnemyAIController::IsHoldingHere(const ABHEnemySoldier* Soldier) const
+{
+    return HasHoldPosition() && !bHasHoldFacingYaw && IsValid(Soldier) &&
+        Soldier->GetCombatFaction() == EBHCombatFaction::Friendly;
+}
+
 void ABHEnemyAIController::UpdateHoldMovement()
 {
     ABHEnemySoldier* Soldier = GetEnemySoldier();
@@ -2479,8 +2511,9 @@ void ABHEnemyAIController::UpdateCombat(float DeltaSeconds)
         return;
     }
 
+    const bool bHoldHere = IsHoldingHere(Enemy);
     bool bCanFireFromCover = true;
-    const bool bCoverControlsMovement = UpdateCoverTactics(
+    const bool bCoverControlsMovement = !bHoldHere && UpdateCoverTactics(
         Enemy,
         Target,
         DeltaSeconds,
@@ -2489,7 +2522,7 @@ void ABHEnemyAIController::UpdateCombat(float DeltaSeconds)
 
     if (!bLineOfSight && !bCoverControlsMovement)
     {
-        if (TimeWithoutSight <=
+        if (!bHoldHere && TimeWithoutSight <=
             Enemy->GetSightMemoryDuration())
         {
             PursueLastKnownTarget(Enemy, DeltaSeconds);
@@ -2517,7 +2550,7 @@ void ABHEnemyAIController::UpdateCombat(float DeltaSeconds)
         FaceLocation(LastKnownTargetLocation, DeltaSeconds);
     }
 
-    if (!bCoverControlsMovement)
+    if (!bHoldHere && !bCoverControlsMovement)
     {
         UpdateCombatMovement(Enemy, Target, Distance);
     }

@@ -150,6 +150,12 @@ for at least 1.5 seconds. The passage adds no replicated state or saved
 orders. During Attack A, only the first hostile casualty queues an alert.
 The combat HUD tracks subsequent losses while wave notifications continue.
 
+For friendly troops, Hold Here cancels an active patrol or search path.
+Hearing fire or losing sight does not start a pursuit. The soldier can
+still fire, withdraw or evade an explosive. After a dodge the soldier
+returns to the ordered location. Move and Hold uses a separate facing
+order. A canceled path does not count toward the hold failure limit.
+
 ### First Light compound hold and return
 
 `ABHOpenWorldOperationDirector::PrepareAttackEntry` locates the
@@ -167,8 +173,10 @@ hold. Inactive guards cannot contest the objective.
 of `Securing`. The operation centre stays fixed. The replicated snapshot
 supplies hold duration, shelter position and the number of survivors
 at staging to `ABHCharacter::UpdateOperationWaypointHUD`. Followers use
-the same reserved doorway in reverse. On the threshold, an explosive
-dodge aims down the lane away from the blast. When the leader is within
+the same reserved doorway in reverse. A grenade dodge aims down the lane
+away from the blast while a follower lines up within 2.5 m of the open
+door and 1.2 m of the centerline with the reservation, and while clearing
+the threshold. Other followers still use ordinary evasion. When the leader is within
 9 m of staging, `ABHEnemyAIController::UpdateFollowMovement` switches
 from trailing the leader to positions on either side of the entrance.
 
@@ -199,20 +207,38 @@ applies the same support limits to the map preview and the director.
 the equivalent fraction of a strategic turn. `RestoreWarState` restores
 sector response pressure and enemy adaptation before recomputing priority.
 `UBHSaveSubsystem::Initialize` also restores difficulty and progression
-on startup. `RestoreCommittedOperation` reuses the saved ID and supply source.
+on startup. `RestoreCommittedOperation` reuses the saved ID, supply source
+and the attacking force's source from the matching operation snapshot.
 `ABHCharacter::BeginOperationInWorld` pays the deployment cost once.
 Arrival at the objective and checkpoint restoration do not debit supply.
 
-For a solo defense of Korona immediately after its capture,
+For a solo defense of friendly Korona after a campaign victory,
 `BHOperationRoute::Resolve` selects the `FirstLightAttackA` marker.
 The map and director use that same marker. The separate Defense A pad
 at the Western FOB is disconnected from the playable corridor.
 `ABHOpenWorldOperationDirector` checks the insertion floor, stages the
-squad inside security and uses the communications compound's two lanes
-for the counterattack. It suppresses the original guards recreated by
-level travel. The active snapshot retains the defense location and
-`bDefendingCapturedCompound`. Other defense sites keep their existing
-assignment and garrison rules.
+squad inside security and uses the compound's side lanes and corridor.
+`BHOperationRoute::IsKoronaCompoundHeld` gates the original guards at
+soldier startup, checkpoint application and director teardown. The active
+snapshot retains the defense location and `bDefendingCapturedCompound`.
+Other defense sites keep their existing assignment and garrison rules.
+
+`BHCounterattack::SpawnOffset` and `Describe` share the wave approaches.
+`ABHCharacter::UpdateOperationWaypointHUD` combines the operation snapshot
+with the solo director's current breach and center checks.
+`UBHCombatStatusWidget` draws the wave segments or timed progress.
+The notification widget replaces the previous `CompoundOperationPhase`
+message when the phase changes. `ABHWarGameState` checks the turn before
+announcing weather, so casualties no longer repeat the briefing.
+The eight-second final hold requires a player or field operative inside
+the radius. Armed support can prevent a breach during combat.
+
+The director applies each loss at the time of death. On either outcome,
+`ABHCharacter` calls `UBHWarSubsystem::RecordOperationCasualtySummary`
+with the director's actual source sectors. Routed troops are accounted for
+at resolution. `RecordOperationAfterAction` ignores a replay of the latest
+operation ID. The terminal checkpoint stores the displayed report and the
+survivor manifest together.
 
 The current source already contains the weapon foundation. The next Codex
 slice should not recreate it; manual Blueprint/presentation review and the

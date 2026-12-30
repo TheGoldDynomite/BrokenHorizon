@@ -1874,11 +1874,11 @@ bool UBHWarSubsystem::SetCommittedOperation(
     EBHWarPriorityType OperationType
 )
 {
-    return CommitOperation(SectorID, OperationType, NAME_None, NAME_None);
+    return CommitOperation(SectorID, OperationType, NAME_None, NAME_None, NAME_None);
 }
 
 bool UBHWarSubsystem::CommitOperation(FName SectorID, EBHWarPriorityType OperationType,
-    FName SavedOperationID, FName SavedSupplySourceID)
+    FName SavedOperationID, FName SavedSupplySourceID, FName SavedEnemySourceID)
 {
     if (!CanMutateWarState())
     {
@@ -1929,8 +1929,9 @@ bool UBHWarSubsystem::CommitOperation(FName SectorID, EBHWarPriorityType Operati
             : NAME_None;
     CommittedOperationSupplySourceSectorID = HasSector(SavedSupplySourceID)
         ? SavedSupplySourceID : GetOperationSupplySource(SectorID, OperationType);
-    CommittedOperationEnemySourceSectorID =
-        GetOperationEnemySource(SectorID, OperationType);
+    // A depleted attacking garrison may no longer win a fresh strength comparison.
+    CommittedOperationEnemySourceSectorID = HasSector(SavedEnemySourceID)
+        ? SavedEnemySourceID : GetOperationEnemySource(SectorID, OperationType);
     CommittedOperationType = OperationType;
     RecalculatePriority();
     BroadcastWarState();
@@ -2105,6 +2106,7 @@ bool UBHWarSubsystem::RecordOperationAfterAction(
 )
 {
     if (!CanMutateWarState() || Record.OperationID.IsNone() ||
+        CampaignProgression.LastAfterAction.OperationID == Record.OperationID ||
         Record.SectorID.IsNone() ||
         Record.OperationType == EBHWarPriorityType::None)
     {
@@ -3395,11 +3397,29 @@ bool UBHWarSubsystem::ApplyOperationCasualtyResult(
         }
     }
 
-    if (!bApplied)
+    return bApplied && RecordOperationCasualtySummary(
+        SectorID, ResolvedFriendlySourceID, ResolvedEnemySourceID,
+        SafeFriendlyCasualties, SafeEnemyCasualties);
+}
+
+bool UBHWarSubsystem::RecordOperationCasualtySummary(
+    FName SectorID,
+    FName FriendlySourceSectorID,
+    FName EnemySourceSectorID,
+    int32 FriendlyCasualties,
+    int32 EnemyCasualties
+)
+{
+    if (!CanMutateWarState() || !HasSector(SectorID) ||
+        (FriendlyCasualties <= 0 && EnemyCasualties <= 0))
     {
         return false;
     }
 
+    const int32 SafeFriendlyCasualties = FMath::Max(0, FriendlyCasualties);
+    const int32 SafeEnemyCasualties = FMath::Max(0, EnemyCasualties);
+    const FName ResolvedFriendlySourceID = HasSector(FriendlySourceSectorID) ? FriendlySourceSectorID : SectorID;
+    const FName ResolvedEnemySourceID = HasSector(EnemySourceSectorID) ? EnemySourceSectorID : SectorID;
     const FBHWarSectorState Sector = GetSectorState(SectorID);
     RecordWarEvent(
         FName(TEXT("OperationCasualtiesApplied")),
@@ -7319,7 +7339,8 @@ bool UBHWarSubsystem::RestoreCommittedOperation(
     EBHWarPriorityType SavedOperationType,
     FName SavedOperationID,
     FName SavedOperationTargetID,
-    FName SavedSupplySourceID
+    FName SavedSupplySourceID,
+    FName SavedEnemySourceID
 )
 {
     if (!CanMutateWarState())
@@ -7335,7 +7356,7 @@ bool UBHWarSubsystem::RestoreCommittedOperation(
     }
 
     const bool bRestored = CommitOperation(SavedSectorID, SavedOperationType,
-        SavedOperationID, SavedSupplySourceID);
+        SavedOperationID, SavedSupplySourceID, SavedEnemySourceID);
 
     if (bRestored &&
         SavedOperationType == EBHWarPriorityType::EscortRescue &&

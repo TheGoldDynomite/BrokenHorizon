@@ -26,6 +26,8 @@ $arguments = @(
     $project.FullName, "/Game/BrokenHorizon/Maps/L_FirstLight_Graybox",
     "-game", "-RenderOffscreen", "-windowed", "-ResX=1280", "-ResY=720",
     "-NoSound", "-NoSplash", "-unattended", "-NoP4", "-NoSteam", "-NoLiveCoding",
+    # Each isolated user directory starts with a cold asset registry.
+    "-ARDiscoverThreads=1", "-ARGatherThreads=1",
     "-DisablePython", "-stdout", "-FullStdOutLogOutput",
     "-BHTestSaveSlotSuffix=$id", "-UserDir=$userDir", "-abslog=$log",
     "-ExecCmds=BH.TestAttackDeployment"

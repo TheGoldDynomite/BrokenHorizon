@@ -226,6 +226,15 @@ public:
         int32 EnemyCasualties
     );
 
+    // A live director has already charged both sectors at the time of each death.
+    bool RecordOperationCasualtySummary(
+        FName SectorID,
+        FName FriendlySourceSectorID,
+        FName EnemySourceSectorID,
+        int32 FriendlyCasualties,
+        int32 EnemyCasualties
+    );
+
     UFUNCTION(
         BlueprintCallable,
         Category = "Persistent War|Operation"
@@ -1020,7 +1029,8 @@ public:
         EBHWarPriorityType SavedOperationType,
         FName SavedOperationID = NAME_None,
         FName SavedOperationTargetID = NAME_None,
-        FName SavedSupplySourceID = NAME_None
+        FName SavedSupplySourceID = NAME_None,
+        FName SavedEnemySourceID = NAME_None
     );
 
     UPROPERTY(BlueprintAssignable, Category = "Persistent War")
@@ -1181,7 +1191,7 @@ protected:
 
 private:
     bool CommitOperation(FName SectorID, EBHWarPriorityType OperationType,
-        FName SavedOperationID, FName SavedSupplySourceID);
+        FName SavedOperationID, FName SavedSupplySourceID, FName SavedEnemySourceID);
     void ResetOperationCommitment();
     bool CanMutateWarState() const;
     void BuildDefaultCampaign();

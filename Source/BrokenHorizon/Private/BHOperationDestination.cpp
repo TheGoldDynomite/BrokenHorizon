@@ -35,6 +35,20 @@ bool FBHOperationDestination::IsWithinActivationRange(float DistanceCentimeters)
     return !IsValid(Anchor) || DistanceCentimeters <= Anchor->GetOperationActivationRadius();
 }
 
+bool BHOperationRoute::IsKoronaCompoundHeld(const UWorld* World)
+{
+    if (!IsValid(World) || World->GetNetMode() != NM_Standalone)
+    {
+        return false;
+    }
+
+    const auto* Game = World->GetGameInstance();
+    const auto* War = IsValid(Game) ? Game->GetSubsystem<UBHWarSubsystem>() : nullptr;
+    return IsValid(War) &&
+        War->GetSectorState(TEXT("KoronaCrossroads")).Owner == EBHWarFaction::Friendly &&
+        War->GetCampaignProgression().SuccessfulOperations > 0;
+}
+
 FBHOperationDestination BHOperationRoute::ResolveDeployment(
     const UWorld* World,
     FName SectorID,
@@ -105,26 +119,17 @@ FBHOperationDestination BHOperationRoute::Resolve(
     // First Light's separate facility pad has no path from the shelter.
     // Counterattacks on the newly captured site use the same playable compound.
     if (!Result.Anchor && Type == EBHWarPriorityType::Defend && !bAlternate &&
-        SectorID == TEXT("KoronaCrossroads") && World->GetNetMode() == NM_Standalone)
+        SectorID == TEXT("KoronaCrossroads") && IsKoronaCompoundHeld(World))
     {
-        const auto* Game = World->GetGameInstance();
-        const auto* War = IsValid(Game) ? Game->GetSubsystem<UBHWarSubsystem>() : nullptr;
-        if (IsValid(War) && War->GetSectorState(SectorID).Owner == EBHWarFaction::Friendly)
+        for (TActorIterator<ABHOperationSiteMarker> It(World); It; ++It)
         {
-            const auto& Last = War->GetCampaignProgression().LastAfterAction;
-            if (Last.bSucceeded && Last.SectorID == SectorID && Last.OperationType == EBHWarPriorityType::Attack)
+            if (It->GetOperationSitePersistenceID() == TEXT("FirstLightAttackA"))
             {
-                for (TActorIterator<ABHOperationSiteMarker> It(World); It; ++It)
-                {
-                    if (It->GetOperationSitePersistenceID() == TEXT("FirstLightAttackA"))
-                    {
-                        Result.Center = It->GetActorLocation();
-                        Result.bAuthored = true;
-                        Result.bDefendingCapturedCompound = true;
-                        Result.Variation = TEXT("A_Counterattack");
-                        return Result;
-                    }
-                }
+                Result.Center = It->GetActorLocation();
+                Result.bAuthored = true;
+                Result.bDefendingCapturedCompound = true;
+                Result.Variation = TEXT("A_Counterattack");
+                return Result;
             }
         }
     }

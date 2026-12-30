@@ -68,6 +68,14 @@ public:
 
     int32 GetEnemyCasualties() const;
 
+    FName GetEnemySourceSectorID() const { return EnemySourceSectorID.IsNone() ? SectorID : EnemySourceSectorID; }
+    FName GetSupportSourceSectorID() const { return SupplySourceSectorID.IsNone() ? SectorID : SupplySourceSectorID; }
+    bool IsDefendingCapturedCompound() const { return bDefendingCapturedCompound; }
+    bool IsCompoundOperation() const { return bDefendingCapturedCompound || StagingShelter.IsValid(); }
+    bool IsDefenseLineOverrun() const { return bDefenseLineOverrun; }
+    bool IsHoldingDefenseCenter() const { return bHoldingDefenseCenter; }
+    float GetDefenseBreachDuration() const { return FMath::Max(1.0f, DefenseBreachDuration); }
+
     int32 GetEnemyRoutedCount() const;
 
     bool WasRaidDetectedBeforeSabotage() const;
@@ -382,6 +390,8 @@ private:
     TWeakObjectPtr<class APlayerStart> StagingShelter;
     bool bReturningToStaging = false;
     bool bDefendingCapturedCompound = false;
+    bool bDefenseLineOverrun = false;
+    bool bHoldingDefenseCenter = false;
     TArray<TWeakObjectPtr<ABHEnemySoldier>> PausedRouteGuards;
 
     UPROPERTY()

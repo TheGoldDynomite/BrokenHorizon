@@ -375,6 +375,8 @@ private:
     UPROPERTY(ReplicatedUsing = OnRep_WarStateSnapshot)
     FBHWarStateSnapshot WarStateSnapshot;
 
+    int32 LastConditionsTurn = INDEX_NONE;
+
     UPROPERTY(ReplicatedUsing = OnRep_ActiveOperationSnapshot)
     FBHActiveOperationSnapshot ActiveOperationSnapshot;
 

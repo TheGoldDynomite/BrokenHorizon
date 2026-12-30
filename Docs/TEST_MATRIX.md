@@ -80,7 +80,10 @@ renewal and release after an interrupted reservation expires.
 
     .\Tools\TestAttackDeployment.ps1 -ThroughDebrief
 
-This includes the assault route and checks a live third wave after a
+The longer run uses C for cover and recall orders, moves through the
+entrance under fire and changes position near grenades. A follower
+crossing before the order to advance fails the run.
+It includes the assault route and checks a live third wave after a
 saved wave-two wait. It requires the full objective hold, a return
 checkpoint with both survivors, a walk back to the deployment shelter
 and a single Korona Crossroads victory. The final check compares the
@@ -128,6 +131,37 @@ The automated checks `BrokenHorizon.Save.ReturningSupportRoundTrip`,
 `BrokenHorizon.Missions.ReturningSupportLimits` cover separate rosters,
 the long-assault clock transition, sector adaptation, and support caps.
 
+## Korona counterattack through the second report
+
+    .\Tools\TestAttackDeployment.ps1 -ThroughContinuation
+    .\Tools\TestCounterattack.ps1 -FromDeployment Deployment_<guid>
+
+Replace `Deployment_<guid>` with the first command's primary log name
+without `.log`. Both commands accept `-EngineRoot`. The second command
+copies only the active checkpoint into a new `Saved/TestUsers/Defense_<guid>`
+profile. Each process writes to `Saved/Logs/Codex`. No player slot is used.
+These two runners pass `-ARDiscoverThreads=1 -ARGatherThreads=1` to
+reduce parallel scanning of uncached assets in each fresh profile.
+Startup errors, missing evidence and duplicate charges still fail the run.
+
+`BH.TestCounterattack` loads the paid defense, moves and fires through
+player input and checks the rifle hit and casualty log. Require three
+waves of two attackers, a reload during the first break and the eight-second
+hold inside 650 cm. The probe compares the live survivors with the report,
+then reloads the report. The runner copies just the result save to another
+new profile and presses Enter after a cold load. Compare the operation ID,
+war turn, supplies, score, player health, armor, ammunition, consumables,
+keycard, support records, one casualty summary and one victory across
+all four observations. Original compound guards must remain
+inactive. Inspect `Defense.png`, `Waiting.png`, `Reinforcements.png`,
+`Hold.png`, `Report.png`, `RestoredReport.png`, `ColdReport.png` and
+`Orders.png`. Combat can kill the player or support. A player death fails
+the run. Dead support must be absent from the returning roster.
+
+`BrokenHorizon.Missions.Counterattack` covers the live and direct casualty
+paths, restored enemy source, repeated reports, wave directions, breach
+urgency and final hold.
+
 ## NorthPass Attack A respawn
 
 After building the Development Editor, run this standalone check separately
@@ -162,19 +196,17 @@ automation report under Saved/Logs/Codex, and distinguishes Passed, Failed,
 TimedOut, and NoTests. When Unreal returns no usable process exit code but the
 report exists, the report's test states are authoritative. Validate.ps1 runs
 Project Doctor, the incremental editor build, tests, and ReviewChanges.ps1.
-The build/test portion of Validate.ps1 -RequireTests passed. The default
-review step remains blocked by pre-existing tracked and untracked whitespace
-findings; the bootstrap files themselves pass the same check. Use -SkipReview
-only to isolate the verified build/test gate until that unrelated work is
-intentionally normalized.
+The full validation gate, including review, passed on 2026-12-29.
 
 ## Current automation inventory
 
-The current source contains 12 C++ test files and 103
-IMPLEMENT_SIMPLE_AUTOMATION_TEST registrations under
-Source/BrokenHorizon/Private/Tests. Tests are in the runtime module and
-normally use FBH...Test names, BrokenHorizon.* paths, and
-EditorContext | EngineFilter.
+The runtime module contains 168 `IMPLEMENT_SIMPLE_AUTOMATION_TEST`
+registrations in 25 files under `Source/BrokenHorizon/Private/Tests`.
+The latest counterattack report recorded 159 clean passes, nine passes
+with warnings and zero failures or skipped tests. See
+`Saved/Logs/Codex/AutomationReport-20261229-224902/index.json`.
+
+### Historical baseline
 
 The pre-test-addition baseline report on 2026-08-14 discovered all 101 tests.
 The exported report had 100 successes, one success with warning, zero failures,

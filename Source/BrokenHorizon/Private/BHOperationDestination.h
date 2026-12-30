@@ -22,6 +22,8 @@ struct FBHOperationDestination
 
 namespace BHOperationRoute
 {
+    bool IsKoronaCompoundHeld(const UWorld* World);
+
     FBHOperationDestination Resolve(
         const UWorld* World,
         FName SectorID,

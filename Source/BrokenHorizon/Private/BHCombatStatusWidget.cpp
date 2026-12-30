@@ -193,7 +193,8 @@ int32 DrawOperationWaypoint(
     float DirectionAngleRadians,
     const FString& Label,
     const FVector2D& SafeInset,
-    float HealthLaneLeft
+    float HealthLaneLeft,
+    const FBHCounterattackDisplay& Counterattack
 )
 {
     const FVector2D WidgetSize = Geometry.GetLocalSize();
@@ -219,12 +220,16 @@ int32 DrawOperationWaypoint(
         FVector2D(MarkerX + 10.0f, MarkerY + 12.0f)
     };
 
+    const FLinearColor Amber(1.0f, 0.66f, 0.12f, 1.0f);
+    const FLinearColor Green(0.26f, 0.94f, 0.66f, 1.0f);
+    const FLinearColor Accent = Counterattack.bOverrun ? FLinearColor(1.f, 0.16f, 0.09f, 1.f)
+        : Counterattack.bSecuring ? Green : Amber;
     DrawPolyline(
         Geometry,
         DrawElements,
         LayerId,
         MarkerPoints,
-        FLinearColor(1.0f, 0.66f, 0.12f, 0.98f),
+        Accent,
         4.0f
     );
 
@@ -237,16 +242,49 @@ int32 DrawOperationWaypoint(
     const FVector2D TextPosition(TextX, MarkerY + 28.0f);
     const FVector2D Padding(16.0f, 10.0f);
     const FVector2D PanelPosition = TextPosition - Padding;
-    const FVector2D PanelSize = FVector2D(Wrapped.MeasuredWidth, Wrapped.Height()) + Padding * 2.0f;
+    const float MeterHeight = Counterattack.WaveCount > 0 ? 11.0f : 0.0f;
+    const FVector2D PanelSize = FVector2D(Wrapped.MeasuredWidth, Wrapped.Height() + MeterHeight) + Padding * 2.0f;
     const FSlateBrush* Brush = FCoreStyle::Get().GetBrush(TEXT("WhiteBrush"));
     FSlateDrawElement::MakeBox(DrawElements, LayerId,
         Geometry.ToPaintGeometry(PanelSize, FSlateLayoutTransform(PanelPosition)),
         Brush, ESlateDrawEffect::None, FLinearColor(0.016f, 0.026f, 0.028f, 0.90f));
     FSlateDrawElement::MakeBox(DrawElements, LayerId,
         Geometry.ToPaintGeometry(FVector2D(4.0f, PanelSize.Y), FSlateLayoutTransform(PanelPosition)),
-        Brush, ESlateDrawEffect::None, FLinearColor(1.0f, 0.66f, 0.12f, 1.0f));
+        Brush, ESlateDrawEffect::None, Accent);
+    if (Counterattack.WaveCount > 0)
+    {
+        const FVector2D MeterOrigin(TextX, TextPosition.Y + Wrapped.Height() + 6.f);
+        const auto Bar = [&](float Offset, float Width, const FLinearColor& Color)
+        {
+            if (Width > 0.f)
+            {
+                FSlateDrawElement::MakeBox(DrawElements, LayerId + 1,
+                    Geometry.ToPaintGeometry(FVector2D(Width, 5.f),
+                        FSlateLayoutTransform(MeterOrigin + FVector2D(Offset, 0.f))),
+                    Brush, ESlateDrawEffect::None, Color);
+            }
+        };
+        const FLinearColor Track(0.13f, 0.17f, 0.18f, 1.f);
+        if (Counterattack.TimedProgress >= 0.f)
+        {
+            Bar(0.f, Wrapped.MeasuredWidth, Track);
+            Bar(0.f, Wrapped.MeasuredWidth * Counterattack.TimedProgress, Accent);
+        }
+        else
+        {
+            const int32 Segments = FMath::Clamp(Counterattack.WaveCount, 1, 16);
+            constexpr float Gap = 5.f;
+            const float Width = (Wrapped.MeasuredWidth - Gap * (Segments - 1)) / Segments;
+            for (int32 Index = 0; Index < Segments; ++Index)
+            {
+                Bar(Index * (Width + Gap), Width,
+                    Index < Counterattack.ClearedWaves ? Green : Index == Counterattack.ClearedWaves ? Amber : Track);
+            }
+        }
+    }
     DrawWrappedHUDText(Geometry, DrawElements, LayerId + 1, Wrapped,
-        TextPosition, Font, FLinearColor(1.0f, 0.82f, 0.40f, 1.0f));
+        TextPosition, Font, Counterattack.bOverrun ? FLinearColor(1.f, 0.46f, 0.35f, 1.f) :
+            Counterattack.bSecuring ? FLinearColor(0.58f, 1.f, 0.80f, 1.f) : FLinearColor(1.0f, 0.82f, 0.40f, 1.0f));
 
     return LayerId + 1;
 }
@@ -2065,7 +2103,8 @@ int32 UBHCombatStatusWidget::NativePaint(
             OperationDirectionAngleRadians,
             WaypointLabel,
             NativeSafeInset,
-            HealthLaneLeft
+            HealthLaneLeft,
+            Counterattack
         );
     }
 

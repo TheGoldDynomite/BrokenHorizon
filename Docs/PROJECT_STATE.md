@@ -3,6 +3,73 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Korona counterattack and second debrief on 2026-12-30
+
+In solo First Light, the captured compound takes three waves. In the
+verified run, two attackers entered each wave. The first pair used the
+flanks, the second used the comms corridor and the last pair split.
+`BHCounterattack` shares that sequence between the director and HUD.
+The waypoint warns when the line is overrun and counts down the final
+eight-second hold. Phase messages replace stale orders, the weather notice
+runs once per world and turn, and dead scouts lose their overhead labels.
+The original guards stay inactive through the report and command.
+
+`UBHWarSubsystem` records a summary for losses already applied by the
+director. Previously nine assault kills depleted Korona twice. After the
+fix, the attack left 55.5 supply at Korona. The defense spent five there
+and recovered nine, ending at 59.5. Six attackers cost South Bridge three
+supply, leaving 47. Western FOB stayed at 60 after the second deployment.
+Replaying the latest report cannot grant merit again. The operation keeps
+its attacking sector across load. No save schema change was needed.
+
+In rendered UE 5.9.0 runs, a grenade dodge started outside the last
+70 cm of the doorway and took a scout around the open leaf. The AI now
+aims along the reserved approach when evading. A separate run caught
+a soldier following a search path through the door during a hold order.
+Hold Here now stops that path. The full-route test uses normal squad
+orders and rejects an early crossing. Combat can still kill the player
+or a soldier. `Tools/TestAttackDeployment.ps1 -ThroughContinuation`
+passed on `Deployment_b1daccc08d7b4e0fa96340abd28d0e7a`. Both soldiers
+waited for recall, then crossed within 2.3 cm of the centerline. The
+squad returned, deployed to the defense and resumed the paid order
+after a restart.
+
+`Tools/TestCounterattack.ps1` passed from that deployment.
+`Defense_02a1948c75134db59caf259ed67da769` recovered from a breach
+that reached 16.5 seconds, reloaded between waves, held the center and
+loaded the victory. The fresh process
+`Defense_d40f74cc821347a78816a3d37bd1d972` loaded just the result save
+and pressed Enter to return to command. Both showed two successes,
+turn two and 200 merit. The rifleman had 70 health and 15/60 rounds.
+The scout had 60 health and 0/45. The player kept 84.5 health, 97.5
+armor, 30/14 rounds, two dressings, two medkits, two frags, one smoke,
+two charges and the keycard. Logs are under `Saved/Logs/Codex` and frames
+are under `Saved/TestUsers` using those profile names.
+
+Two earlier isolated starts crashed at frame zero in an Unreal Asset
+Registry worker before gameplay, including
+`Defense_dead6ba09f9f4fe5bbf26c9d3d5b8f07.log`. The rendered runners now
+limit discovery and gather to one worker each. This is a test-only
+mitigation. The underlying engine fault has not been isolated.
+An intermittent MSVC C1001 in the 23:08 build cleared on an unchanged
+retry in `BuildEditor-20261229-231033.log`.
+
+`Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed.
+All 168 automation tests passed, including the four new counterattack
+cases. The same nine tests emitted warnings. See
+`Saved/Logs/Codex/AutomationReport-20261230-071248/index.json`.
+The attack/defense, mission assignment and ballistics validators passed
+under `Saved/AttackPlayerQA/Counterattack_validate_*/Check.log`.
+The separate legacy `validate_persistent_war.py` still expects older APIs
+and schema 37. A source scan found 19 pre-existing mismatches there.
+Project Doctor flags OneDrive. The project remains associated with 5.8.
+
+The recommended South Bridge order shows Route B at 110 m. Read-only
+inspection of First Light found the `FirstLightAttackB` marker at
+(-4700, -1800, 40), outside both the main floor and navigation bounds.
+The Dovren kit is nearby. The next step is a playable approach for
+the returning squad. Multiplayer and interactive PIE remain unverified.
+
 ## First Light campaign continuation on 2026-12-29
 
 Schema 62 preserves the operation squad separately from permanent recruits.
@@ -51,9 +118,8 @@ incremental retries. Project Doctor still flags OneDrive. The 5.8 project
 association is unchanged. Earlier live runs encountered a combat death
 and a missed wave-two window. The final run passed without a retry.
 
-Next, finish the three-wave counterattack and verify a second saved
-after-action report, including casualties and the supply balance. The
-current solo test stops on defense wave one. Multiplayer remains unverified.
+This earlier run stopped on defense wave one. See the counterattack
+section above for the verified second report and supply balances.
 
 ## First Light compound secured and squad debrief on 2026-12-29
 
