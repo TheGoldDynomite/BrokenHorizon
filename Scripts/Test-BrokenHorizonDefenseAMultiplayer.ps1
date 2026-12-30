@@ -6,7 +6,8 @@ param(
     [ValidateRange(120, 900)][int]$TotalTimeoutSeconds = 900,
     [ValidatePattern('^[A-Za-z0-9_-]{1,80}$')]
     [string]$LogPrefix = 'BH-Alpha-DefenseA-Multiplayer',
-    [switch]$Rendered
+    [switch]$Rendered,
+    [string]$EngineRoot
 )
 
 # Windows PowerShell 5.1. Uses the real director/session/HUD paths; controls only
@@ -229,7 +230,8 @@ function Write-BHDefenseControl {
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $manifest = Get-Content -LiteralPath (Join-Path $projectRoot 'Config\ProjectManifest.json') -Raw | ConvertFrom-Json
 $uproject = Join-Path $projectRoot $manifest.uproject
-$editor = Join-Path $manifest.engineRoot 'Engine\Binaries\Win64\UnrealEditor.exe'
+if ([string]::IsNullOrWhiteSpace($EngineRoot)) { $EngineRoot = $manifest.engineRoot }
+$editor = Join-Path $EngineRoot 'Engine\Binaries\Win64\UnrealEditor.exe'
 if (-not (Test-Path -LiteralPath $editor -PathType Leaf)) { throw "Editor not found: $editor" }
 if ($Port -gt 0 -and $Port -lt 1024) { throw 'Port must be zero or 1024..65535.' }
 $portReservation = [Net.Sockets.UdpClient]::new()
@@ -261,7 +263,9 @@ $script:report = [ordered]@{
     failureMessage = $null; cleanupErrors = @()
 }
 # Runtime fixtures use isolated user data and never require editor Python startup.
-$commonFlags = @('-DisablePython', '-culture=en', '-unattended', '-nosound', '-NoSplash', '-DDC-ForceMemoryCache', '-BHTestDefenseAMultiplayer', "-BHTestDefenseARunId=$runId", "-BHTestDefenseATimeout=$TotalTimeoutSeconds")
+$commonFlags = @('-DisablePython', '-culture=en', '-unattended', '-nosound', '-NoSplash', '-DDC-ForceMemoryCache', '-BHTestDefenseAMultiplayer', "-BHTestDefenseARunId=$runId", "-BHTestDefenseATimeout=$TotalTimeoutSeconds",
+    '-multihome=127.0.0.1', '-NoLiveCoding', '-NoSteam',
+    '-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False')
 $exitCode = 1
 try {
     if ($Rendered) { Add-Type -AssemblyName System.Drawing }

@@ -3,6 +3,93 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Restarting a hosted First Light campaign on 2026-12-30
+
+The first restart reproduced three live opening guards at a secured
+compound. A new guest with the red card could lose the four completed
+objectives or see FindRedKeycard again. A later run showed that
+possession cleared the input locks of a guest reading the report.
+
+- `UBHSaveSubsystem::ApplySaveData` recognizes a saved First Light
+  victory through `BHOperationRoute::HasFirstLightVictory`. Security
+  stays unlocked, the pickup stays absent and the opening guards
+  stay inactive. The separately deployed garrison remains available.
+- `UBHObjectiveComponent::StartMission` respects the server's initial
+  objective state. `ABHCharacter` waits for local presentation, restores
+  lost input locks in `PawnClientRestart` and shares a cleared state
+  after acknowledgement. `UBHWarSubsystem::ApplyReplicatedSnapshot`
+  sets the first territory baseline without replaying an old alert.
+
+`Tools/TestFirstLightCoop.ps1 -ResumeFrom Coop_433eac75f1af40e8980da4e6859f4ed9`
+restarted the host from each side of Continue in isolated Editor games.
+`Recovery_d121c1947e764460b8bf6a02ee1c1e3e` restored the pending
+report on both players. `Recovery_dced0e8c2fed4f4a904c737ba525e860`
+restored staging without the report. All four views returned to the
+field after M, with 40–49 cm of grounded movement and the weapon HUD
+visible. Both restarts retained 94 merit, 54.5 supply and one victory on
+turn one. The host had 82 HP and 30/78 rounds. The new guest received
+shared progress and starter gear. The guest's initial staging view was
+bright while exposure settled. The stale Frontline Update was absent.
+
+The dedicated run `Coop_702b425d5a2d417f9dee8aa5475f13ac` showed
+a timing problem in the test. Both had reached Rally, but one player
+triggered the shared result while the other was still turning for the
+picture. The route now waits for both complete `Extraction.png`
+files. No gameplay trigger changed. The fresh dedicated run
+`Coop_60d7ca2122264d9294e27ec3b337fcff` and player-hosted run
+`Coop_220ed9192e5c42aaaf2a2f3a6aaf3831` passed. Both returned
+one victory with identical reports. The host had 62.2 HP and 30/76
+rounds. The guest had 28 HP and 30/85 rounds.
+
+The automatically captured saves from that host passed both replay
+checks, `Recovery_5c7ad596e0f14990ba593ad11a0554b4` before Continue
+and `Recovery_59a1bbff4e7a4446a3f9cd4b852d7a08` after. The host kept
+62.2 HP and 30/76 rounds. The pending report required two separate
+acknowledgements. The cleared report required zero. Each player could
+close command and walk with the weapon HUD visible.
+
+`FirstLightOneResult-20261230-145854-11ca0d37` verified that a fresh
+connection inherited all four completed objectives and the pending
+report with one result checkpoint. In the separate Defense A test
+`DefenseAAfterFirstLight-20261230-145956-fe6e99de` both clients tracked
+the server through two waves, securing, debrief and Continue. Defense A
+used controlled damage and positioning with the real operation clocks
+and HUD data. These were local tests without physical desktop input.
+
+The solo menu regression loaded the assault and paid replacement order
+in `Solo_d2f313cd5937496bb53d9ef6ffe932c0` and
+`Solo_286da60a0b2b4eccb0adedbe3dccd8cc`. Both restored two soldiers.
+`Solo_d6c2a9f3f5cf4464b58d217ae38afa69` continued the first report
+into defense. `Solo_04805d098b5e426f8588e54488d8dc14` reopened the
+North Pass victory at turn eight with seven operations and 700 merit.
+On UE 5.9.0, `Tools/Validate.ps1 -RequireTests` passed. See
+`Saved/Logs/Codex/AutomationReport-20261230-150429/index.json`
+for 169 clean passes and the same nine warning cases. All five
+`Saved/AttackPlayerQA/FirstLightRecovered_validate_*/Check.log`
+reports passed for Attack/Defense, mission assignment, ballistics,
+tactical AI and UI.
+
+### Packaged gameplay and visual findings
+
+`Tools/PackageDevelopment.ps1` built a local Win64 Development archive
+in `Packaged/A1-Coop-48f2bd5e/Windows`. All 50 files matched the
+test copy by SHA-256. With `Tools/TestFirstLightCoop.ps1 -PackageRoot`,
+`Coop_15c6793248d341388dabd33ee1b19c05` used two packaged processes.
+`Coop_49fea0d773f34566b402696b28c79131` used two packaged clients
+and an Editor dedicated host. Both completed the four objectives with
+one result. Packaged runs `Recovery_80c94a11441f4aea9fc73daf1a91ff3e`
+and `Recovery_c2a5f0eafe284b09a773c162dba0eaa3` restored both sides of
+Continue at 49.97 HP and 30/84 rounds and returned both players to
+the field. No standalone server package or external connection was used.
+
+The fresh listen guest's `Door.png` and `Extraction.png` showed a black
+sky and missing route signs in both Editor and packaged play. The 150%
+transport label crossed the objective text at Rally. These defects were
+visible despite passing mission checks. The cook kept the configured
+shadow page limit of 1024 and reported one priority warning. The
+packaged runtime also warned that `M_BH_Keycard` lacked Nanite usage
+and would use the default material. No binary assets were changed.
+
 ## Player-hosted First Light on 2026-12-30
 
 `Tools/TestFirstLightCoop.ps1 -Topology Listen` ran two rendered

@@ -38,7 +38,44 @@ health or complete the route on the server. Retain both profiles in
   consume ammunition, change health and trigger the hit indicator.
 - Use `Tools/Validate.ps1 -RequireTests` for the full suite including
   `BrokenHorizon.Gameplay.Weapon.AmmoPrediction`. Physical player
-  controls, audio, WAN behavior and packaged multiplayer remain open.
+  controls, audio and WAN behavior require separate acceptance.
+- For Windows, run `Tools/PackageDevelopment.ps1`, make a separate local
+  test copy of the Win64 Development archive and add
+  `-PackageRoot <test-copy>` to both co-op runs. For Listen check both
+  process paths point to the packaged runtime. For Dedicated check
+  that both clients are packaged and the server is the Editor. Check
+  `phase=pad_ready views=2` for each player. Both views of Rally must
+  finish saving before either player enters the extraction zone.
+  Repeat the two restart checks with the same test copy. A packaged
+  dedicated server needs separate evidence.
+
+## First Light host restart and a new guest
+
+Use a successful `Tools/TestFirstLightCoop.ps1 -Topology Listen` run.
+The host profile contains an extra copy called `BeforeContinue.sav`.
+The regular hosted slot reflects the choices made after the report.
+
+1. Run `Tools/TestFirstLightCoop.ps1 -ResumeFrom Coop_<id> -Checkpoint Pending`.
+   The host should finish loading before the guest connects. Both
+   players should see the original report and four completed objectives.
+   B uses M first. A waits for B's acknowledgement before pressing Enter.
+2. Repeat with `-Checkpoint Acknowledged`. Both players should be able
+   to move. Check that no one receives a new card objective, active
+   report or extra reward. Both open command with M.
+3. In each case check the host against its saved gear, then inspect
+   the world on both ends. The compound should have no active opening
+   or reserve guards. The red card should be in both inventories.
+   Its pickup should be gone and Security should be unlocked.
+4. Require one completed attack, merit 94, one recovery event for 4.5
+   supply, 54.5 supply at Korona and a defense order on turn one.
+   Check the new host slot after both players reach command.
+5. On both players close command with M and walk forward with W.
+   Check that movement and look work, each player stays grounded,
+   travels at least 35 cm and the weapon HUD returns. Inspect
+   `Field.png` and the `phase=field` entries for both roles.
+
+The guest is a new connection. Personal reconnect identity, WAN,
+lobby discovery and the menu's Continue button are separate cases.
 
 ## Solo campaign from the main menu
 

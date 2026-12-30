@@ -2575,7 +2575,10 @@ bool UBHSaveSubsystem::ApplySaveData(
         );
 
         // Map actors can finish BeginPlay before a selected checkpoint replaces the campaign.
-        if (BHOperationRoute::IsKoronaCompoundHeld(World))
+        const bool bOpeningCleared = !SaveData->bRuntimeWarOperation &&
+            (SaveData->bMissionComplete || SaveData->bOperationDebriefAcknowledged) &&
+            BHOperationRoute::HasFirstLightVictory(World);
+        if (bOpeningCleared || BHOperationRoute::IsKoronaCompoundHeld(World))
         {
             for (TActorIterator<ABHEnemySoldier> It(World); It; ++It)
             {

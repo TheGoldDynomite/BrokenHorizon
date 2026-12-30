@@ -860,6 +860,14 @@ void ABHCharacter::BeginPlay()
     EnsureRuntimeInputActions();
     RefreshPlayerInputMappings();
 
+    // A new connection may already have the final objective state and report.
+    // Only take focus once the local HUD and input have finished starting up.
+    bMissionPresentationReady = true;
+    if (!HasAuthority() && (IsMissionComplete() || IsMissionFailed()))
+    {
+        RefreshReplicatedMissionPresentation();
+    }
+
 #if !UE_BUILD_SHIPPING
     if (HasAuthority() && IsPlayerControlled() &&
         !bBHPlayerCasualtyRuntimeProbeScheduled &&
@@ -1297,6 +1305,23 @@ void ABHCharacter::RefreshPlayerInputMappings()
 void ABHCharacter::HandleInputBindingsChanged()
 {
     RefreshPlayerInputMappings();
+}
+
+void ABHCharacter::PawnClientRestart()
+{
+    Super::PawnClientRestart();
+
+    // ClientRestart clears the controller's input locks. A late join can
+    // already be reading the report by then. Restore only the lost locks
+    // so one Continue still releases both of them.
+    if (!HasAuthority() && IsLocallyControlled() && bIsHandlingMissionComplete)
+    {
+        if (APlayerController* PC = Cast<APlayerController>(GetController()))
+        {
+            if (!PC->IsMoveInputIgnored()) { PC->SetIgnoreMoveInput(true); }
+            if (!PC->IsLookInputIgnored()) { PC->SetIgnoreLookInput(true); }
+        }
+    }
 }
 
 void ABHCharacter::SetupPlayerInputComponent(
@@ -8812,7 +8837,7 @@ void ABHCharacter::RefreshReplicatedMissionPresentation()
 {
     // Other players replicate their objectives too. Only the local owner
     // should take focus and stop their own input and weapon.
-    if (HasAuthority() || !IsLocallyControlled())
+    if (HasAuthority() || !IsLocallyControlled() || !bMissionPresentationReady)
     {
         return;
     }
@@ -8881,13 +8906,27 @@ bool ABHCharacter::AdoptSharedMissionStateFrom(
         CollectedKeycardPersistenceIDs.Add(PersistenceID);
     }
 
-    const bool bAdopted = ObjectiveComponent->RestoreMissionState(
-        MissionData,
-        SourceCharacter->GetCurrentObjectiveID(),
-        SourceCharacter->GetCompletedObjectiveIDs(),
-        SourceCharacter->IsMissionComplete(),
-        SourceCharacter->IsMissionFailed()
-    );
+    // An acknowledged report deliberately leaves no current objective.
+    // Restoring those empty IDs as an active mission would restart the card hunt.
+    const bool bAtStaging = SourceCharacter->bOperationDebriefAcknowledged &&
+        !SourceCharacter->bRuntimeWarOperation && SourceCharacter->GetCurrentObjectiveID().IsNone() &&
+        BHOperationRoute::HasFirstLightVictory(GetWorld());
+    bool bAdopted = true;
+    if (bAtStaging)
+    {
+        bOperationDebriefAcknowledged = true;
+        ObjectiveComponent->ClearMissionState();
+    }
+    else
+    {
+        bAdopted = ObjectiveComponent->RestoreMissionState(
+            MissionData,
+            SourceCharacter->GetCurrentObjectiveID(),
+            SourceCharacter->GetCompletedObjectiveIDs(),
+            SourceCharacter->IsMissionComplete(),
+            SourceCharacter->IsMissionFailed()
+        );
+    }
     RefreshObjectiveWidget();
     if (bAdopted && SourceCharacter->bIsHandlingMissionComplete && SourceCharacter->HasCompletedFirstLight())
     {
@@ -11953,6 +11992,14 @@ void ABHCharacter::HandleWarStateChanged(
 
     if (!IsValid(WarSubsystem))
     {
+        return;
+    }
+
+    // The first snapshot describes the territory at join time. Only later
+    // ownership changes should produce a frontline notification.
+    if (WarSubsystem->IsApplyingInitialServerSnapshot())
+    {
+        CacheObservedWarState(WarSubsystem);
         return;
     }
 
@@ -15639,7 +15686,7 @@ void ABHCharacter::ClientPresentOperationDebrief_Implementation(
 )
 {
     MissionCompleteMessage = Message;
-    if (!HasAuthority() && !IsLocallyControlled())
+    if (!HasAuthority() && (!IsLocallyControlled() || !bMissionPresentationReady))
     {
         return;
     }
@@ -16027,7 +16074,7 @@ void ABHCharacter::ApplyMissionVictory()
         // The opening mission predates strategic deployment. Give its one
         // result an identity so the normal merit and completion ledger accepts it.
         const FName ResolvedOperationID = bFirstLight
-            ? FName(TEXT("FirstLightExtraction")) : WarSubsystem->GetCommittedOperationID();
+            ? BHOperationRoute::FirstLightExtractionID : WarSubsystem->GetCommittedOperationID();
         const FName ResolvedOperationTargetID =
             WarSubsystem->GetCommittedOperationTargetID();
         bool bWarResultApplied = false;

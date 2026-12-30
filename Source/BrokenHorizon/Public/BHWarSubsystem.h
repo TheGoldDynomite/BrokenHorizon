@@ -53,6 +53,9 @@ public:
         const FBHWarStateSnapshot& Snapshot
     );
 
+    // True only while notifying observers of a new connection's initial state.
+    bool IsApplyingInitialServerSnapshot() const { return bApplyingInitialServerSnapshot; }
+
     UFUNCTION(BlueprintCallable, Category = "Persistent War")
     void ResetCampaign();
 
@@ -1251,6 +1254,7 @@ private:
     );
 
     bool bApplyingReplicatedSnapshot = false;
+    bool bApplyingInitialServerSnapshot = false;
     int32 LastAppliedReplicatedSnapshotRevision = INDEX_NONE;
     // Seamless travel keeps this connection; a reconnect starts a new revision stream.
     TWeakObjectPtr<UNetConnection> LastAppliedReplicatedSnapshotConnection;

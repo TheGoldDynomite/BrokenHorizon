@@ -436,6 +436,10 @@ bool UBHWarSubsystem::ApplyReplicatedSnapshot(
     CommittedOperationType =
         Snapshot.CommittedOperationType;
     CampaignOutcome = Snapshot.CampaignOutcome;
+    TGuardValue<bool> InitialSnapshotGuard(
+        bApplyingInitialServerSnapshot,
+        bNewServerConnection || LastAppliedReplicatedSnapshotRevision == INDEX_NONE
+    );
     LastAppliedReplicatedSnapshotRevision = Snapshot.Revision;
     if (IsValid(ServerConnection))
     {

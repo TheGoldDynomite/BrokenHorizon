@@ -32,6 +32,9 @@ struct FBHOperationDestination
 namespace BHOperationRoute
 {
     bool IsKoronaCompoundHeld(const UWorld* World);
+    // Shared opening result, separate from choosing a solo counterattack destination.
+    inline const FName FirstLightExtractionID(TEXT("FirstLightExtraction"));
+    bool HasFirstLightVictory(const UWorld* World);
     // Attack A takes over these placed soldiers in preference to spawning a wave.
     TArray<ABHEnemySoldier*> FindAssaultGarrison(const UWorld* World);
 

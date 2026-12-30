@@ -8,12 +8,27 @@ requires multiple clients to complete First Light with shared state
 before expanding the region. The immediate priorities are A0 scope
 agreement and A1 proof of the two-player First Light mission.
 
+Three checks link the current work to the design.
+
+- [GDD-02](../GDD_Modules/GDD-02_Multiplayer_and_Campaign_Loop.docx)
+  puts the shared result and campaign save on the host. A reconnect
+  also needs to restore the correct player without duplicating gear.
+- [GDD-06](../GDD_Modules/GDD-06_Missions_and_First_Light.docx)
+  calls for two readable approaches, medical supplies, field respawn,
+  regrouping and extraction. Its 15–25 minute pacing target needs a
+  first-time squad. The automated route cannot measure that experience.
+- [GDD-12](../GDD_Modules/GDD-12_Production_Roadmap.docx) requires
+  synchronized objectives, combat, field respawn and saved progress
+  across at least two clients at G1. G2 adds joining and reconnecting,
+  both server paths, presentation, accessibility and performance.
+  G5 requires the complete campaign in supported multiplayer modes.
+
 | Evidence from the Editor | Limits for alpha |
 | --- | --- |
 | Start Solo and Continue Solo use a separate save pair. A squad can take and defend Korona, South Bridge and Eastern Depot, then transmit at North Pass and return to the shelter. | The seven-operation path exercises Attack and Defense in a solo campaign. Regional development ran ahead of A1. A connected co-op campaign, Raid and Resupply still need player acceptance. |
 | The squad can withdraw, reopen a failed report and pay for one replacement order. On restart the same soldiers, ammunition and spent supplies carry forward. Wave checks counted five, four, two and zero actual enemies at distinct checkpoints. | This is scripted, rendered Q4 evidence. The opening mission and a deployed Attack A use separate enemies and progression. |
 | Two rendered players on a dedicated server and on a player host took the card, opened the door, fought and extracted. Both received the same report, opened Strategic Command and kept their individual health and remaining kit. A separate fresh connection received the pending report. | A1 Q3 still needs two people to check actual controls, sound and feel. These runs used Unreal input events and isolated test profiles on one machine. No WAN, account identity or full inventory recovery on reconnect is implied. |
-| The UE 5.9.0 Editor override passed `Validate.ps1 -RequireTests` in `AutomationReport-20261230-142454` with 178 successes including nine with warnings. Five gameplay and UI checks passed. | The project still targets 5.8. Performance, packaged multiplayer and remote reliability remain open. The lighting map edit was not performed. |
+| The UE 5.9.0 Editor override passed `Validate.ps1 -RequireTests` in `AutomationReport-20261230-150429` with 178 successes including nine with warnings. Five gameplay and UI checks passed. | The project still targets 5.8. Performance, packaged multiplayer and remote reliability remain open. The lighting map edit was not performed. |
 
 See [Project State](../PROJECT_STATE.md) for per-run results and
 [Active Playable Slice](ActivePlayableSlice.md) for the player steps.
@@ -33,8 +48,26 @@ victory, one turn and one result checkpoint for two players. The
 before acknowledgement. In the player-hosted run
 `Coop_433eac75f1af40e8980da4e6859f4ed9` and the dedicated repeat
 `Coop_568c9021e62c4e23a8ec407fe77f1c75`, both players saw the same
-4.5 recovery in the event and the report. Host restart before and
-after Continue is the next recovery check.
+4.5 recovery in the event and the report.
+
+Two new hosts loaded copies of the player-hosted checkpoint. In
+`Recovery_d121c1947e764460b8bf6a02ee1c1e3e` the guest and host
+each read the saved report and continued in that order. In
+`Recovery_dced0e8c2fed4f4a904c737ba525e860` the report was already
+cleared. Neither player got another card objective. Both could leave
+command, walk at staging and keep the same turn, reward and secured
+compound. The new guest received shared progress and a fresh kit.
+Only the host's kit was restored from disk. The initial view still
+shows a short exposure change. Two-person input, sound and lighting
+review remain open.
+
+The same gameplay checks passed on a private Win64 Development
+build using a packaged player host and, separately, two packaged
+clients connected to an Editor server. The packaged player host
+also recovered both checkpoints. A fresh listen guest was missing
+the local sky and route signs. Its transport label also crossed the
+objective at 150% scale. See [Project State](../PROJECT_STATE.md)
+for the run IDs. Visual acceptance and server distribution remain open.
 
 ## Earlier record on 2026-09-07
 

@@ -155,6 +155,23 @@ report via `AdoptSharedMissionStateFrom`. Only the owning client applies
 the input lock. `UBHSaveSubsystem` retains the report in the existing
 `OperationDebrief` field until acknowledgement.
 
+Initial replication can precede both the HUD and possession on a new
+connection. On a replicated client, `UBHObjectiveComponent::StartMission`
+binds the local objective definitions without changing server-owned IDs
+and completion flags. The character defers presenting the result until
+the HUD is ready. `PawnClientRestart` restores missing movement and look
+locks if possession interrupts a report. The first server snapshot
+establishes the baseline for subsequent territory notifications.
+
+`BHOperationRoute::HasFirstLightVictory` recognizes the successful
+`FirstLightExtraction` record while Korona is friendly. On checkpoint
+restore the save subsystem deactivates the placed guards for that
+completed opening. This check leaves the solo destination rules in
+`IsKoronaCompoundHeld` intact. When the host has already continued,
+`AdoptSharedMissionStateFrom` copies the keycard and clears the guest's
+objectives. A blank current objective would otherwise select the first
+incomplete step during mission restore.
+
 For the four-objective route, `ABHWarGameState` counts the placed tutorial
 guards at server startup. The group objective requires the last guard to
 die, so the result still includes earlier casualties after their bodies

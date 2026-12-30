@@ -49,6 +49,15 @@ void UBHObjectiveComponent::StartMission(
     UBHMissionData* NewMissionData
 )
 {
+    // A joining client's initial bunch can precede BeginPlay. Bind the definitions
+    // for display without replacing replicated progress or an idle post-debrief state.
+    const AActor* OwnerActor = GetOwner();
+    if (IsValid(OwnerActor) && !OwnerActor->HasAuthority() && GetIsReplicated())
+    {
+        if (RuntimeObjectives.IsEmpty()) { ActiveMissionData = NewMissionData; }
+        return;
+    }
+
     ActiveMissionData = NewMissionData;
     RuntimeObjectives.Reset();
     CompletedObjectiveIDs.Reset();

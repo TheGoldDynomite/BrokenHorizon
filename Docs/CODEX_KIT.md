@@ -22,10 +22,31 @@
   network roles, recovery amounts, shared results and return to shelter.
   `Saved/Logs/Codex/Coop_*.json` records process arguments and profile
   paths for the screenshots.
+- Add `-PackageRoot <test-copy>` to run both views from a local Win64
+  Development build. Use a disposable copy of the folder containing
+  `BrokenHorizon.exe` and `BrokenHorizon/Binaries/Win64`. Test profiles,
+  images and saves go into the copy under `BrokenHorizon/Saved/TestUsers`.
+  The run summary stays in the checkout. With `-Topology Listen` both
+  processes are packaged. With `-Topology Dedicated` an Editor server
+  hosts two packaged clients. Use the same `-PackageRoot` for the
+  initial listen run and its restart checks.
+- `Tools/TestFirstLightCoop.ps1 -ResumeFrom Coop_<id> -Checkpoint Pending`
+  uses a copy of the result taken before either participant continued.
+  Run it again with `-Checkpoint Acknowledged` to use the post-report save.
+  Supply the run ID of a passing `-Topology Listen` check from the same
+  checkout. Each replay creates fresh host and client profiles, loads the
+  checkpoint in the host, then connects the guest. Look for
+  `Saved/Logs/Codex/Recovery_*.json` and both roles' screenshots.
+  Only isolated host test saves are accepted. A new guest is checked
+  against shared mission state. The host is checked against the saved kit.
 - `Scripts/Test-BrokenHorizonFirstLightMultiplayer.ps1` supports an
   optional `-EngineRoot` for the Editor host and clients. It keeps the
   manifest default when omitted. This separate headless fixture checks
   loot, owner HUD, a fresh join and a single campaign result.
+- `Scripts/Test-BrokenHorizonDefenseAMultiplayer.ps1` accepts the same
+  `-EngineRoot` override. The host and two clients stay on loopback.
+  This controlled regression checks Defense A deployment, objective
+  presentation and Continue. Use `-Rendered` for offscreen captures.
 - Standalone Attack A checks for rendered deployment via
   `Tools/TestAttackDeployment.ps1` and respawn via `Tools/TestAttackRespawn.ps1`.
   Add `-ThroughCombat` to the deployment command to continue from the admin

@@ -146,6 +146,8 @@ class BROKENHORIZON_API ABHCharacter : public ACharacter
 public:
     ABHCharacter();
 
+    virtual void PawnClientRestart() override;
+
     virtual void GetLifetimeReplicatedProps(
         TArray<FLifetimeProperty>& OutLifetimeProps
     ) const override;
@@ -2689,6 +2691,7 @@ protected:
 
     bool bIsHandlingDeath = false;
     bool bHasEnteredPlayerCasualtyThisLife = false;
+    bool bMissionPresentationReady = false;
     bool bIsHandlingMissionComplete = false;
     bool bDeferringSharedExtraction = false;
     bool bCampaignEpilogueAcknowledged = false;

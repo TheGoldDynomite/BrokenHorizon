@@ -115,7 +115,10 @@ cannot prove player traversal or feel.
    **End** and **Home**. Check the final line and the fixed Continue hint.
    Have one player press **Enter** and the other **M**. Check both are
    at the shelter, the next priority is **Defend Korona Crossroads**, and
-   health and kit stay stable. Repeat with **Play As Listen Server**.
+   health and kit stay stable. Close Strategic Command with **M**.
+   Walk with **W**, look around and check the weapon HUD on each
+   player. The red card objective should stay cleared. Repeat with
+   **Play As Listen Server**.
 9. Record the map, player roles, inputs, report values, any visible or
    audio issues, and the first divergence. Stop PIE. No Blueprint wiring,
    map save or asset changes are required.
