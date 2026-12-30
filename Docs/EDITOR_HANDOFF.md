@@ -98,15 +98,33 @@ cannot prove player traversal or feel.
    and rejection. If a wrong-card fixture exists, record that rejection too.
    Collect the real card, interact with the door, complete the guard step, and
    overlap extraction.
-5. Start a two-client PIE session and verify the authority-owned objective,
-   keycard, door, and completion presentation converges for both clients.
-6. Record map actor labels/PersistenceID values, log markers, and any
-   navigation, UI, audio, or timing issue. Do not modify binary assets in this
-   handoff.
+5. Stop PIE. With `L_FirstLight_Graybox` still open, set **Play > Multiplayer
+   Options > Number of Players** to **2** and **Net Mode** to **Play As Client**.
+   Start **New Editor Window (PIE)**. Keep both game windows visible. Leave
+   Strategic Command closed until extraction so this stays on the opening
+   four-objective route.
+6. Have one player take the red card in **01 / Admin** with **F**. The
+   other player uses **F** at **02 / Security**. Both pass the open leaf,
+   fire with **left mouse**, check the hit indicators and reload with **R**.
+   Use **H** for bleeding and **J** for a medkit when needed.
+7. After the three guards fall, turn back toward Security. Take either
+   outer lane alongside the compound and round the far end. Watch for
+   the armored vehicle. Regroup at **04 / Rally** and enter the marked
+   zone. Compare both reports before either player continues.
+8. On an overflowing report, use the wheel, **Page Down**, **Page Up**,
+   **End** and **Home**. Check the final line and the fixed Continue hint.
+   Have one player press **Enter** and the other **M**. Check both are
+   at the shelter, the next priority is **Defend Korona Crossroads**, and
+   health and kit stay stable. Repeat with **Play As Listen Server**.
+9. Record the map, player roles, inputs, report values, any visible or
+   audio issues, and the first divergence. Stop PIE. No Blueprint wiring,
+   map save or asset changes are required.
 
 **PIE verification:** The four objective IDs advance exactly once in order;
 the locked door does not open without the required credential; the correct
 credential unlocks it; extraction completes; both clients show the same
 authoritative result.
 
-**Status:** Pending
+**Status on 2026-12-30** — Scripted two-client play and a fresh join
+passed on a loopback dedicated server. Two-person PIE, audio and feel
+remain open.

@@ -1,0 +1,897 @@
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "BHCharacter.h"
+#include "BHDoor.h"
+#include "BHEnemySoldier.h"
+#include "BHHealthComponent.h"
+#include "BHHitMarkerWidget.h"
+#include "BHInjuryComponent.h"
+#include "BHInteractable.h"
+#include "BHInteractionPromptWidget.h"
+#include "BHKeycard.h"
+#include "BHMissionCompleteWidget.h"
+#include "BHMissionData.h"
+#include "BHObjectiveComponent.h"
+#include "BHObjectiveWidget.h"
+#include "BHRifle.h"
+#include "BHUserSettingsSubsystem.h"
+#include "BHWarGameState.h"
+#include "BHWarMapWidget.h"
+#include "BHWarSubsystem.h"
+#include "BHWeaponComponent.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
+#include "Blueprint/WidgetTree.h"
+#include "Components/Border.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/ScrollBox.h"
+#include "Components/TextBlock.h"
+#include "Containers/Ticker.h"
+#include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/NetConnection.h"
+#include "Engine/NetDriver.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
+#include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
+#include "HAL/PlatformTime.h"
+#include "HighResScreenshot.h"
+#include "Input/Events.h"
+#include "InputKeyEventArgs.h"
+#include "Math/Box2D.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Crc.h"
+#include "Misc/Guid.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+
+namespace
+{
+// Independent clients coordinate through replicated objectives and their teammate's position.
+struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
+{
+    enum class EStep { Ready, Start, Card, Collect, Rally, Door, Open, Cross, Fight,
+        Reload, Regroup, Extract, Pad, Report, Command, Done, Safe, Complete };
+    EStep Step = EStep::Ready;
+    FString Role, Folder, Shot;
+    bool bA = false, bFiring = false, bSpent = false, bReloadRequested = false;
+    bool bReloadedSinceShot = false, bRetriedEmpty = false;
+    int32 InitialAmmo = 0, ReloadAmmo = 0, Reserve = 0, Hits = 0, Kills = 0, Completed = -1, Leg = 0;
+    double Start = FPlatformTime::Seconds(), Since = Start, NextLog = 0, NextHeal = 0;
+    double Lane = 0, Aperture = 0, LastX = 0, ClearedAt = 0;
+    bool bPassedLeaf = false;
+    TWeakObjectPtr<UWorld> World;
+    TWeakObjectPtr<APlayerController> PC;
+    TWeakObjectPtr<ABHCharacter> Me, Peer;
+    TWeakObjectPtr<ABHDoor> Gate;
+    TWeakObjectPtr<ABHKeycard> Card;
+    TWeakObjectPtr<UBHHitMarkerWidget> Marker;
+    TWeakObjectPtr<ABHEnemySoldier> Target;
+    TArray<TWeakObjectPtr<ABHEnemySoldier>> Guards;
+    TArray<FVector2D> Route;
+    FKey Walking, Tap;
+    double ReleaseAt = 0;
+    double CommandStart = 0;
+    struct FKit
+    {
+        float Health, PeerHealth;
+        int32 Ammo, ReserveAmmo, Dressings, Medkits;
+        bool operator==(const FKit&) const = default;
+    } StagedKit{};
+    int32 Earned = 0;
+    FName ResultID;
+    int32 LayoutCount = 0;
+    uint64 ObjectiveFrame = 0;
+    double ObjectiveSince = 0, ScrollSince = 0;
+    enum class EScroll { Initial, PageDown, PageUp, End, Captured, Home };
+    EScroll ScrollStep = EScroll::Initial;
+    FBox2f FooterBounds = FBox2f(ForceInit);
+    FString OriginalReport;
+    float Extent = 0, PageOffset = 0, Bottom = 0;
+
+    bool Isolated()
+    {
+        const TCHAR* Args = FCommandLine::Get();
+        FGuid ID;
+        FString Suffix;
+        if (!FParse::Value(Args, TEXT("BHFirstLightRole="), Role) || (Role != TEXT("A") && Role != TEXT("B")) ||
+            !FParse::Param(Args, TEXT("game")) || !FParse::Param(Args, TEXT("unattended")) ||
+            !FParse::Param(Args, TEXT("RenderOffscreen")) || FParse::Param(Args, TEXT("NullRHI")) ||
+            !FParse::Value(Args, TEXT("BHTestSaveSlotSuffix="), Suffix) || Suffix.Len() != 39 ||
+            !Suffix.StartsWith(TEXT("Coop_")) || !Suffix.EndsWith(TEXT("_") + Role) ||
+            !FGuid::ParseExact(Suffix.Mid(5, 32), EGuidFormats::Digits, ID) || !ID.IsValid() ||
+            !FParse::Value(Args, TEXT("UserDir="), Folder) || FPaths::IsRelative(Folder)) { return false; }
+        FString Token;
+        while (FParse::Token(Args, Token, false))
+        {
+            if ((Token.StartsWith(TEXT("-BHTest")) || Token.StartsWith(TEXT("/BHTest")) || Token.StartsWith(TEXT("BHTest"))) &&
+                Token != TEXT("-BHTestSaveSlotSuffix=") + Suffix) { return false; }
+        }
+        bA = Role == TEXT("A");
+        FPaths::NormalizeDirectoryName(Folder);
+        const FString Profile = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Saved/TestUsers") / Suffix);
+        FString Saved = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir());
+        FPaths::NormalizeDirectoryName(Saved);
+        TArray<FString> Frames;
+        IFileManager::Get().FindFiles(Frames, *(Folder / TEXT("*.png")), true, false);
+        return FPaths::IsSamePath(Profile, Folder) && FPaths::IsSamePath(Saved, Profile / TEXT("Saved")) && Frames.IsEmpty();
+    }
+
+    static bool Loopback(UWorld* W)
+    {
+        if (!IsValid(W) || W->WorldType != EWorldType::Game || W->GetNetMode() != NM_Client ||
+            W->GetOutermost()->GetName() != TEXT("/Game/BrokenHorizon/Maps/L_FirstLight_Graybox")) { return false; }
+        auto* Driver = W->GetNetDriver();
+        auto* Server = IsValid(Driver) ? Driver->ServerConnection.Get() : nullptr;
+        return IsValid(Server) && Server->LowLevelGetRemoteAddress(false) == TEXT("127.0.0.1");
+    }
+
+    void Key(FKey Input, bool bDown) const
+    {
+        PC->InputKey(FInputKeyEventArgs::CreateSimulated(Input, bDown ? IE_Pressed : IE_Released,
+            bDown ? 1.f : 0.f, -1, FInputDeviceId::CreateFromInternalId(0), false, World->GetGameViewport()->Viewport));
+    }
+
+    void Press(FKey Input)
+    {
+        Tap = Input;
+        ReleaseAt = World->GetTimeSeconds() + 0.12;
+        Key(Input, true);
+    }
+
+    void Walk(FKey Direction = FKey())
+    {
+        if (Walking == Direction) { return; }
+        if (Walking.IsValid()) { Key(Walking, false); }
+        Walking = Direction;
+        if (Walking.IsValid()) { Key(Walking, true); }
+    }
+
+    void Fire(bool bDown)
+    {
+        if (bDown) { bReloadedSinceShot = false; }
+        if (bDown != bFiring) { Key(EKeys::LeftMouseButton, bDown); bFiring = bDown; }
+    }
+
+    bool Finish(const TCHAR* Detail, bool bSuccess = false)
+    {
+        if (Marker.IsValid()) { Marker->OnHitPresentedForTest.RemoveAll(this); }
+        if (PC.IsValid() && Loopback(World.Get()) && World->GetGameViewport() && World->GetGameViewport()->Viewport)
+        {
+            Walk();
+            Fire(false);
+            if (Tap.IsValid()) { Key(Tap, false); }
+        }
+        UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s result=%s detail=%s step=%d position=%s"),
+            *Role, bSuccess ? TEXT("success") : TEXT("failure"), Detail, static_cast<int32>(Step),
+            Me.IsValid() ? *Me->GetActorLocation().ToCompactString() : TEXT("none"));
+        return false; // The runner keeps both connections alive until it receives both results.
+    }
+
+    bool Go(EStep Next, const TCHAR* Frame = nullptr)
+    {
+        Step = Next;
+        Since = World->GetTimeSeconds();
+        if (Frame)
+        {
+            Shot = Folder / Frame;
+            FScreenshotRequest::RequestScreenshot(Shot, true, false);
+        }
+        return true;
+    }
+
+    template<class T> T* Widget() const
+    {
+        TArray<UUserWidget*> Widgets;
+        UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World.Get(), Widgets, T::StaticClass(), true);
+        return Widgets.Num() == 1 && Widgets[0]->GetOwningPlayer() == PC.Get() ? Cast<T>(Widgets[0]) : nullptr;
+    }
+
+    static FString Label(const UUserWidget* Owner, FName Name)
+    {
+        const auto* Text = Owner && Owner->IsVisible() ? Cast<UTextBlock>(Owner->GetWidgetFromName(Name)) : nullptr;
+        return Text && Text->IsVisible() ? Text->GetText().ToString() : FString();
+    }
+
+    static FBox2f Bounds(const FGeometry& Geometry)
+    {
+        return FBox2f(Geometry.GetAbsolutePositionAtCoordinates(FVector2f::ZeroVector),
+            Geometry.GetAbsolutePositionAtCoordinates(FVector2f(1, 1)));
+    }
+
+    FBox2f ScreenBounds() const
+    {
+        auto Geometry = UWidgetLayoutLibrary::GetPlayerScreenWidgetGeometry(PC.Get());
+        if (Geometry.GetLocalSize().Y <= 0) { Geometry = UWidgetLayoutLibrary::GetViewportWidgetGeometry(World.Get()); }
+        return Bounds(Geometry);
+    }
+
+    static FBox2f TextBounds(const UTextBlock& Text)
+    {
+        const auto& Geometry = Text.GetTickSpaceGeometry();
+        FVector2f Size = Geometry.GetLocalSize();
+        // Fixed canvas slots may be smaller than the wrapped lines painted into them.
+        Size.Y = FMath::Max(Size.Y, static_cast<float>(Text.GetDesiredSize().Y));
+        return FBox2f(Geometry.LocalToAbsolute(FVector2f::ZeroVector), Geometry.LocalToAbsolute(Size));
+    }
+
+    bool ObjectiveFits(bool bLastAttempt)
+    {
+        auto* Hud = Widget<UBHObjectiveWidget>();
+        const auto* Text = Hud ? Cast<UTextBlock>(Hud->GetWidgetFromName(TEXT("ObjectiveText"))) : nullptr;
+        if (!Text || !Hud->WidgetTree || !Hud->IsVisible() || !Text->IsVisible()) { return false; }
+        const FBox2f Lines = TextBounds(*Text);
+        bool bContained = false;
+        float PanelBottom = 0;
+        Hud->WidgetTree->ForEachWidget([&](UWidget* Child)
+        {
+            const auto* Panel = Cast<UBorder>(Child);
+            if (!Panel || !Panel->IsVisible() || Panel->GetBrushColor().A <= 0) { return; }
+            const FBox2f PanelBounds = Bounds(Panel->GetTickSpaceGeometry());
+            PanelBottom = FMath::Max(PanelBottom, PanelBounds.Max.Y);
+            bContained |= PanelBounds.ExpandBy(2.f).IsInside(Lines);
+        });
+        bContained &= Lines.GetArea() > 0 && ScreenBounds().ExpandBy(2.f).IsInside(Lines);
+        if (bContained || bLastAttempt)
+        {
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=objective_layout completed=%d bottom=%.1f panel=%.1f contained=%d"),
+                *Role, Completed, Lines.Max.Y, PanelBottom, bContained);
+        }
+        return bContained;
+    }
+
+    bool Prompt(AActor* Subject, bool bCheckBounds = false) const
+    {
+        if (!IsValid(Subject) || !Subject->GetClass()->ImplementsInterface(UBHInteractable::StaticClass())) { return false; }
+        const auto* Door = Cast<ABHDoor>(Subject);
+        const FText Action = Door && Door->CanBeBreached() && Door->CanUnlockWithKeycard(*Me.Get())
+            ? NSLOCTEXT("BrokenHorizon", "KeycardOpenDoorPrompt", "Press [F] to use keycard")
+            : IBHInteractable::Execute_GetInteractionText(Subject);
+        const auto* Settings = World->GetGameInstance()->GetSubsystem<UBHUserSettingsSubsystem>();
+        const auto* PromptWidget = Widget<UBHInteractionPromptWidget>();
+        const FString Actual = Label(PromptWidget, TEXT("NativeInteractionPromptText"));
+        if (Actual.IsEmpty() || Actual != (Settings ? Settings->ResolveLegacyInputPrompts(Action) : Action).ToString()) { return false; }
+        if (!bCheckBounds) { return true; }
+        const auto* Text = Cast<UTextBlock>(PromptWidget->GetWidgetFromName(TEXT("NativeInteractionPromptText")));
+        if (!Text) { return false; }
+        const FBox2f Screen = ScreenBounds(), Line = TextBounds(*Text);
+        const float Height = FMath::Max(1.f, Screen.GetSize().Y);
+        const float Top = (Line.Min.Y - Screen.Min.Y) / Height;
+        const float Base = (Line.Max.Y - Screen.Min.Y) / Height;
+        const bool bBelow = Line.GetArea() > 0 && Top > 0.5f && Base < 0.77f && Screen.IsInside(Line);
+        UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=prompt_layout top=%.3f bottom=%.3f below=%d"),
+            *Role, Top, Base, bBelow);
+        return bBelow;
+    }
+
+    bool ObserveObjective()
+    {
+        const FName Order[] = {BHObjectiveIds::FindRedKeycard, BHObjectiveIds::UnlockSecurityDoor,
+            BHObjectiveIds::EliminateGuard, BHObjectiveIds::ReachExtraction, NAME_None};
+        const auto IDs = Me->GetCompletedObjectiveIDs();
+        const int32 Count = IDs.Num();
+        if (Count == Completed) { return true; }
+        if (Count != Completed + 1 || Count > 4 || Me->GetCurrentObjectiveID() != Order[Count]) { return false; }
+        for (int32 Index = 0; Index < Count; ++Index) { if (!IDs.Contains(Order[Index])) { return false; } }
+        if (Count > 0 && !Me->HasKeycard(TEXT("RedKeycard"))) { return false; }
+        if (Count < 4)
+        {
+            const auto* Objective = Me->FindComponentByClass<UBHObjectiveComponent>();
+            const auto Text = Label(Widget<UBHObjectiveWidget>(), TEXT("ObjectiveText"));
+            if (!Objective || Text.IsEmpty() || Objective->GetCurrentObjectiveText().IsEmpty() ||
+                !Text.Contains(Objective->GetCurrentObjectiveText().ToString())) { return false; }
+        }
+        Completed = Count;
+        ObjectiveFrame = GFrameCounter;
+        ObjectiveSince = World->GetTimeSeconds();
+        UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=objective current=%s completed=%d"),
+            *Role, *Order[Count].ToString(), Count);
+        return true;
+    }
+
+    void HitPresented(bool bLethal)
+    {
+        if (Step == EStep::Fight && Marker.IsValid() && Marker->IsVisible())
+        {
+            ++Hits;
+            if (bLethal) { ++Kills; }
+        }
+    }
+
+    bool Begin()
+    {
+        for (const FWorldContext& Context : GEngine->GetWorldContexts())
+        {
+            if (Loopback(Context.World())) { World = Context.World(); break; }
+        }
+        if (!Loopback(World.Get()) || !World->HasBegunPlay() || !World->GetGameViewport() || !World->GetGameViewport()->Viewport) { return true; }
+        PC = World->GetFirstPlayerController();
+        Me = PC.IsValid() ? Cast<ABHCharacter>(PC->GetPawn()) : nullptr;
+        const auto* State = World->GetGameState<ABHWarGameState>();
+        const bool bSample = World->GetTimeSeconds() >= NextLog;
+        if (bSample)
+        {
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=joining players=%d pawn=%s objective=%s hud=%d"),
+                *Role, State ? State->PlayerArray.Num() : 0, *GetNameSafe(Me.Get()),
+                Me.IsValid() ? *Me->GetCurrentObjectiveID().ToString() : TEXT("none"),
+                PC.IsValid() && !Label(Widget<UBHObjectiveWidget>(), TEXT("ObjectiveText")).IsEmpty());
+            NextLog = World->GetTimeSeconds() + 3;
+        }
+        if (!Me.IsValid() || !Me->IsLocallyControlled() || !Me->GetPlayerState() || !State || State->PlayerArray.Num() != 2 ||
+            State->GetWarStateRevision() <= 0 || !Me->GetCharacterMovement()->IsMovingOnGround() ||
+            PC->IsMoveInputIgnored() || PC->IsLookInputIgnored() || !IsValid(Me->GetWeaponComponent())) { return true; }
+        for (TActorIterator<ABHCharacter> It(World.Get()); It; ++It)
+        {
+            if (*It != Me.Get() && It->GetPlayerState()) { Peer = *It; }
+        }
+        if (!Peer.IsValid() || !ObserveObjective() || Completed != 0) { return true; }
+        for (TActorIterator<ABHKeycard> It(World.Get()); It; ++It)
+        {
+            if (It->GetPersistenceID() == TEXT("FirstLightRedKeycard")) { Card = *It; }
+        }
+        for (TActorIterator<ABHDoor> It(World.Get()); It; ++It)
+        {
+            if (It->GetPersistenceID() == TEXT("FirstLightSecurityDoor")) { Gate = *It; }
+        }
+        Marker = Widget<UBHHitMarkerWidget>();
+        if (!Marker.IsValid() || !Card.IsValid() || !Gate.IsValid() || Gate->IsUnlocked()) { return true; }
+
+        Guards.Reset();
+        int32 Placed = 0, Inactive = 0, Active = 0;
+        for (TActorIterator<ABHEnemySoldier> It(World.Get()); It; ++It)
+        {
+            if (It->ActorHasTag(TEXT("BH_Auto_AttackA_Garrison")))
+            {
+                ++Placed;
+                if (!It->IsDead() && !It->IsOperationGarrisonActive() && It->IsHidden() &&
+                    !It->GetActorEnableCollision() && !It->CanBeDamaged() && !It->IsHostileTo(Me.Get())) { ++Inactive; }
+            }
+            if (It->IsDead() || !It->IsHostileTo(Me.Get())) { continue; }
+            ++Active;
+            if (It->IsFirstLightRouteGuard() && !It->IsHidden() && It->CanBeDamaged() && It->GetActorEnableCollision())
+            {
+                Guards.Add(*It);
+            }
+        }
+        if (Guards.Num() != 3 || Active != 3 || Placed != 5 || Inactive != 5)
+        {
+            if (bSample)
+            {
+                UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=guards active=%d tutorial=%d placed=%d inactive=%d"),
+                    *Role, Active, Guards.Num(), Placed, Inactive);
+            }
+            return true;
+        }
+        const FBox Opening = Gate->GetComponentsBoundingBox(false);
+        if (!Opening.IsValid || Opening.GetSize().Y <= 0) { return Finish(TEXT("invalid_aperture")); }
+        Lane = Opening.GetCenter().Y;
+        Aperture = Opening.GetExtent().Y;
+        Marker->OnHitPresentedForTest.AddSP(AsShared(), &FFirstLightCoopProbe::HitPresented);
+        UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=ready players=2 guards=%d inactive=%d id=%d position=%s lane=%.1f"),
+            *Role, Guards.Num(), Inactive, Me->GetPlayerState()->GetPlayerId(), *Me->GetActorLocation().ToCompactString(), Lane);
+        return Go(EStep::Start, TEXT("Start.png"));
+    }
+
+    bool Turn(const FRotator& Error) const
+    {
+        PC->AddYawInput(0.4f * FMath::Clamp(Error.Yaw, -12.0, 12.0));
+        PC->AddPitchInput(-0.4f * FMath::Clamp(Error.Pitch, -12.0, 12.0));
+        return FMath::Abs(Error.Yaw) < 1.5 && FMath::Abs(Error.Pitch) < 1.5;
+    }
+
+    // Keep the compass aligned while walking. Settle at corners before changing axes.
+    bool Move(const FVector2D& Goal, double Tolerance = 28.0)
+    {
+        const auto Delta = Goal - FVector2D(Me->GetActorLocation());
+        const auto Velocity = Me->GetVelocity();
+        if (Delta.GetAbsMax() <= Tolerance || !Turn((FRotator::ZeroRotator - PC->GetControlRotation()).GetNormalized()))
+        {
+            Walk();
+            return Delta.GetAbsMax() <= Tolerance && Velocity.SizeSquared2D() < 4 && Me->GetCharacterMovement()->IsMovingOnGround();
+        }
+        const bool bForward = FMath::Abs(Delta.X) > FMath::Abs(Delta.Y);
+        const double Gap = bForward ? Delta.X : Delta.Y;
+        const double Speed = bForward ? Velocity.X : Velocity.Y;
+        if (Speed * Gap > 0 && FMath::Abs(Gap) < Tolerance + FMath::Abs(Speed) * 0.05) { Walk(); }
+        else { Walk(bForward ? (Gap > 0 ? EKeys::W : EKeys::S) : (Gap > 0 ? EKeys::D : EKeys::A)); }
+        return false;
+    }
+
+    bool Follow()
+    {
+        if (!Route.IsValidIndex(Leg)) { return true; }
+        if (Move(Route[Leg])) { ++Leg; }
+        return false;
+    }
+
+    ABHEnemySoldier* Sight(FRotator& Error) const
+    {
+        FVector Eye;
+        FRotator View;
+        PC->GetPlayerViewPoint(Eye, View);
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(BHCoopSight), true, Me.Get());
+        const auto* Rifle = Me->GetWeaponComponent()->GetEquippedRifle();
+        if (IsValid(Rifle)) { Query.AddIgnoredActor(Rifle); }
+        ABHEnemySoldier* Best = nullptr;
+        double Range = BIG_NUMBER;
+        for (const auto& Ref : Guards)
+        {
+            auto* Guard = Ref.Get();
+            if (!Guard || Guard->IsDead() || !Guard->IsHostileTo(Me.Get())) { continue; }
+            const FVector Body = Guard->GetActorLocation();
+            const FVector Ally = Peer->GetActorLocation() + Peer->GetVelocity() * 0.12;
+            const FVector Direction = (Body - Eye).GetSafeNormal2D();
+            const double Along = FVector::DotProduct(Ally - Eye, Direction);
+            if (Along > 0 && Along < FVector::Dist2D(Eye, Body) + 80 &&
+                FVector::Dist2D(Ally, Eye + Direction * Along) < 90 + 0.06 * Along) { continue; }
+            for (double Z : {30.0, 55.0, 0.0})
+            {
+                const FVector Aim = Body + FVector(0, 0, Z) - Eye;
+                FHitResult Hit;
+                World->LineTraceSingleByChannel(Hit, Eye, Eye + Aim + Aim.GetSafeNormal() * 45, ECC_Visibility, Query);
+                if (Hit.GetActor() != Guard) { continue; }
+                if (Target.Get() == Guard || Aim.SizeSquared() < Range)
+                {
+                    Error = (Aim.Rotation() - View).GetNormalized();
+                    if (Target.Get() == Guard) { return Guard; }
+                    Best = Guard;
+                    Range = Aim.SizeSquared();
+                }
+                break;
+            }
+        }
+        return Best;
+    }
+
+    bool Fight(double Now, const UBHWeaponComponent& Weapon)
+    {
+        const int32 Magazine = Weapon.GetMagazineAmmo();
+        if (!bSpent && Magazine < InitialAmmo)
+        {
+            bSpent = true;
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=fire before=%d after=%d hits=%d"),
+                *Role, InitialAmmo, Magazine, Hits);
+            Go(EStep::Fight, TEXT("Combat.png"));
+        }
+        if (Completed == 3)
+        {
+            if (ClearedAt == 0) { ClearedAt = Now; }
+            Fire(false);
+            Walk();
+            const auto* Injury = Me->GetInjuryComponent();
+            if (Tap.IsValid() || Weapon.IsReloading() || Injury->IsMedkitTreatmentActive() || Now < NextHeal) { return true; }
+            const bool bDress = Injury->IsBleeding() && Injury->GetFieldDressingCount() > 0;
+            if (bDress || (Me->GetHealthComponent()->GetHealthPercentage() < 0.75f && Injury->GetMedkitCount() > 0))
+            {
+                Press(bDress ? EKeys::H : EKeys::J);
+                NextHeal = Now + 1.0;
+                UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=treat input=%s hp=%.1f"),
+                    *Role, *Tap.ToString(), Me->GetHealthComponent()->GetCurrentHealth());
+                return true;
+            }
+            if (!bSpent || Hits == 0) { return Now - ClearedAt < 2.0 || Finish(TEXT("no_confirmed_local_hit")); }
+            for (const auto& Ref : Guards) { if (Ref.IsValid() && !Ref->IsDead()) { return true; } }
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=cleared guards=0 hits=%d lethal=%d"), *Role, Hits, Kills);
+            return Go(EStep::Reload);
+        }
+        if (Weapon.IsReloading() || Magazine <= 0)
+        {
+            Fire(false);
+            // Recheck after release reconciles any shots that only the local client predicted.
+            return Weapon.GetMagazineAmmo() > 0 || Go(EStep::Reload);
+        }
+        // B steps clear for A, who can engage directly down the road.
+        if (!bA && Leg == 0 && Me->GetActorLocation().Y > -150.0)
+        {
+            Follow();
+            return true;
+        }
+        FRotator Error = FRotator::ZeroRotator;
+        auto* Visible = Sight(Error);
+        if (Visible)
+        {
+            Walk();
+            const bool bAimed = Turn(Error);
+            // Since resets at the first observed shot. Cover A's entry with a short opening burst.
+            const bool bCoverPause = !bA && bSpent && Hits >= 2 && Now - Since < 0.85;
+            Fire(!bCoverPause && bAimed && (!bFiring || Target.Get() == Visible));
+            Target = Visible;
+            return true;
+        }
+        Fire(false);
+        Target.Reset();
+        if (Now >= NextHeal && !Tap.IsValid() && Me->GetInjuryComponent()->IsBleeding() &&
+            Me->GetInjuryComponent()->GetFieldDressingCount() > 0)
+        {
+            Press(EKeys::H);
+            NextHeal = Now + 2;
+        }
+        if (Follow()) { Leg = Route.Num() - 2; }
+        return true;
+    }
+
+    bool FirstTurn() const
+    {
+        const auto* War = World->GetGameInstance()->GetSubsystem<UBHWarSubsystem>();
+        const auto* State = World->GetGameState<ABHWarGameState>();
+        return War && State && War->GetTurnNumber() == 1 && State->GetReplicatedWarTurn() == 1;
+    }
+
+    bool AtShelter() const
+    {
+        const auto Staged = [](const ABHCharacter* Pawn)
+        {
+            const FVector Position = Pawn->GetActorLocation();
+            return FMath::Abs(Position.X) < 450 && FMath::Abs(Position.Y) < 330 &&
+                Pawn->GetPlayerState() && !Pawn->IsPlayerIncapacitated() && !Pawn->GetHealthComponent()->IsDead() &&
+                Pawn->GetHealthComponent()->GetCurrentHealth() > 0;
+        };
+        const double Separation = Me->GetCapsuleComponent()->GetScaledCapsuleRadius() +
+            Peer->GetCapsuleComponent()->GetScaledCapsuleRadius();
+        return Staged(Me.Get()) && Staged(Peer.Get()) && Me->GetPlayerState() != Peer->GetPlayerState() &&
+            FVector::Dist2D(Me->GetActorLocation(), Peer->GetActorLocation()) + 1.0 >= Separation;
+    }
+
+    FKit ReadKit() const
+    {
+        const auto* Weapon = Me->GetWeaponComponent();
+        const auto* Injury = Me->GetInjuryComponent();
+        return {Me->GetHealthComponent()->GetCurrentHealth(), Peer->GetHealthComponent()->GetCurrentHealth(),
+            Weapon->GetMagazineAmmo(), Weapon->GetReserveAmmo(), Injury->GetFieldDressingCount(), Injury->GetMedkitCount()};
+    }
+
+    void LogStaging(const TCHAR* Phase) const
+    {
+        const FKit Kit = ReadKit();
+        const auto* War = World->GetGameInstance()->GetSubsystem<UBHWarSubsystem>();
+        const auto Progress = War->GetCampaignProgression();
+        UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=%s hp=%.2f ammo=%d reserve=%d dressings=%d medkits=%d peer_hp=%.2f position=%s peer=%s score=%d merit=%d priority=%s type=%d elapsed=%.2f"),
+            *Role, Phase, Kit.Health, Kit.Ammo, Kit.ReserveAmmo, Kit.Dressings, Kit.Medkits, Kit.PeerHealth,
+            *Me->GetActorLocation().ToCompactString(), *Peer->GetActorLocation().ToCompactString(), Progress.LastAfterAction.TotalScore,
+            Progress.CampaignMerit, *War->GetPrioritySectorID().ToString(), static_cast<int32>(War->GetPriorityType()),
+            CommandStart > 0 ? FPlatformTime::Seconds() - CommandStart : 0.0);
+    }
+
+    bool CheckResult(const UBHWarSubsystem& War, const FString* ReportText = nullptr) const
+    {
+        const auto Progress = War.GetCampaignProgression();
+        const auto& Last = Progress.LastAfterAction;
+        if (!FirstTurn() || Progress.CompletedOperations != 1 || Progress.SuccessfulOperations != 1 ||
+            Last.OperationID.IsNone() || Last.SectorID != TEXT("KoronaCrossroads") || Last.OperationType != EBHWarPriorityType::Attack ||
+            !Last.bSucceeded || Last.EnemyCasualties != 3 || Last.TotalScore <= 0 || Progress.CampaignMerit != Last.TotalScore) { return false; }
+        if (!ReportText) { return Last.OperationID == ResultID && Last.TotalScore == Earned; }
+        TArray<FString> Words;
+        ReportText->ParseIntoArrayWS(Words);
+        const FString Body = FString::Join(Words, TEXT(" "));
+        return Body.Contains(TEXT("MISSION COMPLETE")) && Body.Contains(TEXT("AFTER ACTION")) &&
+            Body.Contains(TEXT("HOSTILE LOSSES 3 //")) && Body.Contains(TEXT("WAR TURN 1 //")) &&
+            Body.Contains(FString::Printf(TEXT("SCORE +%d // MERIT %d "), Last.TotalScore, Progress.CampaignMerit));
+    }
+
+    bool ScrollReport(const UBHMissionCompleteWidget& Report, double Now)
+    {
+        // Slate applies the requested scroll offset during layout. Sample the painted text on a later frame.
+        if (Now - ScrollSince < 0.35) { return true; }
+        const auto* Scroll = Cast<UScrollBox>(Report.GetWidgetFromName(TEXT("NativeDebriefScroll")));
+        const auto* Text = Cast<UTextBlock>(Report.GetWidgetFromName(TEXT("MissionCompleteText")));
+        const auto* Footer = Cast<UTextBlock>(Report.GetWidgetFromName(TEXT("NativeDebriefContinue")));
+        if (!Scroll || !Scroll->IsVisible() || !Footer || !Footer->IsVisible() || Footer->GetText().IsEmpty() ||
+            !Text || !Text->IsVisible() || Text->GetText().ToString() != OriginalReport ||
+            Me->GetMissionCompleteMessage().ToString() != OriginalReport) { return Finish(TEXT("report_changed")); }
+        const FBox2f Panel = Bounds(Scroll->GetTickSpaceGeometry()), Body = TextBounds(*Text), Hint = TextBounds(*Footer);
+        const float Offset = Scroll->GetScrollOffset(), MaxOffset = Scroll->GetScrollOffsetOfEnd();
+        if (ScrollStep == EScroll::Initial) { FooterBounds = Hint; Extent = MaxOffset; }
+        if (Body.GetArea() <= 0 || Panel.GetArea() <= 0 || Hint.GetArea() <= 0 || Hint.Min.Y < Panel.Max.Y - 1.f ||
+            !ScreenBounds().ExpandBy(2.f).IsInside(Hint) || !Hint.Min.Equals(FooterBounds.Min, 1.f) ||
+            !Hint.Max.Equals(FooterBounds.Max, 1.f) || !FMath::IsNearlyEqual(MaxOffset, Extent, 1.f))
+        {
+            return Finish(TEXT("report_layout"));
+        }
+
+        auto PressSlate = [](const FKey& Button, uint32 Code, uint32 Character = 0)
+        {
+            const FKeyEvent Input(Button, FModifierKeysState(), 0u, false, Code, Character);
+            const bool bDown = FSlateApplication::Get().ProcessKeyDownEvent(Input);
+            FSlateApplication::Get().ProcessKeyUpEvent(Input);
+            return bDown;
+        };
+        auto ScrollKey = [&](EScroll Next, const FKey& Button, uint32 Code)
+        {
+            ScrollStep = Next;
+            ScrollSince = Now;
+            return PressSlate(Button, Code) || Finish(TEXT("scroll_unhandled"));
+        };
+        const bool bTop = FMath::Abs(Offset) <= 1.f && Body.Min.Y >= Panel.Min.Y - 2.f;
+        switch (ScrollStep)
+        {
+        case EScroll::Initial:
+            if (!bTop) { return Finish(TEXT("report_start")); }
+            if (Extent > 1.f) { return ScrollKey(EScroll::PageDown, EKeys::PageDown, 34); }
+            if (!Panel.ExpandBy(2.f).IsInside(Body)) { return Finish(TEXT("report_overflow")); }
+            break;
+        case EScroll::PageDown:
+            if (Offset <= 0 || Body.Min.Y >= Panel.Min.Y) { return Finish(TEXT("report_page_down")); }
+            PageOffset = Offset;
+            return ScrollKey(EScroll::PageUp, EKeys::PageUp, 33);
+        case EScroll::PageUp:
+            if (Offset >= PageOffset || !bTop) { return Finish(TEXT("report_page_up")); }
+            return ScrollKey(EScroll::End, EKeys::End, 35);
+        case EScroll::End:
+            if (!FMath::IsNearlyEqual(Offset, Extent, 1.f) || Body.Max.Y > Panel.Max.Y + 2.f ||
+                Body.Min.Y >= Panel.Min.Y) { return Finish(TEXT("report_end")); }
+            Bottom = Offset;
+            ScrollStep = EScroll::Captured;
+            return Go(EStep::Command, TEXT("DebriefEnd.png"));
+        case EScroll::Captured:
+            return ScrollKey(EScroll::Home, EKeys::Home, 36);
+        case EScroll::Home:
+            if (!bTop) { return Finish(TEXT("report_home")); }
+            break;
+        }
+        UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=scroll extent=%.2f exercised=%d bottom=%.2f top=%.2f footer=1 focus=1"),
+            *Role, Extent, Extent > 1.f, Bottom, Offset);
+        if (!PressSlate(bA ? EKeys::Enter : EKeys::M, bA ? 13 : 77, bA ? 13 : 77)) { return Finish(TEXT("continue_unhandled")); }
+        return Go(EStep::Done);
+    }
+
+    bool Poll()
+    {
+        if (FPlatformTime::Seconds() - Start > 165) { return Finish(TEXT("deadline")); }
+        if (Step == EStep::Ready)
+        {
+            if (FPlatformTime::Seconds() - Start > 60) { return Finish(TEXT("client_not_ready")); }
+            return Begin();
+        }
+        if (!Loopback(World.Get()) || !PC.IsValid() || !Me.IsValid() || !Peer.IsValid() || !Gate.IsValid() ||
+            PC->GetPawn() != Me.Get() || !Me->IsLocallyControlled() || !World->GetGameViewport() ||
+            !World->GetGameViewport()->Viewport || !IsValid(Me->GetInjuryComponent()) ||
+            !IsValid(Me->GetWeaponComponent()) || !IsValid(Me->GetHealthComponent())) { return Finish(TEXT("connection_or_player_lost")); }
+        const auto* War = World->GetGameInstance()->GetSubsystem<UBHWarSubsystem>();
+        if (!IsValid(War) || !IsValid(Peer->GetHealthComponent())) { return Finish(TEXT("missing_peer_or_campaign")); }
+        if (Me->GetHealthComponent()->IsDead() || Peer->GetHealthComponent()->IsDead() || Me->IsMissionFailed() ||
+            Me->IsPlayerIncapacitated() || Peer->IsPlayerIncapacitated()) { return Finish(TEXT("casualty_or_failure")); }
+        if (Step >= EStep::Command && (!AtShelter() || !(ReadKit() == StagedKit) || !CheckResult(*War)))
+        {
+            LogStaging(TEXT("staging_mismatch"));
+            return Finish(TEXT("staging_changed"));
+        }
+        const double Now = World->GetTimeSeconds();
+        const double Elapsed = Now - Since;
+        const FVector Here = Me->GetActorLocation();
+        const FVector Other = Peer->GetActorLocation();
+        const auto* Weapon = Me->GetWeaponComponent();
+        const double Side = bA ? 1.0 : -1.0;
+        if (Tap.IsValid() && Now >= ReleaseAt) { Key(Tap, false); Tap = FKey(); }
+        if (Now >= NextLog)
+        {
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=position step=%d leg=%d x=%.1f y=%.1f peer=%s hp=%.1f ammo=%d hits=%d objective=%s"),
+                *Role, static_cast<int32>(Step), Leg, Here.X, Here.Y, *Other.ToCompactString(),
+                Me->GetHealthComponent()->GetCurrentHealth(), Weapon->GetMagazineAmmo(), Hits, *Me->GetCurrentObjectiveID().ToString());
+            if (Step >= EStep::Report)
+            {
+                const auto* Report = Widget<UBHMissionCompleteWidget>();
+                const FString Body = Label(Report, TEXT("MissionCompleteText"));
+                const auto Progress = War->GetCampaignProgression();
+                UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=pending shelter=%d report=%d focus=%d matches=%d completed=%d won=%d losses=%d score=%d merit=%d turn=%d map=%d priority=%s type=%d"),
+                    *Role, AtShelter(), !Body.IsEmpty(), Report && Report->HasKeyboardFocus(), Body == Me->GetMissionCompleteMessage().ToString(),
+                    Progress.CompletedOperations, Progress.SuccessfulOperations, Progress.LastAfterAction.EnemyCasualties,
+                    Progress.LastAfterAction.TotalScore, Progress.CampaignMerit, War->GetTurnNumber(), Me->IsWarMapOpen(),
+                    *War->GetPrioritySectorID().ToString(), static_cast<int32>(War->GetPriorityType()));
+            }
+            NextLog = Now + 2;
+        }
+        const bool bWaitingForA = !bA && (Step == EStep::Start || (Step == EStep::Rally && !Route.IsValidIndex(Leg)));
+        if (Elapsed > (Step == EStep::Fight ? 45.0 : bWaitingForA ? 36.0 : 26.0)) { return Finish(TEXT("phase_timeout")); }
+        if (!Shot.IsEmpty())
+        {
+            if (FScreenshotRequest::IsScreenshotRequested() || IFileManager::Get().FileSize(*Shot) <= 0) { return true; }
+            Shot.Reset();
+        }
+        if (Step < EStep::Command && !ObserveObjective()) { return true; }
+        if (Completed > LayoutCount) { return Finish(TEXT("objective_layout_skipped")); }
+        if (Completed == LayoutCount && Completed < 4 && GFrameCounter >= ObjectiveFrame + 3 && Now - ObjectiveSince >= 0.25)
+        {
+            const bool bLastAttempt = Now - ObjectiveSince >= 1.5;
+            if (ObjectiveFits(bLastAttempt)) { ++LayoutCount; }
+            else if (bLastAttempt) { return Finish(TEXT("objective_overflow")); }
+        }
+        switch (Step)
+        {
+        case EStep::Start:
+            if (Elapsed < 0.4 || (!bA && Other.X < 650)) { return true; }
+            if (bA)
+            {
+                // The second spawn is usually beside A. Pass it before strafing; leave clearance from shelter cover at Y=-200.
+                const bool bBlocked = Other.X > Here.X && Other.X < 450 && FMath::Abs(Other.Y - Here.Y) < 68;
+                const double ExitY = bBlocked ? (Other.Y > Here.Y ? -105.0 : 105.0) : Here.Y;
+                if (bBlocked) { Route.Add({Here.X, ExitY}); }
+                Route.Append({{450, ExitY}, {450, 230}, {1220, 230}, {2030, 230}, {2030, 0}, {2300, 0}});
+                return Go(EStep::Card);
+            }
+            Route = {{0, 230}, {1220, 230}, {1220, 910}, {3890, 910}, {3890, Lane}, {3990, Lane}};
+            return Go(EStep::Rally);
+        case EStep::Card:
+            if (!Follow() || !Prompt(Card.Get())) { return true; }
+            return Go(EStep::Collect, TEXT("Keycard.png"));
+        case EStep::Collect:
+            if (Elapsed < 0.3) { return true; }
+            if (!Prompt(Card.Get(), true)) { return Finish(TEXT("card_focus_lost")); }
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=prompt target=keycard visible=1 input=F"), *Role);
+            Press(EKeys::F);
+            Route = {{2040, 0}, {2040, 900}, {3860, 900}, {3860, 355}};
+            Leg = 0;
+            return Go(EStep::Rally);
+        case EStep::Rally:
+            if ((bA && Completed < 1) || !Follow() || Completed < 1) { return true; }
+            if (bA) { return Go(EStep::Open); }
+            if (!Move({3990, Lane}, 8) || Other.X < 3750 || FMath::Abs(Other.Y - Lane) > 20) { return true; }
+            if (Gate->IsUnlocked() || !Prompt(Gate.Get())) { return true; }
+            return Go(EStep::Door, TEXT("Door.png"));
+        case EStep::Door:
+            if (Elapsed < 0.35) { return true; }
+            if (Gate->IsUnlocked() || !Prompt(Gate.Get(), true)) { return Finish(TEXT("door_focus_lost")); }
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=prompt target=door visible=1 input=F"), *Role);
+            Press(EKeys::F);
+            return Go(EStep::Open);
+        case EStep::Open:
+        {
+            FTransform Passage;
+            // Stack behind B before the unlock, then follow through as soon as the leaf swings clear.
+            if (bA && !Move({3840, Lane}, 8)) { return true; }
+            if (Completed != 2 || !Gate->GetOpenPassage(Passage) || (bA && Other.X < 4100)) { return true; }
+            LastX = Here.X;
+            Walk(EKeys::W);
+            return Go(EStep::Cross);
+        }
+        case EStep::Cross:
+            if (!Gate->IsOpen() || !Gate->IsUnlocked()) { return Finish(TEXT("door_closed")); }
+            if (LastX < Gate->GetActorLocation().X && Here.X >= Gate->GetActorLocation().X)
+            {
+                bPassedLeaf = FMath::Abs(Here.Y - Lane) + Me->GetCapsuleComponent()->GetScaledCapsuleRadius() <= Aperture;
+            }
+            LastX = Here.X;
+            if (Here.X < (bA ? 4690 : 4510)) { return true; }
+            Walk();
+            if (!bPassedLeaf || !Me->GetCharacterMovement()->IsMovingOnGround()) { return Finish(TEXT("invalid_crossing")); }
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=crossing x=%.1f y=%.1f grounded=1 open=1"), *Role, Here.X, Here.Y);
+            InitialAmmo = Weapon->GetMagazineAmmo();
+            Leg = 0;
+            Route = {{4560, Side * 685}, {7180, Side * 685}, {7180, Side * 110}, {7180, Side * 685}};
+            return Go(EStep::Fight);
+        case EStep::Fight:
+            return Fight(Now, *Weapon);
+        case EStep::Reload:
+            if (!bReloadedSinceShot && !bReloadRequested)
+            {
+                if (Elapsed < 0.4 || Tap.IsValid() || Weapon->IsFiring()) { return true; }
+                if (ClearedAt == 0 && Weapon->GetMagazineAmmo() > 0) { return Go(EStep::Fight); }
+                ReloadAmmo = Weapon->GetMagazineAmmo();
+                Reserve = Weapon->GetReserveAmmo();
+                if (!Weapon->IsReloading()) { Press(EKeys::R); }
+                bReloadRequested = true;
+                Since = Now;
+                return true;
+            }
+            if (bReloadRequested)
+            {
+                if (Weapon->IsReloading() || Tap.IsValid()) { return true; }
+                const int32 After = Weapon->GetMagazineAmmo(), Remaining = Weapon->GetReserveAmmo();
+                if (After == ReloadAmmo && Remaining == Reserve)
+                {
+                    if (Elapsed < 4) { return true; }
+                    if (!bRetriedEmpty && ReloadAmmo == 0 && Reserve > 0)
+                    {
+                        // Damage can interrupt a real empty reload. Retry once, outside the double-tap window.
+                        bRetriedEmpty = true;
+                        bReloadRequested = false;
+                        return Go(EStep::Reload);
+                    }
+                }
+                const bool bEmergency = Weapon->GetReloadType() == EBHReloadType::Emergency;
+                const bool bBalanced = After > ReloadAmmo && Remaining < Reserve && After + Remaining == ReloadAmmo + Reserve &&
+                    bEmergency == (ReloadAmmo == 0);
+                UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=%s before=%d after=%d reserve_before=%d reserve_after=%d emergency=%d"),
+                    *Role, bBalanced ? TEXT("reload") : TEXT("invalid_reload"), ReloadAmmo, After, Reserve, Remaining, bEmergency);
+                if (!bBalanced) { return Finish(TEXT("invalid_reload")); }
+                bReloadRequested = false;
+                bReloadedSinceShot = true;
+                if (ClearedAt == 0) { return Go(EStep::Fight); }
+            }
+            // The compound is closed on the east. Double back to its west edge, then round the outer wall and pad.
+            Leg = 0;
+            Route.Reset();
+            if (Here.X > 6800) { Route.Add({7180, Side * 685}); }
+            if (Here.X > 4630) { Route.Add({4560, Here.X > 5100 ? Side * 685 : Here.Y}); }
+            Route.Append({{4560, Side * 1110}, {6800, Side * 1110}});
+            return Go(EStep::Regroup);
+        case EStep::Regroup:
+            if (!Follow() || Other.X < 6700 || FMath::Abs(Other.Y) < 980) { return true; }
+            // Both are behind the compound walls. Round the pad together to limit exposure to the armored threat.
+            Leg = 0;
+            Route = {{8590, Side * 1110}, {8590, Side * 135}};
+            return Go(EStep::Extract);
+        case EStep::Extract:
+            if (!Follow() || !Turn((FRotator(0, 180, 0) - PC->GetControlRotation()).GetNormalized()) ||
+                Other.X < 8320 || FMath::Abs(Other.Y) > 190) { return true; }
+            if (Completed != 3 || !Me->GetCharacterMovement()->IsMovingOnGround()) { return Finish(TEXT("invalid_pad")); }
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=pad x=%.1f y=%.1f peer=%s grounded=1"), *Role, Here.X, Here.Y, *Other.ToCompactString());
+            return Go(EStep::Pad, TEXT("Extraction.png"));
+        case EStep::Pad:
+            if (Elapsed < 0.65) { return true; }
+            if (Completed < 4 && Here.X > 8000) { Walk(EKeys::W); return true; }
+            Walk();
+            return Go(EStep::Report);
+        case EStep::Report:
+        {
+            const auto* Report = Widget<UBHMissionCompleteWidget>();
+            const FString Text = Label(Report, TEXT("MissionCompleteText"));
+            const auto* Hud = Widget<UBHObjectiveWidget>();
+            if (Completed != 4 || !Me->IsMissionComplete() || !Report || !Report->HasKeyboardFocus() ||
+                !PC->IsMoveInputIgnored() || !PC->IsLookInputIgnored() || (Hud && Hud->IsVisible()) ||
+                Text != Me->GetMissionCompleteMessage().ToString() || !AtShelter() || !CheckResult(*War, &Text)) { return true; }
+            StagedKit = ReadKit();
+            OriginalReport = Text;
+            const auto Last = War->GetCampaignProgression().LastAfterAction;
+            Earned = Last.TotalScore;
+            ResultID = Last.OperationID;
+            LogStaging(TEXT("staging"));
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=debrief turn=1 hash=%08X completed=4"),
+                *Role, FCrc::StrCrc32(*Text));
+            return Go(EStep::Command, TEXT("Debrief.png"));
+        }
+        case EStep::Command:
+        {
+            if (Elapsed < 1.0) { return true; }
+            const auto* Report = Widget<UBHMissionCompleteWidget>();
+            if (!Report || !Report->HasKeyboardFocus() || !FirstTurn()) { return Finish(TEXT("lost_debrief")); }
+            return ScrollReport(*Report, Now);
+        }
+        case EStep::Done:
+        case EStep::Safe:
+        {
+            const auto* Map = Widget<UBHWarMapWidget>();
+            if (!Map || !Map->IsVisible() || !Map->HasKeyboardFocus() || !Me->IsWarMapOpen() ||
+                Widget<UBHMissionCompleteWidget>() || War->GetPrioritySectorID() != TEXT("KoronaCrossroads") ||
+                War->GetPriorityType() != EBHWarPriorityType::Defend || War->HasCommittedOperation())
+            {
+                return Step == EStep::Done || Finish(TEXT("command_changed"));
+            }
+            if (Step == EStep::Done)
+            {
+                CommandStart = FPlatformTime::Seconds();
+                return Go(EStep::Safe);
+            }
+            if (Elapsed < 5.1 || FPlatformTime::Seconds() - CommandStart < 5.1) { return true; }
+            LogStaging(TEXT("safe"));
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=command turn=1 key=%s"),
+                *Role, bA ? TEXT("Enter") : TEXT("M"));
+            return Go(EStep::Complete, TEXT("Command.png"));
+        }
+        case EStep::Complete:
+            return FirstTurn() ? Finish(TEXT("first_light_coop"), true) : Finish(TEXT("command_turn_changed"));
+        default: return Finish(TEXT("invalid_step"));
+        }
+    }
+};
+
+FAutoConsoleCommand GFirstLightCoopProbe(TEXT("BH.TestFirstLightCoop"),
+    TEXT("Exercise First Light from a rendered isolated loopback client."),
+    FConsoleCommandDelegate::CreateLambda([]()
+    {
+        const auto Probe = MakeShared<FFirstLightCoopProbe>();
+        if (!Probe->Isolated())
+        {
+            UE_LOG(LogTemp, Error, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s result=failure detail=unsafe_fixture"), *Probe->Role);
+            return;
+        }
+        FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Probe](float) { return Probe->Poll(); }));
+    }));
+}
+#endif

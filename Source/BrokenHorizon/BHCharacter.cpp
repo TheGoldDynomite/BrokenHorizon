@@ -98,12 +98,11 @@ void AttachInteractionPrompt(UBHInteractionPromptWidget& Prompt)
     // Leave the upper half free for compound orders and the bottom for
     // subtitles, ammunition and injury information.
     const UWorld* World = Prompt.GetWorld();
-    const bool bSoloFirstLight = IsValid(World) && World->GetNetMode() == NM_Standalone &&
-        World->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox"));
+    const bool bFirstLight = IsValid(World) && World->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox"));
     Prompt.SetAlignmentInViewport(FVector2D(0.5f, 0.5f));
     Prompt.SetPositionInViewport(FVector2D::ZeroVector, false);
     Prompt.SetDesiredSizeInViewport(FVector2D(760.0f, 96.0f));
-    Prompt.SetAnchorsInViewport(FAnchors(0.5f, bSoloFirstLight ? 0.65f : 0.42f));
+    Prompt.SetAnchorsInViewport(FAnchors(0.5f, bFirstLight ? 0.65f : 0.42f));
     Prompt.AddToViewport(60);
     Prompt.SetVisibility(ESlateVisibility::Collapsed);
 }
@@ -485,7 +484,10 @@ void ABHCharacter::BeginPlay()
 {
     Super::BeginPlay();
 
-    ABHFirstLightShelter::PrepareCorridor(*this);
+    if (GetNetMode() == NM_Standalone)
+    {
+        ABHFirstLightShelter::PrepareCorridor(*this);
+    }
 
     TacticalFlashlightBattery = FMath::Clamp(
         TacticalFlashlightBattery,
@@ -1302,6 +1304,13 @@ void ABHCharacter::SetupPlayerInputComponent(
 {
     Super::SetupPlayerInputComponent(PlayerInputComponent);
 
+    // A remote pawn can begin play before the client knows who possesses it.
+    // Set up the non-replicating First Light scenery once local input is ready.
+    if (GetNetMode() != NM_Standalone)
+    {
+        ABHFirstLightShelter::PrepareCorridor(*this);
+    }
+
     EnsureRuntimeInputActions();
     RefreshPlayerInputMappings();
 
@@ -1770,6 +1779,12 @@ void ABHCharacter::SetupPlayerInputComponent(
             this,
             &ABHCharacter::UseMedkit
         );
+    }
+
+    // The report can replicate before a joining client possesses its pawn.
+    if (!HasAuthority() && (IsMissionComplete() || IsMissionFailed()))
+    {
+        RefreshReplicatedMissionPresentation();
     }
 }
 
@@ -8609,6 +8624,16 @@ bool ABHCharacter::CompleteSharedObjective(FName ObjectiveID)
         return false;
     }
 
+    // First Light has one campaign result but a separate objective component
+    // per player. Finish every participant before saving the host's state.
+    const bool bShareExtraction = ObjectiveID == BHObjectiveIds::ReachExtraction &&
+        GetNetMode() != NM_Standalone && !bRuntimeWarOperation;
+    if (bShareExtraction && (!IsPlayerControlled() || GetCurrentObjectiveID() != ObjectiveID))
+    {
+        return false;
+    }
+
+    TArray<TWeakObjectPtr<ABHCharacter>, TInlineAllocator<4>> Extracted;
     bool bInitiatingCharacterCompleted = false;
     int32 CompletedPlayerCount = 0;
     for (TActorIterator<ABHCharacter> It(GetWorld()); It; ++It)
@@ -8616,21 +8641,46 @@ bool ABHCharacter::CompleteSharedObjective(FName ObjectiveID)
         ABHCharacter* PlayerCharacter = *It;
         if (!IsValid(PlayerCharacter) ||
             !PlayerCharacter->IsPlayerControlled() ||
-            PlayerCharacter->GetCurrentObjectiveID() != ObjectiveID)
+            PlayerCharacter->GetCurrentObjectiveID() != ObjectiveID ||
+            (bShareExtraction && PlayerCharacter->bRuntimeWarOperation))
         {
             continue;
         }
 
+        TGuardValue<bool> DeferResult(PlayerCharacter->bDeferringSharedExtraction, bShareExtraction);
         const bool bCompleted =
             PlayerCharacter->CompleteObjective(ObjectiveID);
         if (bCompleted)
         {
             ++CompletedPlayerCount;
+            if (bShareExtraction && PlayerCharacter->IsMissionComplete())
+            {
+                Extracted.Add(PlayerCharacter);
+            }
         }
         if (PlayerCharacter == this)
         {
             bInitiatingCharacterCompleted = bCompleted;
         }
+    }
+
+    if (bShareExtraction && bInitiatingCharacterCompleted && IsMissionComplete())
+    {
+        ApplyMissionVictory();
+        for (const auto& Participant : Extracted)
+        {
+            if (Participant.IsValid() && Participant.Get() != this)
+            {
+                Participant->ReturnFirstLightSurvivor();
+                Participant->PresentSharedOperationDebrief(MissionCompleteMessage);
+            }
+        }
+        EnterMissionCompleteState(true);
+        if (!IsLocallyControlled())
+        {
+            ClientPresentOperationDebrief(MissionCompleteMessage);
+        }
+        ForceNetUpdate();
     }
 
     UE_LOG(
@@ -8760,7 +8810,9 @@ void ABHCharacter::PropagateSharedOperationFailure()
 
 void ABHCharacter::RefreshReplicatedMissionPresentation()
 {
-    if (HasAuthority())
+    // Other players replicate their objectives too. Only the local owner
+    // should take focus and stop their own input and weapon.
+    if (HasAuthority() || !IsLocallyControlled())
     {
         return;
     }
@@ -8837,6 +8889,12 @@ bool ABHCharacter::AdoptSharedMissionStateFrom(
         SourceCharacter->IsMissionFailed()
     );
     RefreshObjectiveWidget();
+    if (bAdopted && SourceCharacter->bIsHandlingMissionComplete && SourceCharacter->HasCompletedFirstLight())
+    {
+        // A replacement pawn must also be in the server's report state or
+        // its Continue request will be ignored. Do not resolve the war again.
+        PresentSharedOperationDebrief(SourceCharacter->MissionCompleteMessage);
+    }
     UE_LOG(
         LogTemp,
         Display,
@@ -14873,7 +14931,8 @@ bool ABHCharacter::RestorePersistentState(
     bool bSavedMissionComplete,
     bool bSavedMissionFailed,
     const TArray<FName>& SavedOwnedKeycardIDs,
-    const TArray<FName>& SavedCollectedKeycardPersistenceIDs
+    const TArray<FName>& SavedCollectedKeycardPersistenceIDs,
+    const FText& SavedOperationDebrief
 )
 {
     bRuntimeWarOperation = false;
@@ -14932,7 +14991,11 @@ bool ABHCharacter::RestorePersistentState(
         (ObjectiveComponent->IsMissionComplete() ||
          ObjectiveComponent->IsMissionFailed()))
     {
-        if (ObjectiveComponent->IsMissionFailed())
+        if (HasCompletedFirstLight() && !SavedOperationDebrief.IsEmpty())
+        {
+            MissionCompleteMessage = SavedOperationDebrief;
+        }
+        else if (ObjectiveComponent->IsMissionFailed())
         {
             MissionCompleteMessage = NSLOCTEXT(
                 "BrokenHorizon",
@@ -15576,6 +15639,10 @@ void ABHCharacter::ClientPresentOperationDebrief_Implementation(
 )
 {
     MissionCompleteMessage = Message;
+    if (!HasAuthority() && !IsLocallyControlled())
+    {
+        return;
+    }
 
 #if !UE_BUILD_SHIPPING
     UE_LOG(
@@ -15887,15 +15954,48 @@ bool ABHCharacter::StartOpenWorldOperationDirector(
 
 void ABHCharacter::OnMissionCompleted()
 {
+    if (!bDeferringSharedExtraction)
+    {
+        ApplyMissionVictory();
+        EnterMissionCompleteState(true);
+    }
+}
+
+bool ABHCharacter::HasCompletedFirstLight() const
+{
+    return !bRuntimeWarOperation && IsMissionComplete() && GetWorld() &&
+        GetWorld()->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox")) &&
+        IsObjectiveCompleted(BHObjectiveIds::FindRedKeycard) &&
+        IsObjectiveCompleted(BHObjectiveIds::UnlockSecurityDoor) &&
+        IsObjectiveCompleted(BHObjectiveIds::EliminateGuard) &&
+        IsObjectiveCompleted(BHObjectiveIds::ReachExtraction);
+}
+
+void ABHCharacter::ReturnFirstLightSurvivor()
+{
+    if (HasAuthority() && HasCompletedFirstLight() && !bIsHandlingDeath && !bPlayerIncapacitated &&
+        IsValid(HealthComponent) && !HealthComponent->IsDead() && !BHOperationRoute::ReturnFromFirstLight(*this))
+    {
+        UE_LOG(LogTemp, Warning, TEXT("BH_FIRST_LIGHT_RETURN_BLOCKED player=%s"), *GetName());
+    }
+}
+
+void ABHCharacter::ApplyMissionVictory()
+{
+    const bool bFirstLight = HasCompletedFirstLight();
+    const ABHWarGameState* FirstLightState = bFirstLight ? GetWorld()->GetGameState<ABHWarGameState>() : nullptr;
+    if (bFirstLight) { ReturnFirstLightSurvivor(); }
     const int32 FriendlySupportLosses =
         bRuntimeWarOperation &&
         IsValid(OpenWorldOperationDirector)
             ? OpenWorldOperationDirector
                 ->GetFriendlySupportCasualties()
             : 0;
-    const int32 EnemyLosses =
-        bRuntimeWarOperation &&
-        IsValid(OpenWorldOperationDirector)
+    // EliminateGuard completes only on the last guard's death. Bodies
+    // can expire long before the squad walks around to the extraction pad.
+    const int32 EnemyLosses = IsValid(FirstLightState)
+        ? FirstLightState->GetFirstLightGuardCount()
+        : bRuntimeWarOperation && IsValid(OpenWorldOperationDirector)
             ? OpenWorldOperationDirector->GetEnemyCasualties()
             : 0;
     const int32 EnemyRouted =
@@ -15924,8 +16024,10 @@ void ABHCharacter::OnMissionCompleted()
                 : WarSubsystem->GetPriorityType();
         const FBHWarSectorState ResolvedSector =
             WarSubsystem->GetSectorState(ResolvedSectorID);
-        const FName ResolvedOperationID =
-            WarSubsystem->GetCommittedOperationID();
+        // The opening mission predates strategic deployment. Give its one
+        // result an identity so the normal merit and completion ledger accepts it.
+        const FName ResolvedOperationID = bFirstLight
+            ? FName(TEXT("FirstLightExtraction")) : WarSubsystem->GetCommittedOperationID();
         const FName ResolvedOperationTargetID =
             WarSubsystem->GetCommittedOperationTargetID();
         bool bWarResultApplied = false;
@@ -16453,8 +16555,6 @@ void ABHCharacter::OnMissionCompleted()
             );
         }
     }
-
-    EnterMissionCompleteState(true);
 }
 
 void ABHCharacter::EnterMissionCompleteState(

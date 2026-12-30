@@ -346,6 +346,10 @@ protected:
     EBHWeaponRole WeaponRole = EBHWeaponRole::Assault;
 
 private:
+#if WITH_DEV_AUTOMATION_TESTS
+    friend class FBHWeaponAmmoPredictionTest;
+#endif
+
     UFUNCTION(Server, Reliable)
     void ServerStartFiring();
 
@@ -415,6 +419,11 @@ private:
     void TryFire();
 
     void TryPredictedFire();
+
+    // Local presentation only. Never debit the server's replicated count for
+    // a shot predicted between the last ammo update and trigger release.
+    int32 PredictedRounds = 0;
+    void ClearPredictedRounds();
 
     void FinishReload();
     bool StartReloadInternal(EBHReloadType RequestedType);

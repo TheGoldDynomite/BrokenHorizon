@@ -822,8 +822,9 @@ bool UBHSaveSubsystem::SaveProgressForCharacter(
         Character->IsCampaignEpilogueAcknowledged();
     SaveData->bOperationDebriefAcknowledged =
         Character->IsOperationDebriefAcknowledged();
-    if (SaveData->bRuntimeWarOperation && !SaveData->bOperationDebriefAcknowledged &&
-        (SaveData->bMissionComplete || SaveData->bMissionFailed))
+    if (!SaveData->bOperationDebriefAcknowledged &&
+        (Character->HasCompletedFirstLight() ||
+            (SaveData->bRuntimeWarOperation && (SaveData->bMissionComplete || SaveData->bMissionFailed))))
     {
         SaveData->OperationDebrief = Character->GetMissionCompleteMessage();
     }
@@ -2715,7 +2716,8 @@ bool UBHSaveSubsystem::ApplySaveData(
             SaveData->bMissionComplete,
             SaveData->bMissionFailed,
             SaveData->OwnedKeycardIDs,
-            SaveData->CollectedKeycardPersistenceIDs
+            SaveData->CollectedKeycardPersistenceIDs,
+            SaveData->OperationDebrief
         );
 
     if (!bRestoredCharacter)

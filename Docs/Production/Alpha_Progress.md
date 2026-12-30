@@ -11,8 +11,9 @@ agreement and A1 proof of the two-player First Light mission.
 | Evidence from the Editor | Limits for alpha |
 | --- | --- |
 | Start Solo and Continue Solo use a separate save pair. A squad can take and defend Korona, South Bridge and Eastern Depot, then transmit at North Pass and return to the shelter. | The seven-operation path exercises Attack and Defense in a solo campaign. Regional development ran ahead of A1. A connected co-op campaign, Raid and Resupply still need player acceptance. |
-| The squad can withdraw, reopen a failed report and pay for one replacement order. On restart the same soldiers, ammunition and spent supplies carry forward. Wave checks counted five, four, two and zero actual enemies at distinct checkpoints. | This is scripted, rendered Q4 evidence. GDD-06 First Light has a separate four-objective route. A1 Q3 still needs two players to handle the keycard, door, combat, recovery and extraction together. |
-| The UE 5.9.0 Editor override passed `Validate.ps1 -RequireTests` in `AutomationReport-20261230-130724` with 176 successes including nine with warnings. Five gameplay and UI checks passed. | The project still targets 5.8. These checks do not settle performance, human input, dedicated packaging or remote reliability. The existing lighting map edit was not performed. |
+| The squad can withdraw, reopen a failed report and pay for one replacement order. On restart the same soldiers, ammunition and spent supplies carry forward. Wave checks counted five, four, two and zero actual enemies at distinct checkpoints. | This is scripted, rendered Q4 evidence. The opening mission and a deployed Attack A use separate enemies and progression. |
+| Two game clients on one local dedicated server used different roles to get through the door, fight and extract. Both received the same report, opened Strategic Command and kept their individual health and remaining kit. A separate fresh connection received the completed mission and pending report. | A1 Q3 still needs two people to check actual controls, sound and feel. These runs used Unreal input events and isolated test profiles on one machine. No WAN, account identity or full inventory recovery on reconnect is implied. |
+| The UE 5.9.0 Editor override passed `Validate.ps1 -RequireTests` in `AutomationReport-20261230-140821` with 178 successes including nine with warnings. Five gameplay and UI checks passed. | The project still targets 5.8. Performance, packaged multiplayer and remote reliability remain open. The lighting map edit was not performed. |
 
 See [Project State](../PROJECT_STATE.md) for per-run results and
 [Active Playable Slice](ActivePlayableSlice.md) for the player steps.
@@ -22,11 +23,15 @@ individual health, ammunition and identities. Active solo saves are
 now checked at session readiness before followers can spend another
 round. Other combat attempts ended with actual casualties.
 
-The First Light log for `Deployment_ec76db41eb574c21bf90e2fcf15a8c20`
-counted eight active hostiles before deployment, including the three
-tutorial guards. Check the five Attack A guards against the
-[operation activation requirement](ModuleImplementationPlan.md)
-and test the shared First Light route before expanding the campaign.
+In `Deployment_35b4a3873c4345c89335e67affd999e2` only the three
+opening guards were active before deployment. The five Attack A
+guards were inactive until the operation started.
+`Coop_3e1769da5c0b4aaf85562d3555779b76` confirmed one Korona
+victory, one turn and one result checkpoint for two players. The
+150% application scale client scrolled the report to the end and back.
+`FirstLightOneResult-20261230-141037-d951e472` checked a new connection
+before acknowledgement. The next network check is the same rendered
+route with a player hosting. Keep A0 and A1 open.
 
 ## Earlier record on 2026-09-07
 

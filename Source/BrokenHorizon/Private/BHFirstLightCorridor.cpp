@@ -322,6 +322,40 @@ void ABHFirstLightShelter::DressCheckpoint(BHFirstLight::FLayout& Detail)
     Panel(Blue, {7374, 0, 213}, {33, 600, 154});
     Panel(Yellow, {7354, 0, 135}, {11, 597, 10});
     AddSign({7353, 0, 226}, Front, 82, NSLOCTEXT("BrokenHorizon", "CommsWall", "KORONA"));
+    // The wall across the end of Comms is solid. Point players back to
+    // the two lanes around its outside, then mark the actual rally floor.
+    AddSign({7353, 0, 169}, Front, 26, NSLOCTEXT("BrokenHorizon", "RallyDetour",
+        "RALLY 04  /  RETURN VIA OUTER LANES"));
+    Panel(Blue, {7424, 0, 222}, {10, 590, 142});
+    Panel(Yellow, {7431, 0, 147}, {5, 590, 10});
+    AddSign({7432, 0, 233}, FRotator::ZeroRotator, 58, NSLOCTEXT("BrokenHorizon", "RallySign", "04  /  RALLY"));
+    AddSign({7432, 0, 177}, FRotator::ZeroRotator, 24, NSLOCTEXT("BrokenHorizon", "RallyFloor", "EXTRACTION ZONE"));
+    AddLamp({7550, 0, 282}, FLinearColor(0.69f, 0.86f, 1));
+    for (double Side : {-1.0, 1.0})
+    {
+        Panel(Steel, {7430, Side * 308, 159}, {36, 30, 315});
+        Panel(Yellow, {7432, Side * 308, 112}, {36, 33, 24});
+        Panel(Blue, {4792, Side * 866, 247}, {64, 142, 91});
+        AddSign({4757, Side * 866, 247}, Front, 32, NSLOCTEXT("BrokenHorizon", "RallyTurn", "04"));
+        Panel(Yellow, {4770, Side * 866, 200}, {34, 143, 7});
+
+        // Painted chevrons follow each playable side lane to the open end.
+        for (double X : {4650.0, 5300.0, 5950.0, 6600.0, 7250.0, 7900.0})
+        {
+            for (double Wing : {-1.0, 1.0})
+            {
+                Detail.Box(Yellow, {X, Side * 1110 + Wing * 25, 0.8}, {72, 12, 0.6},
+                    false, FRotator(0, -45.0 * Wing, 0));
+            }
+        }
+        Panel(Yellow, {8000, Side * 200, 7.8}, {405, 10, 0.6});
+        for (double Edge : {-1.0, 1.0})
+        {
+            Panel(Yellow, {8000 + Edge * 200, Side * 147, 7.8}, {10, 106, 0.6});
+            Panel(Plaster, {8000 + Edge * 150, Side * 130, 8.0}, {50, 9, 0.6});
+        }
+    }
+
     // Aerials rise directly from the existing compound wall.
     for (double Y : {-246.0, -163.0, 260.0})
     {

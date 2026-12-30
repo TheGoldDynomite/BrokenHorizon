@@ -99,8 +99,8 @@ handles explicit character/enemy cases, then checks
 TargetActor->Implements<UBHInteractable>() before Execute_Interact.
 
 `AttachInteractionPrompt` handles both initial widget setup and
-creation after possession. In solo First Light the prompt sits below
-the aiming point. Other modes retain the original anchor.
+creation after possession. First Light places the prompt below the
+aiming point on solo and network players. Other maps keep the original anchor.
 `UBHInteractionPromptWidget` owns visibility. The interaction trace
 continues to resolve the current text, including input bindings.
 The widget skips an unchanged visible line and a second clear of
@@ -138,6 +138,32 @@ terminal until state is restored or cleared. RestoreRuntimeMissionState
 filters invalid/duplicate completed IDs and reconstructs the first incomplete
 objective when needed.
 
+When the objective changes, `UBHObjectiveWidget` measures its wrapped
+text before sizing the background. `UBHMissionCompleteWidget` keeps
+Continue outside the scroll box. Keyboard and D-pad navigation move
+the report and the scroll hint appears only when content overflows.
+The `DressCheckpoint` method on `ABHFirstLightShelter` draws the
+transient 04 / Rally markers at the end of the route.
+
+For networked First Light, `ABHCharacter::CompleteSharedObjective` defers
+the campaign result while it completes `ReachExtraction` on each eligible
+character. The initiator then calls `ApplyMissionVictory` once and sends
+the same report to the other participants via `PresentSharedOperationDebrief`.
+Only the initiator requests the result checkpoint. Each player still
+acknowledges their own report. A joining player inherits a pending
+report via `AdoptSharedMissionStateFrom`. Only the owning client applies
+the input lock. `UBHSaveSubsystem` retains the report in the existing
+`OperationDebrief` field until acknowledgement.
+
+For the four-objective route, `ABHWarGameState` counts the placed tutorial
+guards at server startup. The group objective requires the last guard to
+die, so the result still includes earlier casualties after their bodies
+expire. `FirstLightExtraction` supplies the opening operation ID for the
+normal after-action record. Before saving, `BHOperationRoute::ReturnFromFirstLight`
+finds separate grounded positions at the original shelter. It moves each
+survivor with their existing health and equipment. Runtime deployments
+continue to use their own directors, operation IDs and casualty counts.
+
 ABHGameMode owns ABHWarGameState, enables seamless travel, adopts the most
 progressed mission state for joining players, and restarts missing pawns after
 travel. BHSaveSubsystem persists campaign/player state and resolves world
@@ -152,6 +178,16 @@ overheat, timers, replication callbacks, server RPCs, and the equipped
 ABHRifle. ABHRifle performs configurable hitscan/ballistic response and
 presentation/audio hooks. Existing tests cover weapon state persistence,
 reload interruption presentation, role profiles, and replication contracts.
+
+The owner predicts the displayed magazine count using `PredictedRounds`
+without writing to `MagazineAmmo`. `OnRep_Ammo` accepts the server count.
+Releasing fire or stopping actions discards any outstanding prediction
+so a rejected last shot cannot leave the owner one round short.
+
+`ABHEnemySoldier::BeginPlay` keeps the five Attack A defenders inactive
+until deployment. The three First Light guards remain separate. In network
+play the server keeps these eight placed pawns relevant even when hidden
+with collision off, so a joining client receives the inactive flags.
 
 ABHOpenWorldOperationDirector registers each living `BH_Auto_AttackA_Garrison`
 soldier with the same HandleEnemyDeath callback as spawned enemies. The
@@ -469,9 +505,12 @@ A refused write restores the field transform. The saved location,
 facing, final support roster and acknowledgement already exist in
 schema 66.
 
-`ABHCharacter::BeginPlay` calls `ABHFirstLightShelter::PrepareCorridor`
-in the First Light world. The transient scene only runs in standalone
-play. The character's overlap events switch presentation between
+Standalone First Light calls `ABHFirstLightShelter::PrepareCorridor`
+from `ABHCharacter::BeginPlay`. Network play calls it from
+`SetupPlayerInputComponent` after local possession. Only a rendered local
+player builds the transient network scene. Dedicated servers skip it and
+the survivor display stays exclusive to solo play.
+The character's overlap events switch presentation between
 Korona and a distant site. When Continue is applying a checkpoint,
 `HandleSoloReady` waits for the session to finish placing the pawn.
 This avoids building the shelter and starting exposure on the wrong

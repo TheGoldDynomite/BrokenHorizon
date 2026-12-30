@@ -143,7 +143,6 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
         double Time = 0;
         bool bMarker = false;
     } PendingHit;
-    TWeakObjectPtr<ABHEnemySoldier> MarkedSoldier;
     bool bFiring = false;
     struct FSquadMember
     {
@@ -277,12 +276,19 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
     {
         const bool bBeforeDeployment = OperationID.IsNone();
         int32 ActiveHostiles = 0;
+        int32 Authored = 0, Inactive = 0;
         TArray<ABHEnemySoldier*> Friendlies;
         for (TActorIterator<ABHEnemySoldier> It(World.Get()); It; ++It)
         {
             if (bBeforeDeployment && It->GetObjectiveIdToCompleteOnDeath() == BHObjectiveIds::EliminateGuard)
             {
                 TutorialGuards.Add(*It);
+            }
+            if (bBeforeDeployment && It->ActorHasTag(TEXT("BH_Auto_AttackA_Garrison")))
+            {
+                ++Authored;
+                if (!It->IsDead() && !It->IsOperationGarrisonActive() && It->IsHidden() && !It->GetActorEnableCollision() &&
+                    !It->CanBeDamaged() && !It->IsHostileTo(Player.Get())) { ++Inactive; }
             }
             if (It->IsDead() || !It->IsOperationGarrisonActive()) { continue; }
             if (It->GetCombatFaction() == EBHCombatFaction::Friendly)
@@ -299,8 +305,12 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
                 }
             }
         }
-        UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=guards stage=%s count=%d active_hostiles=%d expected=%d"),
-            Stage, TutorialGuards.Num(), ActiveHostiles, ExpectedActiveHostiles);
+        UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=guards stage=%s count=%d active_hostiles=%d expected=%d authored=%d inactive=%d"),
+            Stage, TutorialGuards.Num(), ActiveHostiles, ExpectedActiveHostiles, Authored, Inactive);
+        if (bBeforeDeployment && (ActiveHostiles != 3 || Authored != 5 || Inactive != Authored))
+        {
+            return Finish(false, TEXT("unexpected_opening_garrison"));
+        }
         bool bValid = true;
         for (const auto& GuardRef : TutorialGuards)
         {
@@ -312,7 +322,9 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
             UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=guard stage=%s actor=%s tags=[%s] active=%d alive=%d hidden=%d collision=%d damageable=%d targetable=%d"),
                 Stage, *Guard->GetName(), *Tags, Guard->IsOperationGarrisonActive(), !Guard->IsDead(), Guard->IsHidden(),
                 Guard->GetActorEnableCollision(), Guard->CanBeDamaged(), bTargetable);
-            bValid &= !Guard->IsDead() && (bBeforeDeployment || (!Guard->IsOperationGarrisonActive() &&
+            bValid &= !Guard->IsDead() && (bBeforeDeployment ?
+                (Guard->IsOperationGarrisonActive() && !Guard->IsHidden() && Guard->GetActorEnableCollision() &&
+                    Guard->CanBeDamaged() && Guard->IsHostileTo(Player.Get())) : (!Guard->IsOperationGarrisonActive() &&
                 Guard->IsHidden() && !Guard->GetActorEnableCollision() && !Guard->CanBeDamaged() && !bTargetable));
         }
         if (TutorialGuards.Num() != 3) { return Finish(false, TEXT("expected_three_tutorial_guards")); }
@@ -785,17 +797,13 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
         Controller->AddYawInput(0.4f * FMath::Clamp(Yaw, -12.0, 12.0));
     }
 
-    void MarkerChanged(ESlateVisibility)
+    void MarkerPresented(bool bLethal)
     {
-        if (!HitMarker.IsValid() || !HitMarker->IsVisible())
-        {
-            MarkedSoldier.Reset();
-            return;
-        }
-        if (PendingHit.Soldier.IsValid() && World.IsValid() && World->GetTimeSeconds() - PendingHit.Time <= 0.075)
+        if (PendingHit.Soldier.IsValid() && PendingHit.Soldier == Target && World.IsValid() &&
+            PendingHit.Time == World->GetTimeSeconds() && bLethal == (PendingHit.After <= 0.f) &&
+            HitMarker.IsValid() && HitMarker->IsVisible())
         {
             PendingHit.bMarker = true;
-            MarkedSoldier = PendingHit.Soldier;
         }
     }
 
@@ -810,7 +818,7 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
         if (!DamageObserver.IsValid())
         {
             DamageObserver.Reset(NewObject<UBHBleedingReloadTestObserver>());
-            HitMarker->OnNativeVisibilityChanged.AddSP(AsShared(), &FAttackDeploymentProbe::MarkerChanged);
+            HitMarker->OnHitPresentedForTest.AddSP(AsShared(), &FAttackDeploymentProbe::MarkerPresented);
         }
         const TWeakPtr<FAttackDeploymentProbe> WeakProbe = AsShared();
         DamageObserver->OnDamage = [WeakProbe, Victim = TWeakObjectPtr<ABHEnemySoldier>(Soldier)](float Applied, AActor* Causer)
@@ -823,8 +831,7 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
             if (!IsValid(Rifle) || Causer != Rifle) { return; }
             // The health delegate runs inside PerformHitscan, before the marker is shown and the magazine decremented.
             const float After = Probe->WatchedHealth->GetCurrentHealth();
-            const bool bSameMarker = Probe->MarkedSoldier == Victim && Probe->HitMarker.IsValid() && Probe->HitMarker->IsVisible();
-            Probe->PendingHit = {Victim, Rifle, Gun->GetMagazineAmmo(), After + Applied, After, Probe->World->GetTimeSeconds(), bSameMarker};
+            Probe->PendingHit = {Victim, Rifle, Gun->GetMagazineAmmo(), After + Applied, After, Probe->World->GetTimeSeconds(), false};
         };
         WatchedHealth->OnDamaged.AddDynamic(DamageObserver.Get(), &UBHBleedingReloadTestObserver::HandleDamage);
     }
@@ -1624,7 +1631,7 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
                     {
                         WatchedHealth->OnDamaged.RemoveDynamic(DamageObserver.Get(), &UBHBleedingReloadTestObserver::HandleDamage);
                     }
-                    HitMarker->OnNativeVisibilityChanged.RemoveAll(this);
+                    HitMarker->OnHitPresentedForTest.RemoveAll(this);
                     Input(EKeys::LeftMouseButton, IE_Released);
                     bFiring = false;
                     Step = EStep::ConfirmCasualty;

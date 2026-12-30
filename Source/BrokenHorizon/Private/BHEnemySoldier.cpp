@@ -650,9 +650,23 @@ void ABHEnemySoldier::BeginPlay()
         }
         ApplyOperationGarrisonState();
     }
-    else if (HasAuthority() && IsFirstLightCompoundGuard() && BHOperationRoute::IsKoronaCompoundHeld(GetWorld()))
+    else if (HasAuthority() && IsFirstLightCompoundGuard())
     {
-        SetOperationGarrisonActive(false);
+        // A hidden pawn with collision disabled normally drops out of network
+        // relevancy. Clients loading this level also have the placed guards,
+        // so they need their inactive state even on a late join.
+        if (GetNetMode() != NM_Standalone)
+        {
+            bAlwaysRelevant = true;
+        }
+
+        // The five checkpoint defenders belong to Attack A. The director
+        // activates them only when it adopts the authored first wave.
+        if (ActorHasTag(TEXT("BH_Auto_AttackA_Garrison")) ||
+            BHOperationRoute::IsKoronaCompoundHeld(GetWorld()))
+        {
+            SetOperationGarrisonActive(false);
+        }
     }
 }
 

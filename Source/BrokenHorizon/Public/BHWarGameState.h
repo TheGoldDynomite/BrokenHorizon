@@ -289,11 +289,16 @@ public:
 
     void ClearActiveOperationSnapshot();
 
+    // Server roster before the placed guards can be killed and their bodies expire.
+    int32 GetFirstLightGuardCount() const { return FirstLightGuardCount; }
+
 protected:
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+    int32 FirstLightGuardCount = 0;
+
     UFUNCTION()
     void HandleWarStateChanged(
         int32 TurnNumber,

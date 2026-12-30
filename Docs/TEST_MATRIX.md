@@ -1,5 +1,39 @@
 # Broken Horizon - Test Matrix
 
+## First Light with two players
+
+Run `Tools/TestFirstLightCoop.ps1 -EngineRoot <engine>`. It creates
+a local dedicated server and two offscreen Editor game processes.
+The default resolution is 1280 × 720. B uses 150% application scale.
+The probe in `BHFirstLightCoopSmokeTest.cpp` sends simulated inputs to
+the game and the focused report. It does not award objectives, change
+health or complete the route on the server. Retain both profiles in
+`Saved/TestUsers` and the per-role logs and summary in `Saved/Logs/Codex`.
+
+- Expect three active guards. A takes the card and B opens Security.
+  Both enter, fire, reload and reach Rally. Check that the prompt is
+  below the aiming point and all four objective texts fit their panels.
+- Require one pickup for two players and exactly four ordered shared
+  completions. Check one Korona turn, one result save, both returns,
+  one acknowledgement per player and matching report text.
+- B scrolls to the end and back with the Continue hint pinned. A uses
+  Enter and B uses M. Compare both players' health, equipment and the
+  new defense priority after five seconds in command. Check retained
+  images for clipping or unreadable prompts.
+- Separately run `Scripts/Test-BrokenHorizonFirstLightMultiplayer.ps1
+  -EngineRoot <engine>`. The headless server drives its scripted route.
+  Check the loot and HUD assertions, then the fresh client's four
+  completed objectives and report. Check the campaign count after the
+  join. This check does not exercise the rendered combat controls.
+- Run `Tools/TestAttackDeployment.ps1 -ThroughAssault` to exercise the
+  independent deployment. Expect three active opening guards and five
+  inactive Attack A guards before the order. Expect five active after
+  deployment. Confirm both soldiers cross and the player's shots
+  consume ammunition, change health and trigger the hit indicator.
+- Use `Tools/Validate.ps1 -RequireTests` for the full suite including
+  `BrokenHorizon.Gameplay.Weapon.AmmoPrediction`. Physical player
+  controls, audio, WAN behavior and packaged multiplayer remain open.
+
 ## Solo campaign from the main menu
 
 Run `Tools/TestSoloCampaign.ps1` with the installed engine override.

@@ -270,6 +270,13 @@ void ABHWarGameState::BeginPlay()
 
     if (HasAuthority())
     {
+        if (GetWorld()->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox")))
+        {
+            for (TActorIterator<ABHEnemySoldier> It(GetWorld()); It; ++It)
+            {
+                if (It->IsFirstLightRouteGuard()) { ++FirstLightGuardCount; }
+            }
+        }
         if (IsValid(BoundWarSubsystem))
         {
             BoundWarSubsystem->OnWarStateChanged.RemoveDynamic(

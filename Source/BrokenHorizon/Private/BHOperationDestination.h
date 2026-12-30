@@ -38,6 +38,7 @@ namespace BHOperationRoute
     // Both the assault extraction and the postwar trip use the same side of the security door.
     APlayerStart* FindStagingShelter(const UWorld* World, const FVector& CompoundCenter, ABHDoor*& OutDoor);
     bool TryFindShelterArrival(ACharacter& Player, FVector& OutLocation, FRotator& OutRotation);
+    bool ReturnFromFirstLight(ACharacter& Player);
 
     FBHOperationDestination Resolve(
         const UWorld* World,

@@ -12,6 +12,18 @@
 - Unreal Engine discovery from project association, registry, Launcher metadata, environment variables, and common install paths.
 - Incremental editor build command.
 - Headless automation test command with a distinct no-tests result.
+- `Tools/TestFirstLightCoop.ps1` uses the selected Editor to run
+  First Light on a loopback dedicated server and two rendered game clients.
+  Use `-EngineRoot` or `-ProjectRoot` to override discovery. Each client
+  has a fresh profile under `Saved/TestUsers`. Both use 1280 × 720 offscreen
+  views, a 128 MB Nanite pool and ray tracing disabled for this run only.
+  Client B enlarges the application UI to exercise scrolling. The wrapper
+  checks the shared report, campaign result and return to shelter. See
+  `Saved/Logs/Codex/Coop_*.json` for the exact arguments and screenshots.
+- `Scripts/Test-BrokenHorizonFirstLightMultiplayer.ps1` supports an
+  optional `-EngineRoot` for the Editor host and clients. It keeps the
+  manifest default when omitted. This separate headless fixture checks
+  loot, owner HUD, a fresh join and a single campaign result.
 - Standalone Attack A checks for rendered deployment via
   `Tools/TestAttackDeployment.ps1` and respawn via `Tools/TestAttackRespawn.ps1`.
   Add `-ThroughCombat` to the deployment command to continue from the admin

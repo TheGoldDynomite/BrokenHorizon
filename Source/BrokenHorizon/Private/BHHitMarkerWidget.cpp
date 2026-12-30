@@ -48,6 +48,9 @@ void UBHHitMarkerWidget::ShowDetailedHitMarker(
 
     SetVisibility(ESlateVisibility::HitTestInvisible);
     Invalidate(EInvalidateWidgetReason::Paint);
+#if WITH_DEV_AUTOMATION_TESTS
+    OnHitPresentedForTest.Broadcast(bLethalHit);
+#endif
 }
 
 void UBHHitMarkerWidget::NativeTick(

@@ -3,6 +3,49 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## First Light co-op extraction on 2026-12-30
+
+**Pre-alpha.** See the [alpha roadmap](Production/Alpha_Roadmap.md)
+and [progress record](Production/Alpha_Progress.md). The immediate
+milestone is a two-player First Light mission with individual controls
+and one shared outcome. Scope agreement and human play remain open.
+
+In `Playtest002FirstLight-20261229-191248-94553b92-Host.log`, extraction
+advanced Korona on turns 1 and 2 and wrote two result checkpoints.
+`ABHCharacter::CompleteSharedObjective` now finishes the participants'
+objectives first and applies one victory. `BHOperationRoute::ReturnFromFirstLight`
+moves survivors to separate spots at the shelter before the report.
+`ABHWarGameState` preserves the opening guard count for the report and
+`UBHWeaponComponent` separates local shot prediction from replicated ammo.
+
+| Editor check | Verified result |
+| --- | --- |
+| `Coop_3e1769da5c0b4aaf85562d3555779b76` | Two rendered game clients on a loopback dedicated server finished the four objectives. Both reports matched, including three hostile losses, score 94 and merit 94. One turn, one result checkpoint and two acknowledgements. |
+| The same run at 1280 × 720 | Both clients kept all four objective texts inside the panel. B at 150% application scale scrolled to 20.71 and back to zero with the footer fixed. Both players used dressings. Five seconds into command A still had 71.30 HP, 30/82 rounds and two dressings. B had 28 HP, 30/81 rounds, two dressings and one medkit. Both saw Defend Korona Crossroads. |
+| `FirstLightOneResult-20261230-141037-d951e472` | The separate headless run accepted a fresh connection with four completed objectives and the pending report. One victory and one result checkpoint after rejoin. No ownerless stop-action request. |
+| `Deployment_35b4a3873c4345c89335e67affd999e2` | Three active tutorial guards and five inactive Attack A guards before the order. Five active defenders after deployment. A recorded hit took the target from 25 HP to zero and the magazine from 23 to 22 with the hit indicator visible. Both followers crossed the door and survived to wave two. |
+
+`Deployment_5b5882ee4314488c98f9005e943235c1` then passed the full
+three-wave fight, hold, return and defense order. Its `.Cold.log`
+matched both operative IDs, 90 and 60 HP, 12/60 and 10/45 rounds,
+and one and zero grenades. The player resumed on the same defense
+with 66.35 HP, 96.25 armor, 10/10 rounds and the card.
+`Solo_a2e011d5bc6044d6b716e2612f5d88af` restored two active enemies
+at wave two. `Solo_bd783703c37842a8a0da2a113c269bc9` restored the
+replacement order with five. Neither reactivated the opening guards.
+`Solo_bfa19f3d24034e95b4fad4398aed2876` continued the stored Korona
+report into defense. `Solo_52fd761b2b7f4e83b8f57e2df17b614b` resumed
+the final victory on turn eight with 700 merit and two survivors.
+
+`Tools/Validate.ps1 -RequireTests` passed on the local UE 5.9.0 override.
+`AutomationReport-20261230-140821` recorded 169 clean passes and nine
+passes with the existing warnings. The new ammo prediction case passed.
+Attack/Defense, assignment, enemy ballistics, tactical AI and UI checks
+also passed. The project association stays at 5.8. The runs use isolated
+test profiles and simulated game input. No map or Blueprint edit is needed.
+These checks leave physical controls, sound, remote recovery, performance
+and packaged multiplayer open.
+
 ## First Light follower movement and reload timing on 2026-12-30
 
 In `Deployment_9bfe8ed291eb4020a3b656e88ffb1382` the scout

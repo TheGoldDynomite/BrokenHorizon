@@ -60,6 +60,7 @@ protected:
     TObjectPtr<UTextBlock> ContinuePrompt;
 
     FVector2D LastLayoutSize = FVector2D::ZeroVector;
+    bool bShowingScrollHint = false;
     bool bContinueInputArmed = false;
     bool bContinueRequestSent = false;
 };

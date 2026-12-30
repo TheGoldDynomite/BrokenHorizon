@@ -7,13 +7,15 @@ param(
     [switch]$RequireWeaponRoleRuntime,
     [ValidateSet('Editor', 'Packaged')][string]$Runtime = 'Editor',
     [ValidateSet('Dedicated', 'Listen')][string]$Topology = 'Dedicated',
-    [string]$PackageRoot = 'Builds\FirstLight-Development\Windows'
+    [string]$PackageRoot = 'Builds\FirstLight-Development\Windows',
+    [string]$EngineRoot
 )
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $manifest = Get-Content -Raw -LiteralPath (Join-Path $projectRoot 'Config\ProjectManifest.json') | ConvertFrom-Json
 $uproject = Join-Path $projectRoot $manifest.uproject
-$editor = Join-Path $manifest.engineRoot 'Engine\Binaries\Win64\UnrealEditor.exe'
+if ([string]::IsNullOrWhiteSpace($EngineRoot)) { $EngineRoot = $manifest.engineRoot }
+$editor = Join-Path $EngineRoot 'Engine\Binaries\Win64\UnrealEditor.exe'
 if ($Topology -eq 'Listen' -and $Runtime -ne 'Packaged') { throw 'Listen topology requires -Runtime Packaged.' }
 if ($Port -ne 0 -and $Port -lt 1024) { throw 'Port must be zero (automatic) or 1024..65535.' }
 if ($Port -eq 0) { $Port = 8600 + (Get-Random -Minimum 0 -Maximum 500) }
@@ -66,6 +68,10 @@ function Start-BHProcess {
     $arguments += @($Address, "-abslog=$LogPath", "-UserDir=$roleDirectory", "-BHTestSaveSlotSuffix=${safeRunId}_$Role")
     $arguments += $ExtraArguments
     $arguments += $commonArguments
+    if ($RoleRuntime -eq 'Editor') {
+        $arguments += @('-multihome=127.0.0.1', '-NoLiveCoding', '-NoSteam',
+            '-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False')
+    }
     $quotedArguments = foreach ($argument in $arguments) {
         if ($argument -match '["\r\n]' -or $argument.EndsWith('\')) { throw "Unsupported launch argument: $argument" }
         '"' + $argument + '"'
@@ -317,6 +323,19 @@ try {
     foreach ($role in @($runningProcesses.Keys)) {
         $finalContent = Get-Content -Raw -LiteralPath $summary.roles[$role].log
         if ($finalContent -match $runtimeFailurePattern) { throw "Final $role log contains a runtime failure: $($summary.roles[$role].log)" }
+    }
+    # Recheck the retained host after the fresh client has inherited completion.
+    # Two completed objective components must still produce just one victory.
+    $settledHost = Get-Content -Raw -LiteralPath $hostLog
+    $victories = [regex]::Matches($settledHost, 'Mission victory applied to war sector (\w+) on turn (\d+) ')
+    $checkpoints = [regex]::Matches($settledHost, 'BH_OPERATION_RESULT_CHECKPOINT_SAVED').Count
+    if ($victories.Count -ne 1 -or $victories[0].Groups[1].Value -ne 'KoronaCrossroads' -or
+        $victories[0].Groups[2].Value -ne '1' -or $checkpoints -ne 1) {
+        throw "Expected one Korona victory on turn 1 and one result checkpoint. See $hostLog"
+    }
+    $summary.evidence.campaign = [ordered]@{
+        sector = $victories[0].Groups[1].Value; turn = [int]$victories[0].Groups[2].Value
+        victories = $victories.Count; resultCheckpoints = $checkpoints
     }
     $summary.result = 'Passed'
 }

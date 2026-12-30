@@ -4,6 +4,42 @@
 #include "Misc/AutomationTest.h"
 #include "UObject/UnrealType.h"
 
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBHWeaponAmmoPredictionTest,
+    "BrokenHorizon.Gameplay.Weapon.AmmoPrediction",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FBHWeaponAmmoPredictionTest::RunTest(const FString& Parameters)
+{
+    auto* Weapon = NewObject<UBHWeaponComponent>(GetTransientPackage());
+    if (!TestNotNull(TEXT("Transient weapon"), Weapon)) { return false; }
+
+    // The local automatic burst ran one shot ahead of the last server update.
+    Weapon->MagazineAmmo = 7;
+    Weapon->ReserveAmmo = 90;
+    Weapon->PredictedRounds = 1;
+    TestEqual(TEXT("HUD accounts for the pending shot"), Weapon->GetMagazineAmmo(), 6);
+    TestEqual(TEXT("Prediction leaves the replicated magazine intact"), Weapon->MagazineAmmo, 7);
+    Weapon->ClearPredictedRounds();
+    TestEqual(TEXT("Releasing fire restores the last confirmed count"), Weapon->GetMagazineAmmo(), 7);
+    TestEqual(TEXT("Release clears the pending shot"), Weapon->PredictedRounds, 0);
+    TestEqual(TEXT("Release does not spend confirmed ammunition"), Weapon->MagazineAmmo, 7);
+    TestEqual(TEXT("Release does not touch the reserve"), Weapon->GetReserveAmmo(), 90);
+
+    Weapon->PredictedRounds = 8;
+    TestEqual(TEXT("Display cannot fall below zero"), Weapon->GetMagazineAmmo(), 0);
+    TestEqual(TEXT("Predicting past empty does not consume reserve"), Weapon->GetReserveAmmo(), 90);
+    Weapon->MagazineAmmo = 4;
+    Weapon->OnRep_Ammo();
+    TestEqual(TEXT("Replication supersedes prediction"), Weapon->PredictedRounds, 0);
+    TestEqual(TEXT("Confirmed rounds are not subtracted twice"), Weapon->GetMagazineAmmo(), 4);
+    Weapon->ClearPredictedRounds();
+    TestEqual(TEXT("A later release preserves the new magazine"), Weapon->MagazineAmmo, 4);
+    TestEqual(TEXT("Reserve is unchanged throughout reconciliation"), Weapon->GetReserveAmmo(), 90);
+    return true;
+}
+#endif
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
     FBHWeaponStatePersistenceContractTest,
     "BrokenHorizon.PersistentWar.WeaponStatePersistence",

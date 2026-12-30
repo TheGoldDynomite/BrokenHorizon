@@ -96,6 +96,19 @@ void UBHMissionCompleteWidget::NativeTick(
         ApplyDebriefLayout(MyGeometry.GetLocalSize());
     }
 
+    if (IsValid(DebriefScrollBox) && IsValid(ContinuePrompt))
+    {
+        const bool bCanScroll = DebriefScrollBox->GetScrollOffsetOfEnd() > 1.0f;
+        if (bCanScroll != bShowingScrollHint)
+        {
+            bShowingScrollHint = bCanScroll;
+            ContinuePrompt->SetText(bCanScroll
+                ? NSLOCTEXT("BrokenHorizon", "DebriefScrollFooter",
+                    "[PGUP / PGDN] SCROLL     [ENTER / M] OPEN STRATEGIC COMMAND")
+                : NSLOCTEXT("BrokenHorizon", "DebriefContinueFooter", "[ENTER / M] OPEN STRATEGIC COMMAND"));
+        }
+    }
+
     if (bContinueRequestSent)
     {
         return;
@@ -138,6 +151,24 @@ FReply UBHMissionCompleteWidget::NativeOnKeyDown(
 )
 {
     const FKey Key = InKeyEvent.GetKey();
+
+    // Keep keyboard focus on the report and the Continue prompt in view.
+    if (IsValid(DebriefScrollBox) && DebriefScrollBox->GetScrollOffsetOfEnd() > 1.0f)
+    {
+        const bool bPage = Key == EKeys::PageDown || Key == EKeys::PageUp;
+        const bool bDown = Key == EKeys::Down || Key == EKeys::Gamepad_DPad_Down || Key == EKeys::PageDown;
+        const bool bUp = Key == EKeys::Up || Key == EKeys::Gamepad_DPad_Up || Key == EKeys::PageUp;
+        if (bDown || bUp || Key == EKeys::Home || Key == EKeys::End)
+        {
+            const float MaxOffset = DebriefScrollBox->GetScrollOffsetOfEnd();
+            const float PageHeight = static_cast<float>(DebriefScrollBox->GetCachedGeometry().GetLocalSize().Y);
+            const float Step = bPage ? FMath::Max(48.0f, PageHeight - 48.0f) : 48.0f;
+            const float Offset = DebriefScrollBox->GetScrollOffset() + (bDown ? Step : -Step);
+            DebriefScrollBox->SetScrollOffset(Key == EKeys::Home ? 0.0f : Key == EKeys::End
+                ? MaxOffset : FMath::Clamp(Offset, 0.0f, MaxOffset));
+            return FReply::Handled();
+        }
+    }
 
     if (Key == EKeys::Enter ||
         Key == EKeys::Virtual_Gamepad_Accept.GetVirtualKey() ||

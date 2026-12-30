@@ -408,7 +408,7 @@ void UBHWeaponComponent::StartFiring()
             InterruptReload(FName(TEXT("fire_input")));
         }
 
-        if (MagazineAmmo <= 0)
+        if (GetMagazineAmmo() <= 0)
         {
             EquippedRifle->PlayDryFirePresentation();
             return;
@@ -454,6 +454,7 @@ void UBHWeaponComponent::StopFiring()
             SetWeaponState(EBHWeaponState::Idle);
         }
 
+        ClearPredictedRounds();
         ServerStopFiring();
         return;
     }
@@ -508,7 +509,7 @@ bool UBHWeaponComponent::StartReloadInternal(
     {
         if (!CanOperateWeapon() ||
             !IsValid(EquippedRifle) ||
-            MagazineAmmo >=
+            GetMagazineAmmo() >=
                 EquippedRifle->GetConfig().MagazineSize ||
             ReserveAmmo <= 0 ||
             (WeaponState == EBHWeaponState::Reloading &&
@@ -714,7 +715,13 @@ void UBHWeaponComponent::StopAllActions()
 {
     if (!HasWeaponAuthority())
     {
-        ServerStopAllActions();
+        ClearPredictedRounds();
+        const AActor* Owner = GetOwner();
+        if (IsValid(Owner) && Owner->HasLocalNetOwner() && !Owner->IsActorBeingDestroyed() &&
+            GetWorld() && !GetWorld()->bIsTearingDown)
+        {
+            ServerStopAllActions();
+        }
     }
 
     if (UWorld* World = GetWorld())
@@ -815,7 +822,16 @@ EBHFireMode UBHWeaponComponent::GetFireMode() const
 
 int32 UBHWeaponComponent::GetMagazineAmmo() const
 {
-    return MagazineAmmo;
+    return FMath::Max(0, MagazineAmmo - PredictedRounds);
+}
+
+void UBHWeaponComponent::ClearPredictedRounds()
+{
+    if (PredictedRounds > 0)
+    {
+        PredictedRounds = 0;
+        OnAmmoChanged.Broadcast(MagazineAmmo, ReserveAmmo);
+    }
 }
 
 int32 UBHWeaponComponent::GetReserveAmmo() const
@@ -1092,6 +1108,7 @@ void UBHWeaponComponent::ClientDryFirePresentation_Implementation()
 
 void UBHWeaponComponent::OnRep_Ammo()
 {
+    PredictedRounds = 0;
 #if !UE_BUILD_SHIPPING
     const APawn* ObservedPawn = Cast<APawn>(GetOwner());
     const APlayerState* ObservedPlayerState = IsValid(ObservedPawn) ? ObservedPawn->GetPlayerState() : nullptr;
@@ -1155,6 +1172,10 @@ void UBHWeaponComponent::OnRep_WeaponHeat()
 
 void UBHWeaponComponent::OnRep_WeaponState()
 {
+    if (WeaponState != EBHWeaponState::Firing && !bWantsToFire)
+    {
+        ClearPredictedRounds();
+    }
     if (WeaponState == EBHWeaponState::Reloading &&
         IsValid(EquippedRifle))
     {
@@ -1182,6 +1203,7 @@ void UBHWeaponComponent::OnRep_IsAiming()
 void UBHWeaponComponent::OnRep_WeaponRole()
 {
     ApplyWeaponRoleProfile(false);
+    ClearPredictedRounds();
     OnFireModeChanged.Broadcast(FireMode);
     OnWeaponRoleChanged.Broadcast(WeaponRole);
     UE_LOG(
@@ -1625,7 +1647,7 @@ void UBHWeaponComponent::TryPredictedFire()
         !CanOperateWeapon() ||
         bWeaponOverheated ||
         WeaponState == EBHWeaponState::Reloading ||
-        MagazineAmmo <= 0)
+        GetMagazineAmmo() <= 0)
     {
         bWantsToFire = false;
 
@@ -1667,7 +1689,7 @@ void UBHWeaponComponent::TryPredictedFire()
     }
 
     EquippedRifle->PlayPredictedFirePresentation();
-    --MagazineAmmo;
+    ++PredictedRounds;
     LastPredictedShotTime = World->GetTimeSeconds();
     LastShotTime = LastPredictedShotTime;
 
@@ -1678,12 +1700,12 @@ void UBHWeaponComponent::TryPredictedFire()
         FMath::Max(0.0f, Config.MaxSpreadBloomDegrees)
     );
     ApplyRecoil();
-    OnAmmoChanged.Broadcast(MagazineAmmo, ReserveAmmo);
+    OnAmmoChanged.Broadcast(GetMagazineAmmo(), ReserveAmmo);
 
     if (FireMode == EBHFireMode::Automatic &&
         Config.bAutomatic &&
         bWantsToFire &&
-        MagazineAmmo > 0)
+        GetMagazineAmmo() > 0)
     {
         World->GetTimerManager().SetTimer(
             RefireTimerHandle,

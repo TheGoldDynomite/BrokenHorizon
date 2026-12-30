@@ -20,6 +20,12 @@ public:
         bool bArmorHit
     );
 
+#if WITH_DEV_AUTOMATION_TESTS
+    // A new shot can refresh an already visible marker without changing visibility.
+    DECLARE_MULTICAST_DELEGATE_OneParam(FOnHitPresented, bool);
+    FOnHitPresented OnHitPresentedForTest;
+#endif
+
 protected:
     virtual void NativeConstruct() override;
 

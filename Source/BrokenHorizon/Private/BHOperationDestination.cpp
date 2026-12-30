@@ -14,6 +14,8 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/Controller.h"
 #include "GameFramework/PlayerStart.h"
 
 namespace
@@ -125,6 +127,66 @@ bool BHOperationRoute::TryFindShelterArrival(ACharacter& Player, FVector& OutLoc
     OutLocation = Location;
     OutRotation = Facing;
     return true;
+}
+
+bool BHOperationRoute::ReturnFromFirstLight(ACharacter& Player)
+{
+    UWorld* World = Player.GetWorld();
+    AController* Controller = Player.GetController();
+    UCharacterMovementComponent* Movement = Player.GetCharacterMovement();
+    if (!Player.HasAuthority() || !IsValid(World) || !IsValid(Controller) || !IsValid(Movement) ||
+        Player.GetAttachParentActor() || !World->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox")))
+    {
+        return false;
+    }
+
+    // The compound marker and door identify the playable shelter even
+    // when the strategic defense order has not been committed.
+    ABHDoor* Door = nullptr;
+    const APlayerStart* Shelter = nullptr;
+    for (TActorIterator<ABHOperationSiteMarker> It(World); It; ++It)
+    {
+        if (It->GetOperationSitePersistenceID() == TEXT("FirstLightAttackA"))
+        {
+            Shelter = FindStagingShelter(World, It->GetActorLocation(), Door);
+            break;
+        }
+    }
+    if (!IsValid(Shelter) || !IsValid(Door)) { return false; }
+
+    const FVector Start = Shelter->GetActorLocation();
+    const FVector Forward = (Door->GetActorLocation() - Start).GetSafeNormal2D();
+    const FVector Right = FVector::CrossProduct(FVector::UpVector, Forward);
+    if (Forward.IsNearlyZero()) { return false; }
+
+    // Each arrival occupies its capsule before the next player is placed.
+    // Search only the shelter floor. Never fall back to a roof or the FOB.
+    for (double Depth : {0.0, 120.0, 240.0, 360.0})
+    {
+        for (double Side : {0.0, 105.0, -105.0, 210.0, -210.0})
+        {
+            const FVector Slot = Start + Forward * Depth + Right * Side;
+            FVector Arrival;
+            FRotator Facing;
+            if (!BHOperationPlacement::TryFindGroundedInsertion(Player, Slot + Forward * 300.0,
+                    300.0f, Arrival, Facing, -Forward) ||
+                FMath::Abs(Start.Z - Arrival.Z) > 75.0)
+            {
+                continue;
+            }
+            if (Player.SetActorLocationAndRotation(Arrival, Facing, false, nullptr, ETeleportType::TeleportPhysics))
+            {
+                Movement->StopMovementImmediately();
+                Controller->SetControlRotation(Facing);
+                if (!Controller->IsLocalController()) { Controller->ClientSetLocation(Arrival, Facing); }
+                Player.ForceNetUpdate();
+                UE_LOG(LogTemp, Display, TEXT("BH_FIRST_LIGHT_RETURN player=%s location=%s"),
+                    *Player.GetName(), *Arrival.ToCompactString());
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 FBHOperationDestination BHOperationRoute::ResolveDeployment(

@@ -214,6 +214,8 @@ public:
     UFUNCTION(BlueprintPure, Category = "Objectives")
     bool IsMissionComplete() const;
 
+    bool HasCompletedFirstLight() const;
+
     UFUNCTION(BlueprintPure, Category = "Objectives")
     bool IsMissionFailed() const;
 
@@ -732,7 +734,8 @@ public:
         bool bSavedMissionComplete,
         bool bSavedMissionFailed,
         const TArray<FName>& SavedOwnedKeycardIDs,
-        const TArray<FName>& SavedCollectedKeycardPersistenceIDs
+        const TArray<FName>& SavedCollectedKeycardPersistenceIDs,
+        const FText& SavedOperationDebrief = FText::GetEmpty()
     );
 
     bool RestoreRuntimeOperationState(
@@ -1179,6 +1182,8 @@ protected:
         AActor* ExpiredOperative
     );
 
+    void ReturnFirstLightSurvivor();
+    void ApplyMissionVictory();
     void EnterMissionCompleteState(bool bSaveProgress);
 
     void EnterCampaignEpilogueFreeRoam(
@@ -2685,6 +2690,7 @@ protected:
     bool bIsHandlingDeath = false;
     bool bHasEnteredPlayerCasualtyThisLife = false;
     bool bIsHandlingMissionComplete = false;
+    bool bDeferringSharedExtraction = false;
     bool bCampaignEpilogueAcknowledged = false;
     bool bOperationDebriefAcknowledged = false;
 

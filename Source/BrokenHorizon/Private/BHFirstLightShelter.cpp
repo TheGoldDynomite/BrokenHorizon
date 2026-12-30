@@ -12,6 +12,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Misc/App.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -47,8 +48,10 @@ bool ABHFirstLightShelter::IsInsideShelter(const ABHCharacter& Player)
 ABHFirstLightShelter* ABHFirstLightShelter::FindOrCreate(ABHCharacter& Player)
 {
     UWorld* World = Player.GetWorld();
-    if (!IsValid(World) || !World->IsGameWorld() || World->GetNetMode() != NM_Standalone ||
+    if (!IsValid(World) || !World->IsGameWorld() || World->GetNetMode() == NM_DedicatedServer ||
         !World->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox"))) { return nullptr; }
+    if (World->GetNetMode() != NM_Standalone &&
+        (!FApp::CanEverRender() || !Player.IsPlayerControlled() || !Player.IsLocallyControlled())) { return nullptr; }
 
     for (TActorIterator<ABHFirstLightShelter> It(World); It; ++It)
     {
@@ -155,7 +158,8 @@ void ABHFirstLightShelter::Present(ABHCharacter& Player)
     // The same shelter is used before deployment. Add survivor figures
     // only after a successful return or a restored, acknowledged ending.
     const FBox Corridor(FVector(-300, -1500, -100), FVector(8700, 1500, 900));
-    if (!Player.IsCampaignEpilogueAcknowledged() || !Corridor.IsInsideOrOn(Player.GetActorLocation())) { return; }
+    if (Player.GetNetMode() != NM_Standalone || !Player.IsCampaignEpilogueAcknowledged() ||
+        !Corridor.IsInsideOrOn(Player.GetActorLocation())) { return; }
     const auto* Game = Player.GetGameInstance();
     const auto* War = IsValid(Game) ? Game->GetSubsystem<UBHWarSubsystem>() : nullptr;
     if (!IsValid(War) || War->GetCampaignOutcome() != EBHWarCampaignOutcome::FriendlyVictory ||

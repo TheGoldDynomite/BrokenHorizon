@@ -16,22 +16,29 @@ void ApplyCompactObjectiveLayout(UBHObjectiveWidget& Widget, UTextBlock* Text)
         return;
     }
 
-    Text->SetAutoWrapText(true);
-    Text->SetWrapTextAt(420.0f);
+    constexpr float PanelWidth = 420.0f;
+    constexpr float TextWidth = PanelWidth - 32.0f;
+    // Measure with the actual padded width. An automatic second wrap
+    // after the prepass would put later objectives outside their panel.
+    Text->SetAutoWrapText(false);
+    Text->SetWrapTextAt(TextWidth);
     Text->SetJustification(ETextJustify::Left);
     FSlateFontInfo Font = Text->GetFont();
     Font.Size = 16;
     Text->SetFont(Font);
+    Text->ForceLayoutPrepass();
+    const float Height = FMath::Max(140.0f, FMath::CeilToFloat(Text->GetDesiredSize().Y) + 24.0f);
+    Widget.SetDesiredSizeInViewport(FVector2D(460.0f, FMath::Max(190.0f, Height)));
     if (UCanvasPanelSlot* TextSlot =
             Cast<UCanvasPanelSlot>(Text->Slot))
     {
         TextSlot->SetPosition(FVector2D(16.0f, 12.0f));
-        TextSlot->SetSize(FVector2D(388.0f, 112.0f));
+        TextSlot->SetSize(FVector2D(TextWidth, Height - 24.0f));
     }
 
     if (IsValid(Widget.WidgetTree))
     {
-        Widget.WidgetTree->ForEachWidget([](UWidget* Child)
+        Widget.WidgetTree->ForEachWidget([Height](UWidget* Child)
         {
             if (UBorder* Border = Cast<UBorder>(Child))
             {
@@ -42,13 +49,13 @@ void ApplyCompactObjectiveLayout(UBHObjectiveWidget& Widget, UTextBlock* Text)
                 if (UCanvasPanelSlot* BorderSlot =
                         Cast<UCanvasPanelSlot>(Border->Slot))
                 {
-                    BorderSlot->SetSize(FVector2D(420.0f, 140.0f));
+                    BorderSlot->SetSize(FVector2D(PanelWidth, Height));
                 }
             }
             else if (USizeBox* SizeBox = Cast<USizeBox>(Child))
             {
-                SizeBox->SetWidthOverride(420.0f);
-                SizeBox->SetHeightOverride(140.0f);
+                SizeBox->SetWidthOverride(PanelWidth);
+                SizeBox->SetHeightOverride(Height);
             }
         });
     }

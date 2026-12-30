@@ -1,6 +1,8 @@
-# Active playable slice - Attack A
+# Active playable slice - First Light co-op
 
-Selected 2026-09-06. Status: In progress; player-controlled Editor acceptance pending.
+Current focus on 2026-12-30 is [A1, Q3](Alpha_Roadmap.md). The
+[Editor handoff](../EDITOR_HANDOFF.md) covers the two-player controls.
+Attack A remains a separate operation with its own checks below.
 
 ## Working constraint
 
@@ -9,7 +11,24 @@ package the game unless the user explicitly asks. Compile the Editor target
 only when changes require it. Existing release-only packaging gates remain
 unproven and deferred; Editor evidence does not satisfy those gates.
 
-## Launch First Light from the title screen
+## First Light with two players
+
+Open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`. In Play options
+set Number of Players to 2 and select Play As Client. Start New Editor
+Window (PIE). Keep the map closed until the opening mission is complete.
+
+1. One player uses **F** on the red card in **01 / Admin**. Their partner
+   uses **F** at **02 / Security**. Both players clear the door.
+2. Defeat the three guards, reload with **R** and treat wounds with
+   **H** or **J**. Move together along the outside of the compound to
+   **04 / Rally**. The armored vehicle can still fire on this route.
+3. Verify both players return to separate positions at staging with
+   their own remaining kit. Compare the reports. Page Down and Page Up
+   move the text if it overflows. The Continue hint stays visible.
+4. Have one player press **Enter** and the other **M**. Both should see
+   **Defend Korona Crossroads** on turn 1. Repeat as a listen server.
+
+## Launch the separate Attack A operation from the title screen
 
 Open `/Game/BrokenHorizon/Maps/L_MainMenu` and choose **Play > Standalone
 Game** in the Unreal Editor. In the game this is the default map. No
