@@ -441,7 +441,8 @@ FString BuildDeploymentForcePreviewText(
     FName TargetSectorID,
     EBHWarPriorityType OperationType,
     FName RescueCasualtyID,
-    int32 ReturningSupportCount
+    int32 ReturningSupportCount,
+    int32 KoronaAssaultGuardCount
 )
 {
     if (OperationType == EBHWarPriorityType::Recon)
@@ -567,8 +568,13 @@ FString BuildDeploymentForcePreviewText(
             ),
             Tuning
         );
-    BHOperationRoute::ApplyForceModifiers(Preview,
-        ABHOpenWorldOperationDirector::ResolveOperationVariationIndex(TargetSectorID, OperationType));
+    const int32 Variation = ABHOpenWorldOperationDirector::ResolveOperationVariationIndex(TargetSectorID, OperationType);
+    BHOperationRoute::ApplyForceModifiers(Preview, Variation);
+    if (OperationType == EBHWarPriorityType::Attack && Variation == 0 &&
+        TargetSectorID == TEXT("KoronaCrossroads") && KoronaAssaultGuardCount > 0)
+    {
+        Preview.AttackEnemyCount = KoronaAssaultGuardCount;
+    }
     const bool bConfirmedIntel = IntelConfidence >= 80.0f;
     const auto EstimateCount =
         [bConfirmedIntel](int32 ExactCount)
@@ -3270,7 +3276,8 @@ int32 UBHWarMapWidget::NativePaint(
                     SelectedSectorID,
                     SelectedOperationType,
                     RescueCasualtyID,
-                    IsValid(OwningCharacter) ? OwningCharacter->GetOperationSupportRoster().Num() : 0
+                    IsValid(OwningCharacter) ? OwningCharacter->GetOperationSupportRoster().Num() : 0,
+                    KoronaAssaultGuardCount
                 );
             DeploymentReadinessText =
                 BuildDeploymentReadinessText(
@@ -3780,12 +3787,20 @@ void UBHWarMapWidget::RefreshOperationChoices()
     OperationSectorChoices.Reset();
     OperationTypeChoices.Reset();
     SelectedOperationIndex = INDEX_NONE;
+    KoronaAssaultGuardCount = 0;
 
     const bool bRenderedReview = IsDeploymentRenderedReview();
     if (!IsValid(WarSubsystem) ||
         (WarSubsystem->IsCampaignResolved() && !bRenderedReview))
     {
         return;
+    }
+
+    // Resolve the authored first wave when the choices change, outside NativePaint.
+    const UWorld* World = GetWorld();
+    if (bDeploymentMode && IsValid(World) && World->GetNetMode() == NM_Standalone)
+    {
+        KoronaAssaultGuardCount = BHOperationRoute::FindAssaultGarrison(World).Num();
     }
 
     const auto AddChoice =

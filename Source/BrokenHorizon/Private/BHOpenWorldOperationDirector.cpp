@@ -1428,7 +1428,7 @@ bool ABHOpenWorldOperationDirector::RestoreOperationState(
         0,
         EffectiveFriendlySupportCount
     );
-    PrepareAttackEntry();
+    PrepareAttackEntry(/*bRestoringWave=*/true);
     bReturningToStaging = StagingShelter.IsValid() && SavedState.bReturningToStaging &&
         bSecuringObjective && SavedState.LivingEnemyCount == 0 &&
         ObjectiveSecureProgress >= FMath::Max(0.1f, ObjectiveSecureDuration);
@@ -2027,7 +2027,7 @@ void ABHOpenWorldOperationDirector::ActivateOperation()
     {
         SpawnRaidSabotageTarget();
     }
-    PrepareAttackEntry();
+    PrepareAttackEntry(/*bRestoringWave=*/false);
     SpawnFriendlySupport(EffectiveFriendlySupportCount);
     if (HasDefensePreparation())
     {
@@ -2051,38 +2051,33 @@ void ABHOpenWorldOperationDirector::ActivateOperation()
     if (HasAssaultSupply()) { PrepareSupplyStation(); }
     if (UsesCompoundAttack())
     {
-        for (TActorIterator<ABHEnemySoldier> It(GetWorld()); It; ++It)
+        for (ABHEnemySoldier* AuthoredEnemy : BHOperationRoute::FindAssaultGarrison(GetWorld()))
         {
-            ABHEnemySoldier* AuthoredEnemy = *It;
-            if (IsValid(AuthoredEnemy) &&
-                AuthoredEnemy->ActorHasTag(
-                    FName(TEXT("BH_Auto_AttackA_Garrison"))) &&
-                !AuthoredEnemy->IsDead())
+            if (!IsValid(AuthoredEnemy)) { continue; }
+            AuthoredEnemy->SetCombatFaction(EBHCombatFaction::Hostile);
+            AuthoredEnemy->ConfigureOperationCombatPacing();
+            if (!AuthoredEnemy->IsOperationGarrisonActive())
             {
-                AuthoredEnemy->SetCombatFaction(EBHCombatFaction::Hostile);
-                AuthoredEnemy->ConfigureOperationCombatPacing();
-                if (!AuthoredEnemy->IsOperationGarrisonActive())
-                {
-                    AuthoredEnemy->SetOperationGarrisonActive(true);
-                }
-                AuthoredEnemy->SetActorHiddenInGame(false);
-                AuthoredEnemy->SetActorEnableCollision(true);
-                AuthoredEnemy->SetObjectiveIdToCompleteOnDeath(
-                    FName(TEXT("FirstLight_AttackA_Checkpoint"))
-                );
-                if (UBHHealthComponent* Health = AuthoredEnemy->GetHealthComponent())
-                {
-                    Health->OnDeath.AddUniqueDynamic(
-                        this,
-                        &ABHOpenWorldOperationDirector::HandleEnemyDeath
-                    );
-                }
-                TrackedEnemies.AddUnique(AuthoredEnemy);
-                bUsingAuthoredAttackAGarrison = true;
+                AuthoredEnemy->SetOperationGarrisonActive(true);
             }
+            AuthoredEnemy->SetActorHiddenInGame(false);
+            AuthoredEnemy->SetActorEnableCollision(true);
+            AuthoredEnemy->SetObjectiveIdToCompleteOnDeath(
+                FName(TEXT("FirstLight_AttackA_Checkpoint"))
+            );
+            if (UBHHealthComponent* Health = AuthoredEnemy->GetHealthComponent())
+            {
+                Health->OnDeath.AddUniqueDynamic(
+                    this,
+                    &ABHOpenWorldOperationDirector::HandleEnemyDeath
+                );
+            }
+            TrackedEnemies.AddUnique(AuthoredEnemy);
+            bUsingAuthoredAttackAGarrison = true;
         }
         if (bUsingAuthoredAttackAGarrison)
         {
+            EffectiveAttackEnemyCount = TrackedEnemies.Num();
             UE_LOG(
                 LogTemp,
                 Display,
@@ -2811,7 +2806,7 @@ void ABHOpenWorldOperationDirector::SpawnEnemies(
     );
 }
 
-void ABHOpenWorldOperationDirector::PrepareAttackEntry()
+void ABHOpenWorldOperationDirector::PrepareAttackEntry(bool bRestoringWave)
 {
     UWorld* World = GetWorld();
     if (HasAuthority() && IsValid(World) && bDefendingCapturedCompound)
@@ -2842,11 +2837,12 @@ void ABHOpenWorldOperationDirector::PrepareAttackEntry()
         return;
     }
 
-    // The tutorial and the operation share this compound. Only the operation
-    // garrison should fight or complete objectives while Attack A owns it.
+    // Fresh assaults take over the placed garrison. Restores spawn only the saved
+    // survivors, so the original garrison must sit out alongside the tutorial guards.
     for (TActorIterator<ABHEnemySoldier> It(World); It; ++It)
     {
-        if (It->IsFirstLightRouteGuard() && !It->IsDead() && It->IsOperationGarrisonActive())
+        const bool bPauseGuard = bRestoringWave ? It->IsFirstLightCompoundGuard() : It->IsFirstLightRouteGuard();
+        if (bPauseGuard && !It->IsDead() && It->IsOperationGarrisonActive())
         {
             PausedRouteGuards.Add(*It);
             It->SetOperationGarrisonActive(false);

@@ -237,6 +237,20 @@ distinct even when a soldier has run dry or needs aid. At debrief,
 `ABHCharacter::EnterMissionCompleteState` retains the mobile survivors
 before the director is destroyed. `UBHSaveSubsystem` restores
 `UBHSaveGame::OperationSupportRoster` before the runtime objectives.
+A failed Korona assault can end before the team walks back.
+With no independent field team, its report uses the same returning
+roster and remaining rounds as the next deployment. The failed
+report is saved before the operation director is destroyed.
+
+`UBHWarMapWidget::RefreshOperationChoices` obtains the placed
+Korona guard count for the solo briefing. The director also uses
+`BHOperationRoute::FindAssaultGarrison` for a fresh Attack A. With
+no available placed guards, the normal force calculation applies.
+On checkpoint restore, `PrepareAttackEntry` pauses both the
+tutorial guards and the original assault garrison. The director
+rebuilds only the saved wave. Leaving the operation releases the
+paused guards when the compound remains contested.
+
 Noncombat orders leave the roster at staging. `BHWarOperationRules::BuildForcePackage`
 applies the same support limits to the map preview and the director.
 

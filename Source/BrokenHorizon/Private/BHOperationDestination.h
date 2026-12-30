@@ -5,6 +5,7 @@
 
 class ACharacter;
 class ABHDoor;
+class ABHEnemySoldier;
 class ABHSectorAnchor;
 class APlayerStart;
 struct FBHWarOperationForcePackage;
@@ -31,6 +32,8 @@ struct FBHOperationDestination
 namespace BHOperationRoute
 {
     bool IsKoronaCompoundHeld(const UWorld* World);
+    // Attack A takes over these placed soldiers in preference to spawning a wave.
+    TArray<ABHEnemySoldier*> FindAssaultGarrison(const UWorld* World);
 
     // Both the assault extraction and the postwar trip use the same side of the security door.
     APlayerStart* FindStagingShelter(const UWorld* World, const FVector& CompoundCenter, ABHDoor*& OutDoor);

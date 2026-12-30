@@ -27,6 +27,20 @@ Blueprint, asset or input changes are required.
    file can be used, the solo action is disabled and both files stay
    in place. Hosting a game cannot clear them.
 
+## Withdraw and retry in solo play
+
+Use a test campaign for this check. Confirming withdrawal records
+a loss. After deploying for the first assault, press **M**, then
+**Backspace** once. The map should stay open with the order intact.
+Press **Backspace** again within three seconds to withdraw. Read the
+survivor count and their ammunition on the failed report.
+
+Restart and choose **Continue Solo**. The report should still be
+open. Press **Enter** for command and compare the staged support
+and the first wave of the proposed assault. Deploy with **Enter**.
+After the next save, restart and check the same squad, ammunition
+and active wave. Only the new order costs supply.
+
 ## Player outcome and scope
 
 Complete the first loop in Broken_Horizon_1.0_Roadmap.md: resistance-base

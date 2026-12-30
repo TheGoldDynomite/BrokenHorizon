@@ -16480,7 +16480,13 @@ void ABHCharacter::EnterMissionCompleteState(
             return Member.bIncapacitated;
         });
         const bool bBridge = OpenWorldOperationDirector->IsBridgeOperation();
-        if (OpenWorldOperationDirector->IsDefendingCapturedCompound() || OpenWorldOperationDirector->UsesFirstLightSite())
+        // A withdrawal ends the assault before the normal walk back to staging.
+        // The returning soldiers belong to the operation, separate from field recruits.
+        const bool bCompoundWithdrawal = AssignedWarPriorityType == EBHWarPriorityType::Attack &&
+            AssignedWarSectorID == TEXT("KoronaCrossroads") && OpenWorldOperationDirector->IsCompoundOperation() &&
+            IsMissionFailed() && GetLivingFieldSquadCount() == 0;
+        if (bCompoundWithdrawal || OpenWorldOperationDirector->IsDefendingCapturedCompound() ||
+            OpenWorldOperationDirector->UsesFirstLightSite())
         {
             int32 Rounds = 0;
             int32 LowestHealth = MAX_int32;
@@ -16510,6 +16516,8 @@ void ABHCharacter::EnterMissionCompleteState(
                 : bBridge
                 ? (bWon ? NSLOCTEXT("BrokenHorizon", "BridgeWon", "SOUTH BRIDGE SECURED // WEST BANK HELD")
                         : NSLOCTEXT("BrokenHorizon", "BridgeLost", "SOUTH BRIDGE // ASSAULT WITHDRAWN"))
+                : bCompoundWithdrawal
+                ? NSLOCTEXT("BrokenHorizon", "CompoundAssaultWithdrawn", "KORONA // ASSAULT WITHDRAWN")
                 : (bWon ? NSLOCTEXT("BrokenHorizon", "KoronaHeld", "COUNTERATTACK REPELLED // COMPOUND SECURE")
                         : NSLOCTEXT("BrokenHorizon", "KoronaLost", "COMPOUND LOST // WITHDRAW TO STAGING"));
             MissionCompleteMessage = FText::Format(

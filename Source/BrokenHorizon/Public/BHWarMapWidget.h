@@ -165,6 +165,7 @@ private:
     TArray<FName> OperationSectorChoices;
     TArray<EBHWarPriorityType> OperationTypeChoices;
     int32 SelectedOperationIndex = INDEX_NONE;
+    int32 KoronaAssaultGuardCount = 0;
     float DeploymentRiskConfirmationExpiresAt = -1.0f;
     float WithdrawalConfirmationExpiresAt = -1.0f;
     float StrategicActionFeedbackExpiresAt = -1.0f;

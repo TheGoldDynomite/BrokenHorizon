@@ -336,7 +336,7 @@ private:
     void SpawnEnemies(int32 EnemyCount);
     void SpawnFriendlySupport(int32 FriendlyCount);
     void ApplyFriendlySupportOrder();
-    void PrepareAttackEntry();
+    void PrepareAttackEntry(bool bRestoringWave);
     void BeginReturnToStaging();
     void UpdateReturnToStaging();
     int32 CountSupportAtStaging() const;

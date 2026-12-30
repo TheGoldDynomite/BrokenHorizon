@@ -1,6 +1,7 @@
 #include "BHOperationDestination.h"
 
 #include "BHDoor.h"
+#include "BHEnemySoldier.h"
 #include "BHFirstLightBridge.h"
 #include "BHFirstLightDepot.h"
 #include "BHFirstLightPass.h"
@@ -54,6 +55,22 @@ bool BHOperationRoute::IsKoronaCompoundHeld(const UWorld* World)
     return IsValid(War) &&
         War->GetSectorState(TEXT("KoronaCrossroads")).Owner == EBHWarFaction::Friendly &&
         War->GetCampaignProgression().SuccessfulOperations > 0;
+}
+
+TArray<ABHEnemySoldier*> BHOperationRoute::FindAssaultGarrison(const UWorld* World)
+{
+    TArray<ABHEnemySoldier*> Guards;
+    if (IsValid(World))
+    {
+        for (TActorIterator<ABHEnemySoldier> It(World); It; ++It)
+        {
+            if (IsValid(*It) && It->ActorHasTag(TEXT("BH_Auto_AttackA_Garrison")) && !It->IsDead())
+            {
+                Guards.Add(*It);
+            }
+        }
+    }
+    return Guards;
 }
 
 APlayerStart* BHOperationRoute::FindStagingShelter(

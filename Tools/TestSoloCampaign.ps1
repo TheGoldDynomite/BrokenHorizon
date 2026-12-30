@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('New','Resume','Backup','WrongMap','Invalid','Debrief','Victory')]
+    [ValidateSet('New','Resume','Backup','WrongMap','Invalid','Debrief','Victory','Withdraw','FailedReport')]
     [string]$Case = 'New',
     [switch]$CheckPickup,
     [ValidatePattern('^(Defense|Deployment|Solo)_[a-fA-F0-9]{32}$')]
@@ -22,12 +22,13 @@ $engine = Resolve-BHEngineRoot -EngineRoot $EngineRoot -ProjectRoot $root -UProj
 $editor = Join-Path $engine 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
 $profiles = Join-Path $root 'Saved\TestUsers'
 $logs = Get-BHLogRoot -ProjectRoot $root
-$Case = @('New','Resume','Backup','WrongMap','Invalid','Debrief','Victory') -eq $Case | Select-Object -First 1
+$Case = @('New','Resume','Backup','WrongMap','Invalid','Debrief','Victory','Withdraw','FailedReport') -eq $Case | Select-Object -First 1
 if ($CheckPickup -and $Case -ne 'New') { throw 'Use -CheckPickup with -Case New only.' }
-$report = $Case -in 'Debrief','Victory'
+$report = $Case -in 'Debrief','Victory','FailedReport'
 $recover = $Case -in 'Backup','WrongMap'
-if ([bool]$SoloSource -ne ($report -or $recover -or $Case -eq 'Resume')) {
-    throw 'Provide -SoloSource for Resume, Backup, WrongMap, Debrief or Victory only. Run New to create an isolated profile.'
+$fromPrimary = $report -or $Case -in 'Resume','Withdraw'
+if ([bool]$SoloSource -ne ($fromPrimary -or $recover)) {
+    throw 'Provide -SoloSource for all cases except New and Invalid. Use -Case New to create an isolated profile.'
 }
 
 function Get-BHSoloFixture {
@@ -56,7 +57,7 @@ foreach ($slot in 'Checkpoint','Checkpoint_Backup') {
         $protected[$path] = $null
     }
 }
-if ($report -or $Case -eq 'Resume') {
+if ($fromPrimary) {
     Copy-Item -LiteralPath (Get-BHSoloFixture $SoloSource) -Destination $primary
 } elseif ($recover) {
     Copy-Item -LiteralPath (Get-BHSoloFixture $SoloSource) -Destination $backup
@@ -84,7 +85,7 @@ Write-Host "Testing solo $Case in $dir. Log is $log"
 $run = Start-BHProcessWithTimeout -FilePath $editor -Arguments $arguments -TimeoutMinutes 4 -StdOutPath "$prefix.stdout.log" -StdErrPath "$prefix.stderr.log"
 Write-Host ('"{0}" {1}' -f $editor, $run.ArgumentLine)
 if ($run.TimedOut) { throw "Solo $Case timed out. See $log" }
-$events = @(Select-String -LiteralPath $log -Pattern 'BH_TEST_SOLO_MENU |BH_KORONA_CORRIDOR |M_BH_Keycard.*missing usage flag Nanite|BH_SOLO_|BH_CHECKPOINT_(HEALED|LOAD_FINISHED) |BH_WAR_OPERATION_COMMITTED |BH_OPERATION_SUPPLY_COMMITTED |Mission victory applied to war sector |: Error:|Fatal error:|Ensure condition failed:|Assertion failed:' |
+$events = @(Select-String -LiteralPath $log -Pattern 'BH_TEST_SOLO_MENU |BH_KORONA_CORRIDOR |M_BH_Keycard.*missing usage flag Nanite|BH_SOLO_|BH_CHECKPOINT_(HEALED|LOAD_FINISHED) |BH_OPERATION_(FAILED|WITHDRAWN|RESULT_CHECKPOINT_SAVED)\b|BH_WAR_OPERATION_COMMITTED |BH_OPERATION_SUPPLY_COMMITTED |Mission victory applied to war sector |: Error:|Fatal error:|Ensure condition failed:|Assertion failed:' |
     ForEach-Object { $_.Line })
 $events | ForEach-Object { Write-Host $_ }
 foreach ($path in $protected.Keys) {
@@ -107,6 +108,12 @@ if ($CheckPickup -and (
     throw "Missing one-use ammunition pickup or restore evidence in $log"
 }
 
+$retry = $Case -eq 'FailedReport' -and ($events -match 'phase=command case=FailedReport sector=KoronaCrossroads type=1 ')
+if (($Case -eq 'Withdraw' -or $retry) -and
+    @($events -match "phase=garrison case=$Case .*wave=1 consumed=1 success=1 inconsistent=0").Count -ne 1) {
+    throw "Expected one verified Korona assault garrison in $log"
+}
+
 $frames = @('Menu')
 $phases = @('menu')
 if ($Case -eq 'WrongMap') { $phases += 'wrong_map' }
@@ -116,6 +123,9 @@ if ($Case -eq 'New') {
 }
 if ($Case -eq 'Invalid') {
     $phases += 'invalid'
+} elseif ($Case -eq 'FailedReport') {
+    $frames += @('Failed','Command','Next')
+    $phases += @('failed','command','debit','next')
 } elseif ($report) {
     $frames += @('Debrief','Command')
     $phases += @('debrief','command')
@@ -126,6 +136,10 @@ if ($Case -eq 'Invalid') {
 } else {
     $frames += 'Resumed'
     $phases += 'resumed'
+    if ($Case -eq 'Withdraw') {
+        $frames += @('Confirm','Failed')
+        $phases += @('confirm','failed')
+    }
     if (!(Test-Path -LiteralPath $primary -PathType Leaf)) { throw "No solo primary at $primary" }
 }
 foreach ($phase in $phases) {
@@ -141,6 +155,8 @@ foreach ($marker in 'BH_SOLO_TRAVEL','BH_SOLO_READY') {
     if (@($events -match "$marker continue=0 ").Count -ne $new -or
         @($events -match "$marker continue=1 ").Count -ne $continue) { throw "Unexpected $marker count in $log" }
 }
+$withdraw = [int]($Case -eq 'Withdraw')
+$orders = $new + [int]($Case -in 'Debrief','FailedReport')
 $enabled = 4 + [int][bool]$HostedSource + $continue
 if (@($events -match "BH_TEST_SOLO_MENU phase=hit_test stage=menu enabled=$enabled clear=1").Count -ne 1 -or
     @($events -match "BH_TEST_SOLO_MENU phase=hit_test stage=returned enabled=$enabled clear=1").Count -ne $new -or
@@ -150,8 +166,11 @@ if (@($events -match "BH_TEST_SOLO_MENU phase=hit_test stage=menu enabled=$enabl
     @($events -match 'BH_CHECKPOINT_LOAD_FINISHED .*result=0 ').Count -ne $continue -or
     @($events -match 'BH_CHECKPOINT_HEALED source=backup .*result=success').Count -ne [int]$recover -or
     ($events -match 'Mission victory applied to war sector ') -or
-    @($events -match 'BH_WAR_OPERATION_COMMITTED ').Count -ne ($new + [int]($Case -eq 'Debrief')) -or
-    @($events -match 'BH_OPERATION_SUPPLY_COMMITTED ').Count -ne ($new + [int]($Case -eq 'Debrief'))) {
+    @($events -match 'BH_OPERATION_WITHDRAWN ').Count -ne $withdraw -or
+    @($events -match 'BH_OPERATION_FAILED ').Count -ne $withdraw -or
+    @($events -match 'BH_OPERATION_RESULT_CHECKPOINT_SAVED\b').Count -ne $withdraw -or
+    @($events -match 'BH_WAR_OPERATION_COMMITTED ').Count -ne $orders -or
+    @($events -match 'BH_OPERATION_SUPPLY_COMMITTED ').Count -ne $orders) {
     throw "Unexpected checkpoint or order events in $log"
 }
 Write-Host "Solo $Case passed. Isolated profile $id"

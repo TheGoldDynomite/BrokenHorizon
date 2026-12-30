@@ -1,7 +1,28 @@
 # Alpha progress
 
-Updated: 2026-09-07. Repository evidence overrides this compact continuation record.
-Current slice: transport death ownership handoff and emergency disembarkation.
+## First Light campaign evidence on 2026-12-30
+
+**Pre-alpha.** The [Alpha Roadmap](Alpha_Roadmap.md) sets the order
+toward G5. The [manifest](Alpha_Manifest.md) remains a draft. GDD-12
+requires multiple clients to complete First Light with shared state
+before expanding the region. The immediate priorities are A0 scope
+agreement and A1 proof of the two-player First Light mission.
+
+| Evidence from the Editor | Limits for alpha |
+| --- | --- |
+| Start Solo and Continue Solo use a separate save pair. A squad can take and defend Korona, South Bridge and Eastern Depot, then transmit at North Pass and return to the shelter. | The seven-operation path exercises Attack and Defense in a solo campaign. Regional development ran ahead of A1. A connected co-op campaign, Raid and Resupply still need player acceptance. |
+| The squad can withdraw, reopen a failed report and pay for one replacement order. On restart the same soldiers, ammunition and spent supplies carry forward. Wave checks counted five, four, two and zero actual enemies at distinct checkpoints. | This is scripted, rendered Q4 evidence. GDD-06 First Light has a separate four-objective route. A1 Q3 still needs two players to handle the keycard, door, combat, recovery and extraction together. |
+| The UE 5.9.0 Editor override passed `Validate.ps1 -RequireTests` in `AutomationReport-20261230-130724` with 176 successes including nine with warnings. Five gameplay and UI checks passed. | The project still targets 5.8. These checks do not settle performance, human input, dedicated packaging or remote reliability. The existing lighting map edit was not performed. |
+
+See [Project State](../PROJECT_STATE.md) for per-run results and
+[Active Playable Slice](ActivePlayableSlice.md) for the player steps.
+One failed assault lost the player. Others exposed a follower stopping
+beside the Admin wall during grenade evasion. Resolve that issue and
+test the shared First Light route before expanding the campaign.
+
+## Earlier record on 2026-09-07
+
+The active slice at that checkpoint was transport death ownership handoff and emergency disembarkation.
 Previous source slice: bounded Q5 water geometry synchronization and read-only corridor inventory.
 Status: **Code-complete; quick Editor/PIE validation remains**. Full A1/G2/Q5/alpha acceptance remains open.
 Continue commit: `23ce431bee47cf9bf5b26b6d3592c30fd2520c68`; pushed and remote SHA verified.

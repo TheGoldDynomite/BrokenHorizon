@@ -3,6 +3,78 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Korona withdrawal and combat reload on 2026-12-30
+
+A failed assault at Korona can be followed by another paid order.
+The first Backspace on the active map asks for confirmation. The
+second within three seconds records one failed operation. A saved
+report reopens through Continue Solo and Enter returns to command.
+See `Docs/Production/ActivePlayableSlice.md` for the player steps.
+
+The original report in `Solo_ef326b4cd8a7485388a10f7de0708b81`
+asked for recruits despite saving two soldiers. The report now
+uses the support roster when there is no separate field team.
+`Solo_6385fbc69a1241d5b1f6bdfe29021994` withdrew after using the
+ammunition case. Both soldiers kept their IDs, 100 and 80 HP,
+150 combined rounds and one grenade. The campaign advanced from
+turn zero to one. The existing score for this withdrawal was 40.
+
+After a restart `Solo_dddccdeaf4c94907ab2815ccd9b46f78` restored
+the report, acknowledged it and bought a new Korona attack. Western
+FOB went from 70 to 60 supply. `Solo_06f9cd8c121b4b6799a251b7d214839f`
+reopened the paid order at 1024x768. The player kept 30/120 rounds,
+the used case stayed gone and both soldiers returned.
+
+The old command map predicted six defenders. The level supplied
+five. `Command.png` in `Solo_14ed39618d6b4649be9dbd03a9fabe7f`
+shows five confirmed defenders and one pair of reinforcements.
+An independent count in `Solo_c141de37e639414aab6c83b866616b57`
+found ten active enemies on reload despite the save and HUD showing
+five. The five level guards remained active beside five spawned
+replacements. `ABHOpenWorldOperationDirector::PrepareAttackEntry`
+now suspends those guards when rebuilding a saved assault.
+`Solo_5717b222a6c643328c44186345380a98` reopened the same
+checkpoint with five active hostiles, all tracked. The original
+five were hidden, nonblocking, invulnerable and inactive.
+
+An independent launch in `Solo_14f8892a0f1346af8b26b0b78ab6688f`
+loaded four actual hostiles, one casualty, both followers, the card
+and 23/90 rounds. The return checkpoint from a copy of the backup
+in `Deployment_29a32ba25f25483c99aa42cd3d04791f` reopened in
+`Solo_c3ea9a5c2eab4294981c76ecbe7b50a5` with zero actual hostiles,
+nine casualties, both soldiers and the completed eight-second hold.
+
+An older wave-two fixture `Deployment_dddc4c1dda4c448c9712f6e50388ff0a`
+retains a support count but contains no `OperationSupportRoster`,
+`DeployedSupportCount` or individual operative IDs. In
+`Solo_1cf2bcc7645b4baa9b23947e7588d826` the game loaded two enemies
+and two friendly soldiers. The enemy count check passed, but the
+strict saved roster comparison could not match the generated soldiers.
+This check requires a current checkpoint with the individual records.
+
+A current `TestAttackDeployment.ps1 -ThroughAssault` run in
+`Deployment_8ac0118284564333b10e3158eaf74a57` saved wave two.
+`TestSoloCampaign.ps1 -Case Resume` reopened that order in
+`Solo_7fe0b1ca280249238c14acd7425de5f9`. The save, director and
+physical census agreed on two enemies with five previous losses.
+Both soldiers matched their saved records. The player retained
+95.22 HP, 30/61 rounds and the red keycard. A nearby watercraft
+still offers boarding beside the cover in the compound. Its
+placement and interaction range remain unchanged.
+
+The isolated withdrawal, failed report and restart passed again in
+`Solo_204026f1d5af4b8fa2d6e00033d8f99b`,
+`Solo_113e4c15f2be49b4b5e766e502a09c0e` and
+`Solo_7bbd1d14f3fc4e4b921eeece606b18d5`. The successful debrief
+and victory checks also passed. UE 5.9.0 `Validate.ps1 -RequireTests`
+passed with 167 clean successes, nine existing warning successes
+and no failures or skips in `AutomationReport-20261230-130724`.
+All five additional checks in `Saved/AttackPlayerQA/KoronaWithdrawal_validate*`
+passed. These rendered Editor game sessions used scripted controls.
+A separate attempt in `Deployment_ad4b811ed66a46c6a5a353957e861a2a`
+stopped at player death. Two earlier attempts lost the scout after
+a grenade retreat stopped short beside the Admin wall.
+
 ## Korona from deployment to homecoming on 2026-12-30
 
 Solo First Light now opens under the same Korona shelter used at
@@ -99,8 +171,7 @@ The five Python checks for attack and defense, mission assignment,
 ballistics, tactical AI and UI polish passed. Evidence is under
 `Saved/AttackPlayerQA/KoronaScene_validate_*`. Rendered testing used
 isolated standalone games. Manual PIE and live network combat remain
-unverified. The open campaign check is withdrawal, the failed report
-and the next paid order after a restart.
+unverified. See the withdrawal and reload results above.
 
 ## Solo entry and restart on 2026-12-30
 

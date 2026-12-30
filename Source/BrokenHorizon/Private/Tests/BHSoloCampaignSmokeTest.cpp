@@ -2,6 +2,7 @@
 
 #include "BHAmmoSupply.h"
 #include "BHCharacter.h"
+#include "BHEnemySoldier.h"
 #include "BHFirstLightBridge.h"
 #include "BHFirstLightDepot.h"
 #include "BHFirstLightPass.h"
@@ -59,7 +60,7 @@ namespace
 struct FSoloCampaignProbe
 {
     enum class EStep { Menu, Enter, Travel, Fresh, Map, Deploy, Order, Leave, Returning, Resume, Invalid,
-        Report, Acknowledge, Command, Dispatch, Defense, End };
+        Confirm, Withdraw, Report, VerifyFailure, Acknowledge, Command, Dispatch, Defense, End };
     EStep Step = EStep::Menu;
     FString Scenario, Folder, Suffix, Shot;
     double Since = FPlatformTime::Seconds();
@@ -69,6 +70,8 @@ struct FSoloCampaignProbe
     TStrongObjectPtr<UBHSaveGame> Expected;
     TArray<uint8> InvalidPrimary, InvalidBackup;
     FName NewOrder;
+    FName NextSector;
+    EBHWarPriorityType NextType = EBHWarPriorityType::None;
     FName SupplySource;
     float SupplyBefore = 0.f;
     float Cost = 0.f;
@@ -76,7 +79,7 @@ struct FSoloCampaignProbe
     bool bPickup = false;
     int32 PickupReserve = INDEX_NONE;
 
-    bool IsReport() const { return Scenario == TEXT("Debrief") || Scenario == TEXT("Victory"); }
+    bool IsReport() const { return Scenario == TEXT("Debrief") || Scenario == TEXT("Victory") || Scenario == TEXT("FailedReport"); }
 
     static bool IsMap(const UWorld* W, bool bMenu)
     {
@@ -99,7 +102,7 @@ struct FSoloCampaignProbe
             !FParse::Param(Args, TEXT("unattended")) || FParse::Param(Args, TEXT("NullRHI"))) { return Reject(TEXT("render_flags")); }
         if (!FParse::Value(Args, TEXT("BHTestSoloCase="), Scenario) ||
             (Scenario != TEXT("New") && Scenario != TEXT("Resume") && Scenario != TEXT("Backup") &&
-                Scenario != TEXT("WrongMap") && Scenario != TEXT("Invalid") && !IsReport()))
+                Scenario != TEXT("WrongMap") && Scenario != TEXT("Invalid") && Scenario != TEXT("Withdraw") && !IsReport()))
         {
             return Reject(TEXT("unknown_case"));
         }
@@ -162,9 +165,10 @@ struct FSoloCampaignProbe
             ? Cast<T>(Widgets[0]) : nullptr;
     }
 
-    static bool Enter()
+    static bool MenuKey(const FKey& Input = EKeys::Enter)
     {
-        const FKeyEvent Key(EKeys::Enter, FModifierKeysState(), 0u, false, 13, 13);
+        const uint32 Code = Input == EKeys::BackSpace ? 8 : 13;
+        const FKeyEvent Key(Input, FModifierKeysState(), 0u, false, Code, Code);
         const bool bDown = FSlateApplication::Get().ProcessKeyDownEvent(Key);
         const bool bUp = FSlateApplication::Get().ProcessKeyUpEvent(Key);
         return bDown || bUp;
@@ -391,6 +395,53 @@ struct FSoloCampaignProbe
         return Seen.Num() == Required.Num() && bUnchanged;
     }
 
+    bool CheckGarrison(const TCHAR* Stage, const ABHCharacter& Player, const UBHSaveGame* Paid) const
+    {
+        // CaptureSaveState counts tracked units only. Include untracked level actors in this independent census.
+        const auto Live = Player.GetOpenWorldOperationState();
+        int32 Authored = 0, Dynamic = 0, Other = 0, Passive = 0, Inconsistent = 0;
+        for (TActorIterator<ABHEnemySoldier> It(World.Get()); It; ++It)
+        {
+            if (It->GetCombatFaction() != EBHCombatFaction::Hostile || It->IsDead() || It->IsSurrendered()) { continue; }
+            if (!It->IsOperationGarrisonActive() && It->IsHidden() && !It->GetActorEnableCollision() &&
+                !It->CanBeDamaged() && !It->IsHostileTo(&Player))
+            {
+                ++Passive;
+                continue;
+            }
+            if (!It->IsHostileTo(&Player) || It->IsHidden() || !It->GetActorEnableCollision() || !It->CanBeDamaged())
+            {
+                ++Inconsistent;
+                continue;
+            }
+            if (It->ActorHasTag(TEXT("BH_Auto_AttackA_Garrison"))) { ++Authored; }
+            else if (It->HasAnyFlags(RF_Transient)) { ++Dynamic; }
+            else { ++Other; }
+        }
+        const int32 Physical = Authored + Dynamic + Other;
+        const int32 Saved = IsValid(Paid) ? Paid->OpenWorldOperationState.LivingEnemyCount : INDEX_NONE;
+        const FName Ammo(TEXT("FirstLightAmmoSupply"));
+        const auto* Save = Game->GetSubsystem<UBHSaveSubsystem>();
+        const bool bConsumed = IsValid(Save) && Save->IsWorldItemConsumed(Ammo);
+        const auto Matches = [&](const UBHSaveGame& Data)
+        {
+            const auto& Disk = Data.OpenWorldOperationState;
+            return Disk.bOperationActivated && Physical == Disk.LivingEnemyCount && Live.CurrentWave == Disk.CurrentWave &&
+                Live.bWaitingForWave == Disk.bWaitingForWave && Live.bSecuringObjective == Disk.bSecuringObjective &&
+                Live.bReturningToStaging == Disk.bReturningToStaging && Data.ConsumedWorldItemIDs.Contains(Ammo) == bConsumed;
+        };
+        // Withdraw and the subsequent deployment start with a full wave and the previously used ammo case.
+        // A normal resume can instead be between waves or on the walk back with no hostiles remaining.
+        const bool bOpening = Physical > 0 && Live.CurrentWave == 1 && !Live.bWaitingForWave && bConsumed;
+        const bool bValid = IsValid(Save) && IsValid(Paid) && Matches(*Paid) && (Scenario == TEXT("FailedReport") || Matches(*Expected.Get())) &&
+            (Scenario == TEXT("Resume") || bOpening) && !Inconsistent && Live.bOperationActivated && Physical == Live.LivingEnemyCount &&
+            Player.GetAssignedWarSectorID() == TEXT("KoronaCrossroads") && Player.GetAssignedWarPriorityType() == EBHWarPriorityType::Attack;
+        UE_LOG(LogTemp, Display, TEXT("BH_TEST_SOLO_MENU phase=garrison case=%s stage=%s director=%d physical=%d authored=%d dynamic=%d other=%d passive=%d saved=%d wave=%d consumed=%d success=%d inconsistent=%d waiting=%d securing=%d returning=%d"),
+            *Scenario, Stage, Live.LivingEnemyCount, Physical, Authored, Dynamic, Other, Passive, Saved, Live.CurrentWave, bConsumed, bValid,
+            Inconsistent, Live.bWaitingForWave, Live.bSecuringObjective, Live.bReturningToStaging);
+        return bValid;
+    }
+
     bool CheckScene(const TCHAR* Stage, const ABHCharacter& Player) const
     {
         // Use the saved position to tell a completed campaign at the radio from one already back home.
@@ -400,7 +451,8 @@ struct FSoloCampaignProbe
         const bool bDepot = ABHFirstLightDepot::ContainsPosition(Position, FVector(9000, 5500, 40));
         const bool bCorridor = FBox(FVector(-300, -1500, -100), FVector(8700, 1500, 900)).IsInsideOrOn(Position);
         if (bPickup && Step == EStep::Resume && (!bCorridor || !PickupRecorded(*Expected.Get()))) { return false; }
-        if (Step == EStep::Resume && !bCorridor && !bPass && !bBridge && !bDepot) { return true; }
+        const bool bAnySite = Step == EStep::Resume || Scenario == TEXT("FailedReport");
+        if (bAnySite && !bCorridor && !bPass && !bBridge && !bDepot) { return true; }
         const auto* Required = bPass ? ABHFirstLightPass::StaticClass() : bBridge ? ABHFirstLightBridge::StaticClass() :
             bDepot ? ABHFirstLightDepot::StaticClass() : ABHFirstLightShelter::StaticClass();
         int32 Visible = 0, Skies = 0, Collision = 0, Navigation = 0, Staged = 0;
@@ -445,13 +497,13 @@ struct FSoloCampaignProbe
             Ground->ShouldRender() && Move->CurrentFloor.IsWalkableFloor() && IsValid(Ground->GetOwner()) &&
             (bCorridor ? Ground->GetOwner()->ActorHasTag(TEXT("BH_Auto_FirstLight")) : Ground->GetOwner()->IsA(Required));
         const int32 ExpectedStaged = bCorridor && Player.IsCampaignEpilogueAcknowledged() ? Player.GetOperationSupportRoster().Num() : 0;
-        const bool bLocation = Step == EStep::Resume || (Step == EStep::Report ? bPass : bCorridor);
+        const bool bLocation = bAnySite || (Step == EStep::Report ? bPass : bCorridor);
         const bool bValid = bLocation && bSite && Visible == 1 && bSky && Skies == 1 && bHaze && (!bCorridor || (bFloor && bPost)) &&
             !Collision && !Navigation && Staged == ExpectedStaged && bStagedVisible;
         UE_LOG(LogTemp, Display, TEXT("BH_TEST_SOLO_MENU phase=scene stage=%s site=%s visible=%d sky=%d post=%d haze=%d floor=%d collision=%d nav=%d staged=%d success=%d"),
             Stage, bPass ? TEXT("pass") : bBridge ? TEXT("bridge") : bDepot ? TEXT("depot") : TEXT("corridor"),
             Visible, Skies, bPost, bHaze, bFloor, Collision, Navigation, Staged, bValid);
-        if (bValid && bCorridor && (Step == EStep::Fresh || Step == EStep::Resume)) { return CheckSupplies(Stage); }
+        if (bValid && bCorridor && (Step == EStep::Fresh || Step == EStep::Resume || Scenario == TEXT("FailedReport"))) { return CheckSupplies(Stage); }
         return bValid;
     }
 
@@ -497,11 +549,9 @@ struct FSoloCampaignProbe
         return true;
     }
 
-    static bool SameCampaign(const UBHWarSubsystem& War, const UBHSaveGame& Data, FName Source = NAME_None, float Debit = 0.f)
+    static bool SameBalances(const UBHWarSubsystem& War, const UBHSaveGame& Data, FName Source = NAME_None, float Debit = 0.f)
     {
-        const auto Progress = War.GetCampaignProgression();
-        if (War.GetTurnNumber() != Data.WarTurnNumber || Data.WarSectorStates.Num() != War.GetSectorStates().Num() ||
-            !FBHCampaignProgressionState::StaticStruct()->CompareScriptStruct(&Progress, &Data.CampaignProgression, 0)) { return false; }
+        if (Data.WarSectorStates.Num() != War.GetSectorStates().Num()) { return false; }
         for (const auto& Sector : Data.WarSectorStates)
         {
             const auto Live = War.GetSectorState(Sector.SectorID);
@@ -512,12 +562,21 @@ struct FSoloCampaignProbe
         return true;
     }
 
+    static bool SameCampaign(const UBHWarSubsystem& War, const UBHSaveGame& Data, FName Source = NAME_None, float Debit = 0.f)
+    {
+        const auto Progress = War.GetCampaignProgression();
+        return War.GetTurnNumber() == Data.WarTurnNumber && SameBalances(War, Data, Source, Debit) &&
+            FBHCampaignProgressionState::StaticStruct()->CompareScriptStruct(&Progress, &Data.CampaignProgression, 0);
+    }
+
     bool Restored(const ABHCharacter& Player, const UBHWarSubsystem& War, const UBHSaveGame& Data) const
     {
-        const bool bReport = IsReport() && Step == EStep::Travel;
+        const bool bReport = (IsReport() && Step == EStep::Travel) || Step == EStep::VerifyFailure;
+        const bool bFailed = bReport && (Scenario == TEXT("FailedReport") || Scenario == TEXT("Withdraw"));
         if (!SameKit(Player, Data) || !SameCampaign(War, Data) || War.GetCommittedOperationID() != Data.WarCommittedOperationID ||
             Player.IsCampaignEpilogueAcknowledged() != Data.bCampaignEpilogueAcknowledged ||
-            Player.IsRuntimeWarOperation() != Data.bRuntimeWarOperation || Player.IsMissionComplete() != bReport || Player.IsMissionFailed())
+            Player.IsRuntimeWarOperation() != Data.bRuntimeWarOperation ||
+            Player.IsMissionComplete() != (bReport && !bFailed) || Player.IsMissionFailed() != bFailed)
         {
             return false;
         }
@@ -528,7 +587,8 @@ struct FSoloCampaignProbe
         }
         if (bReport)
         {
-            return Directors == 0 && Data.bMissionComplete && Data.bRuntimeWarOperation && !Data.bOperationDebriefAcknowledged &&
+            return Directors == 0 && Data.bMissionComplete != bFailed && Data.bMissionFailed == bFailed &&
+                Data.bRuntimeWarOperation && !Data.bOperationDebriefAcknowledged &&
                 !Data.bCampaignEpilogueAcknowledged && !Player.IsOperationDebriefAcknowledged() && !War.HasCommittedOperation() &&
                 Data.WarCommittedOperationID.IsNone() && Player.GetMissionCompleteMessage().ToString() == Data.OperationDebrief.ToString();
         }
@@ -559,6 +619,47 @@ struct FSoloCampaignProbe
             Progress.CompletedOperations, Progress.CampaignMerit, Player.GetOperationSupportRoster().Num(),
             Player.GetHealthComponent()->GetCurrentHealth(), W->GetMagazineAmmo(), W->GetReserveAmmo(), Player.HasKeycard(TEXT("RedKeycard")),
             War.GetCampaignOutcome() == EBHWarCampaignOutcome::FriendlyVictory);
+    }
+
+    bool CheckFailure(const ABHCharacter& Player, const UBHWarSubsystem& War)
+    {
+        const auto* Saved = UBHSaveSubsystem::ReadPrimaryForTest(true);
+        const auto* Widget = Screen<UBHMissionCompleteWidget>();
+        const auto* Text = Widget ? Cast<UTextBlock>(Widget->GetWidgetFromName(TEXT("MissionCompleteText"))) : nullptr;
+        const FString Body = Text ? Text->GetText().ToString() : FString();
+        const auto Progress = War.GetCampaignProgression();
+        const auto& Last = Progress.LastAfterAction;
+        const bool bLive = Scenario == TEXT("Withdraw");
+        const FName Order = bLive ? Expected->WarCommittedOperationID : Expected->CampaignProgression.LastAfterAction.OperationID;
+        const auto Roster = Player.GetOperationSupportRoster();
+        for (const auto& Member : Roster)
+        {
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_SOLO_MENU phase=survivor case=%s id=%s health=%.2f magazine=%d reserve=%d grenades=%d"),
+                *Scenario, *Member.MemberID.ToString(), Member.Health, Member.MagazineAmmo, Member.ReserveAmmo, Member.FragGrenades);
+        }
+        const auto Failed = [](const auto& Event)
+        {
+            return Event.SectorID == TEXT("KoronaCrossroads") && Event.EventType == TEXT("OperationFailed");
+        };
+        if (!Saved || !Text || !Text->IsVisible() || !Widget->HasKeyboardFocus() || Player.IsWarMapOpen() ||
+            !Restored(Player, War, *Saved) || Body != Saved->OperationDebrief.ToString() || !Body.Contains(TEXT("MISSION FAILED")) ||
+            !Body.Contains(TEXT("ASSAULT REPELLED")) || !Body.Contains(TEXT("withdrew before the assault")) ||
+            !Body.Contains(TEXT("NEXT DEPLOYMENT // RETURNING SUPPORT 2")) || Body.Contains(TEXT("RECRUIT A FIELD FIRETEAM")) ||
+            Order.IsNone() || Last.OperationID != Order || Last.SectorID != TEXT("KoronaCrossroads") ||
+            Last.OperationType != EBHWarPriorityType::Attack || Last.bSucceeded || Last.FriendlyCasualties || Last.TotalScore != 40 ||
+            Progress.CompletedOperations != 1 || Progress.SuccessfulOperations != 0 || Progress.CampaignMerit != Last.TotalScore ||
+            War.GetTurnNumber() != Expected->WarTurnNumber + (bLive ? 1 : 0) || !SameBalances(War, *Expected.Get()) ||
+            War.GetRecentWarEvents().FilterByPredicate(Failed).Num() != 1 || Saved->WarEventHistory.FilterByPredicate(Failed).Num() != 1 ||
+            Roster.Num() != 2 || !SameKit(Player, *Expected.Get()) || !Saved->ConsumedWorldItemIDs.Contains(FName(TEXT("FirstLightAmmoSupply"))))
+        {
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_SOLO_MENU phase=mismatch reason=failed_report order=%s expected=%s score=%d merit=%d support=%d failed=%d focus=%d text=%s"),
+                *Last.OperationID.ToString(), *Order.ToString(), Last.TotalScore, Progress.CampaignMerit, Roster.Num(),
+                Player.IsMissionFailed(), Widget && Widget->HasKeyboardFocus(), *Body.Replace(TEXT("\n"), TEXT(" | ")));
+            return Finish(TEXT("failure_report_mismatch"));
+        }
+        UE_LOG(LogTemp, Display, TEXT("BH_TEST_SOLO_MENU phase=failed case=%s operation=%s sector=KoronaCrossroads turn=%d operations=1 successful=0 merit=%d score=%d support=2 losses=0 committed=0 focus=1"),
+            *Scenario, *Order.ToString(), War.GetTurnNumber(), Progress.CampaignMerit, Last.TotalScore);
+        return Go(bLive ? EStep::End : EStep::Acknowledge);
     }
 
     bool CheckReport(const ABHCharacter& Player, const UBHWarSubsystem& War)
@@ -626,7 +727,7 @@ struct FSoloCampaignProbe
         const bool bSavedCampaign = Saved && SameCampaign(War, *Saved);
         const bool bSavedKit = Saved && SameKit(Player, *Saved);
         if (!Map || !Map->HasKeyboardFocus() || !Player.IsWarMapOpen() || !PC.IsMoveInputIgnored() || !PC.IsLookInputIgnored() ||
-            Screen<UBHMissionCompleteWidget>() || Player.IsMissionComplete() || Player.IsRuntimeWarOperation() ||
+            Screen<UBHMissionCompleteWidget>() || Player.IsMissionComplete() || Player.IsMissionFailed() || Player.IsRuntimeWarOperation() ||
             Player.IsOperationDebriefAcknowledged() == bVictory || Player.IsCampaignEpilogueAcknowledged() != bVictory ||
             !bSavedAcknowledgement || War.HasCommittedOperation() || !bSavedCampaign || !bCampaign || !bKit || !bSavedKit)
         {
@@ -650,8 +751,15 @@ struct FSoloCampaignProbe
             SupplySource = War.GetOperationSupplySource(Sector, Type);
             Cost = War.GetOperationSupplyCost(Sector, Type);
             SupplyBefore = War.GetSectorState(SupplySource).Supply;
-            if (Sector != TEXT("KoronaCrossroads") || Type != EBHWarPriorityType::Defend || SupplySource.IsNone() ||
-                Cost <= 0.f || !War.CanFundOperation(Sector, Type)) { return Finish(TEXT("wrong_defense_offer")); }
+            const bool bOffer = Scenario == TEXT("FailedReport")
+                ? !Sector.IsNone() && (Type == EBHWarPriorityType::Attack || Type == EBHWarPriorityType::Defend)
+                : Sector == TEXT("KoronaCrossroads") && Type == EBHWarPriorityType::Defend;
+            if (!bOffer || SupplySource.IsNone() || Cost <= 0.f || !War.CanFundOperation(Sector, Type))
+            {
+                return Finish(TEXT("wrong_combat_offer"));
+            }
+            NextSector = Sector;
+            NextType = Type;
         }
         UE_LOG(LogTemp, Display, TEXT("BH_TEST_SOLO_MENU phase=command case=%s sector=%s type=%d source=%s cost=%.2f supply=%.2f turn=%d merit=%d support=%d acknowledged=1"),
             *Scenario, *Sector.ToString(), static_cast<int32>(Type), *SupplySource.ToString(), Cost, SupplyBefore,
@@ -662,7 +770,7 @@ struct FSoloCampaignProbe
     bool Dispatch(const ABHCharacter& Player, const UBHWarSubsystem& War)
     {
         const auto* Map = Screen<UBHWarMapWidget>();
-        if (!Map || !Map->HasKeyboardFocus() || !Player.IsWarMapOpen() || War.HasCommittedOperation() || !Enter())
+        if (!Map || !Map->HasKeyboardFocus() || !Player.IsWarMapOpen() || War.HasCommittedOperation() || !MenuKey())
         {
             return Finish(TEXT("defense_input_failed"));
         }
@@ -675,16 +783,19 @@ struct FSoloCampaignProbe
         NewOrder = War.GetCommittedOperationID();
         const auto* Paid = UBHSaveSubsystem::ReadPrimaryForTest(true);
         const float After = War.GetSectorState(SupplySource).Supply;
+        if (Scenario == TEXT("FailedReport") && NextSector == TEXT("KoronaCrossroads") && NextType == EBHWarPriorityType::Attack &&
+            !CheckGarrison(TEXT("next"), Player, Paid)) { return Finish(TEXT("wrong_retry_garrison")); }
         if (NewOrder.IsNone() || NewOrder == Expected->CampaignProgression.LastAfterAction.OperationID ||
-            War.GetCommittedOperationSectorID() != TEXT("KoronaCrossroads") || War.GetCommittedOperationType() != EBHWarPriorityType::Defend ||
+            War.GetCommittedOperationSectorID() != NextSector || War.GetCommittedOperationType() != NextType ||
             War.GetCommittedOperationSupplySourceSectorID() != SupplySource || !FMath::IsNearlyEqual(After, SupplyBefore - Cost, 0.001f) ||
             !SameCampaign(War, *Expected.Get(), SupplySource, Cost) || !SameKit(Player, *Expected.Get(), false) ||
-            !Paid || !Restored(Player, War, *Paid) || Player.GetLivingFieldSquadCount() != 0 || !Player.GetFieldSquadMemberStates().IsEmpty())
+            !Paid || !Restored(Player, War, *Paid) || Player.GetLivingFieldSquadCount() != 0 || !Player.GetFieldSquadMemberStates().IsEmpty() ||
+            (Scenario == TEXT("FailedReport") && !Paid->ConsumedWorldItemIDs.Contains(FName(TEXT("FirstLightAmmoSupply")))))
         {
             return Finish(TEXT("defense_handoff_mismatch"));
         }
-        UE_LOG(LogTemp, Display, TEXT("BH_TEST_SOLO_MENU phase=debit case=Debrief source=%s before=%.2f cost=%.2f after=%.2f saved=1"),
-            *SupplySource.ToString(), SupplyBefore, Cost, After);
+        UE_LOG(LogTemp, Display, TEXT("BH_TEST_SOLO_MENU phase=debit case=%s source=%s before=%.2f cost=%.2f after=%.2f saved=1"),
+            *Scenario, *SupplySource.ToString(), SupplyBefore, Cost, After);
         return Go(EStep::Defense);
     }
 
@@ -717,6 +828,12 @@ struct FSoloCampaignProbe
             auto* Local = Current->GetFirstPlayerController();
             auto* Character = IsValid(Local) ? Cast<ABHCharacter>(Local->GetPawn()) : nullptr;
             const auto* Primary = UBHSaveSubsystem::ReadPrimaryForTest(true);
+            const auto& Disk = Expected->OpenWorldOperationState;
+            const bool bKoronaResume = Scenario == TEXT("Resume") && !Expected->WarCommittedOperationID.IsNone() &&
+                Disk.bOperationActivated && Disk.OperationVariationIndex == 0 && Expected->AssignedWarSectorID == TEXT("KoronaCrossroads") &&
+                Expected->AssignedWarPriorityType == EBHWarPriorityType::Attack;
+            if (IsValid(Character) && (Scenario == TEXT("Withdraw") || bKoronaResume) &&
+                !CheckGarrison(TEXT("resumed"), *Character, Primary)) { return Finish(TEXT("wrong_restored_garrison")); }
             if (!IsValid(Character) || !IsValid(Primary) || Primary->SavedLevelName != Expected->SavedLevelName ||
                 !Restored(*Character, *War, *Expected.Get()) ||
                 !Restored(*Character, *War, *Primary)) { return Finish(TEXT("restore_mismatch")); }
@@ -734,7 +851,7 @@ struct FSoloCampaignProbe
         {
             const auto* Menu = Screen<UBHMainMenuWidget>();
             const auto* Button = Menu ? Cast<UButton>(Menu->GetWidgetFromName(TEXT("SoloCampaignButton"))) : nullptr;
-            if (!Button || !Button->HasKeyboardFocus() || !Button->GetIsEnabled() || !Enter() ||
+            if (!Button || !Button->HasKeyboardFocus() || !Button->GetIsEnabled() || !MenuKey() ||
                 !Session->IsOpeningSoloCampaign() || !Save->IsSoloCampaign()) { return Finish(TEXT("solo_enter_failed")); }
             return Go(EStep::Travel);
         }
@@ -767,12 +884,36 @@ struct FSoloCampaignProbe
             MapKey(true);
             return Go(EStep::Deploy);
         case EStep::Deploy:
+        case EStep::Confirm:
+        case EStep::Withdraw:
         {
-            if (Elapsed < 0.35) { return true; }
-            MapKey(false);
+            if (Elapsed < (Step == EStep::Deploy ? 0.35 : 0.2)) { return true; }
+            if (Step == EStep::Deploy) { MapKey(false); }
             const auto* Map = Screen<UBHWarMapWidget>();
             if (!Map || !Player->IsWarMapOpen() || !Map->HasKeyboardFocus() || !PC->IsMoveInputIgnored() ||
-                !PC->IsLookInputIgnored() || !Enter()) { return Finish(TEXT("deployment_input_failed")); }
+                !PC->IsLookInputIgnored()) { return Finish(TEXT("deployment_input_failed")); }
+            if (Scenario == TEXT("Withdraw"))
+            {
+                const auto* Paid = UBHSaveSubsystem::ReadPrimaryForTest(true);
+                if (!Paid || !Restored(*Player, *War, *Paid) || !Restored(*Player, *War, *Expected.Get()) ||
+                    War->GetCommittedOperationID().IsNone() ||
+                    War->GetCommittedOperationSectorID() != TEXT("KoronaCrossroads") || War->GetCommittedOperationType() != EBHWarPriorityType::Attack ||
+                    Expected->CampaignProgression.CompletedOperations || Expected->CampaignProgression.CampaignMerit ||
+                    Expected->OperationSupportRoster.Num() != 2 || !Paid->ConsumedWorldItemIDs.Contains(FName(TEXT("FirstLightAmmoSupply"))) ||
+                    !Expected->ConsumedWorldItemIDs.Contains(FName(TEXT("FirstLightAmmoSupply"))))
+                {
+                    return Finish(TEXT("withdrawal_order_changed"));
+                }
+                if (Step == EStep::Confirm)
+                {
+                    UE_LOG(LogTemp, Display, TEXT("BH_TEST_SOLO_MENU phase=confirm case=Withdraw operation=%s turn=%d support=2 unchanged=1"),
+                        *War->GetCommittedOperationID().ToString(), War->GetTurnNumber());
+                    return Go(EStep::Withdraw, TEXT("Confirm.png"));
+                }
+                if (!MenuKey(EKeys::BackSpace)) { return Finish(TEXT("withdrawal_input_failed")); }
+                return Go(Step == EStep::Deploy ? EStep::Confirm : EStep::Report);
+            }
+            if (!MenuKey()) { return Finish(TEXT("deployment_input_failed")); }
             return Go(EStep::Order);
         }
         case EStep::Order:
@@ -799,11 +940,18 @@ struct FSoloCampaignProbe
             return Go(EStep::Returning);
         }
         case EStep::Report:
-            return Elapsed < 0.5 || CheckReport(*Player, *War);
+            if (Elapsed < 0.5) { return true; }
+            if (Scenario == TEXT("Withdraw") || Scenario == TEXT("FailedReport"))
+            {
+                return Go(EStep::VerifyFailure, TEXT("Failed.png"));
+            }
+            return CheckReport(*Player, *War);
+        case EStep::VerifyFailure:
+            return CheckFailure(*Player, *War);
         case EStep::Acknowledge:
         {
             const auto* Report = Screen<UBHMissionCompleteWidget>();
-            if (!Report || !Report->HasKeyboardFocus() || !Enter()) { return Finish(TEXT("debrief_input_failed")); }
+            if (!Report || !Report->HasKeyboardFocus() || !MenuKey()) { return Finish(TEXT("debrief_input_failed")); }
             return Go(EStep::Command);
         }
         case EStep::Command:
@@ -814,17 +962,20 @@ struct FSoloCampaignProbe
         {
             if (Elapsed < 0.15 || (!Playable(*Player, *PC) && Elapsed < 1.5)) { return true; }
             const auto State = Player->GetOpenWorldOperationState();
+            const bool bNext = Scenario == TEXT("FailedReport");
             if (!Playable(*Player, *PC) || !Player->IsRuntimeWarOperation() || Player->GetCurrentObjectiveID().IsNone() ||
-                Player->GetAssignedWarSectorID() != TEXT("KoronaCrossroads") || Player->GetAssignedWarPriorityType() != EBHWarPriorityType::Defend ||
+                Player->GetAssignedWarSectorID() != NextSector || Player->GetAssignedWarPriorityType() != NextType ||
                 Player->GetAssignedWarSupplySourceSectorID() != SupplySource || War->GetCommittedOperationID() != NewOrder ||
-                !State.bOperationActivated || State.OperationID != NewOrder || State.CurrentWave != 1 || State.DefenseWaveCount != 3 ||
-                State.LivingAllyCount != 2 || State.LivingEnemyCount != 2 || !SameCampaign(*War, *Expected.Get(), SupplySource, Cost))
+                !State.bOperationActivated || State.OperationID != NewOrder || State.CurrentWave != 1 || State.LivingAllyCount != 2 ||
+                (bNext ? State.LivingEnemyCount <= 0 : State.LivingEnemyCount != 2 || State.DefenseWaveCount != 3) ||
+                !SameCampaign(*War, *Expected.Get(), SupplySource, Cost))
             {
                 return Finish(TEXT("defense_not_playable"));
             }
-            if (!CheckScene(TEXT("defense"), *Player)) { return Finish(TEXT("wrong_defense_scene")); }
-            LogPlayer(TEXT("defense"), *Player, *War);
-            return Go(EStep::End, TEXT("Defense.png"));
+            const TCHAR* Stage = bNext ? TEXT("next") : TEXT("defense");
+            if (!CheckScene(Stage, *Player)) { return Finish(TEXT("wrong_defense_scene")); }
+            LogPlayer(Stage, *Player, *War);
+            return Go(EStep::End, bNext ? TEXT("Next.png") : TEXT("Defense.png"));
         }
         case EStep::Resume:
             if (Elapsed < 0.25 || !Playable(*Player, *PC)) { return true; }
@@ -834,8 +985,10 @@ struct FSoloCampaignProbe
             }
             if (!CheckScene(TEXT("resumed"), *Player)) { return Finish(TEXT("wrong_restored_scene")); }
             LogPlayer(TEXT("resumed"), *Player, *War);
-            return Go(EStep::End, TEXT("Resumed.png"));
+            return Go(Scenario == TEXT("Withdraw") ? EStep::Map : EStep::End, TEXT("Resumed.png"));
         case EStep::End:
+            if (Scenario == TEXT("Withdraw")) { return Finish(TEXT("solo_withdraw"), true); }
+            if (Scenario == TEXT("FailedReport")) { return Finish(TEXT("solo_failedreport"), true); }
             if (Scenario == TEXT("WrongMap")) { return Finish(TEXT("solo_wrongmap"), true); }
             if (IsReport()) { return Finish(Scenario == TEXT("Victory") ? TEXT("solo_victory") : TEXT("solo_debrief"), true); }
             return Finish(Scenario == TEXT("New") ? TEXT("solo_new") : Scenario == TEXT("Backup") ? TEXT("solo_backup") : TEXT("solo_resume"), true);

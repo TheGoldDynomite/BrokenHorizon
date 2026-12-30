@@ -55,6 +55,42 @@ survivor count. See `phase=scene`, `phase=supplies` and `phase=pickup`
 in the solo logs. A missing Nanite shader warning for the authored
 red keycard fails this script.
 
+### Withdrawal after deploying from the title screen
+
+Start with the isolated profile from `-Case New -CheckPickup`.
+Use the profile printed by each command as the input for the next.
+
+    .\Tools\TestSoloCampaign.ps1 -Case Withdraw -SoloSource Solo_<new>
+    .\Tools\TestSoloCampaign.ps1 -Case FailedReport -SoloSource Solo_<withdraw>
+    .\Tools\TestSoloCampaign.ps1 -Case Resume -SoloSource Solo_<failedreport>
+
+The first Backspace on the active map must leave the order, both
+soldiers, ammunition, turn and supply intact. Check `Confirm.png`.
+Pressing Backspace again within three seconds should record one
+failure, clear the commitment and save the report. Compare
+`Failed.png` before and after restarting. Both soldiers should
+return, with no recruitment request for an empty fireteam.
+
+The report must survive reopening without a second result. Check
+`Command.png` and `Next.png` for the replacement assignment and
+`Resumed.png` for its playable restart. Count one charge for that
+new order and none for restoring it. The original ammunition case
+must stay consumed.
+
+### Active Attack A saved during combat
+
+    .\Tools\TestSoloCampaign.ps1 -Case Resume -SoloSource Deployment_<checkpoint>
+
+Use a current `TestAttackDeployment.ps1 -ThroughCombat` checkpoint
+after the first kill and a `-ThroughAssault` checkpoint with the next
+wave active. Also check a save on the return walk before the debrief.
+Use only an isolated copy of that primary if preserving a backup.
+The `phase=garrison` line must show matching `physical`, `director`
+and `saved` counts, including zero on return. Require `other=0`
+and `inconsistent=0`. The original level guards must stay passive
+while the saved wave is in charge. Compare both soldiers against
+the records on disk. Old count-only profiles cannot prove identity.
+
 ## Deployment briefing and operation routes
 
     .\Tools\RunTests.ps1 -TestFilter BrokenHorizon.Missions.OperationVariation

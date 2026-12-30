@@ -65,7 +65,11 @@
   Use `-Case New -CheckPickup` to take ammunition from the placed
   case, check that a second use grants nothing and reopen the saved
   order. Run Resume on that profile to check it after a full restart.
-  `-Case Backup` takes the same source and tests backup recovery.
+  Test a withdrawal with `-Case Withdraw -SoloSource Solo_<new>`.
+  Use that run as the source for `-Case FailedReport` and the
+  FailedReport run as the source for `-Case Resume`. This checks
+  the decision, the saved report and the next order on three launches.
+  `-Case Backup` takes a valid solo source and tests backup recovery.
   `-Case WrongMap` checks that a world-map primary cannot replace
   the only valid solo backup during that recovery.
   `-Case Invalid` tests two unreadable files. Supply `-HostedSource`
