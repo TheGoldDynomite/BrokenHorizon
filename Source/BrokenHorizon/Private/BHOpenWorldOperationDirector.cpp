@@ -1,6 +1,7 @@
 #include "BHOpenWorldOperationDirector.h"
 
 #include "BHCharacter.h"
+#include "BHDoor.h"
 #include "BHOperationDestination.h"
 #include "Misc/Crc.h"
 #include "BHOperationPlacement.h"
@@ -1066,6 +1067,7 @@ bool ABHOpenWorldOperationDirector::RestoreOperationState(
         return false;
     }
 
+    RestoreRouteGuards();
     DestroyTrackedUnits();
     DestroyOperationPatrolPoints();
     DestroyRaidSabotageTarget();
@@ -1242,6 +1244,7 @@ bool ABHOpenWorldOperationDirector::RestoreOperationState(
         0,
         EffectiveFriendlySupportCount
     );
+    PrepareAttackEntry();
     SpawnFriendlySupport(LivingAllyCount);
     ApplyFriendlySupportOrder();
 
@@ -1831,6 +1834,7 @@ void ABHOpenWorldOperationDirector::ActivateOperation()
     {
         SpawnRaidSabotageTarget();
     }
+    PrepareAttackEntry();
     SpawnFriendlySupport(EffectiveFriendlySupportCount);
     bool bUsingAuthoredAttackAGarrison = false;
     bool bUsingAuthoredDefenseAGarrison = false;
@@ -2485,6 +2489,53 @@ void ABHOpenWorldOperationDirector::SpawnEnemies(
     );
 }
 
+void ABHOpenWorldOperationDirector::PrepareAttackEntry()
+{
+    UWorld* World = GetWorld();
+    if (!HasAuthority() || !IsValid(World) || OperationType != EBHWarPriorityType::Attack ||
+        OperationVariationIndex != 0)
+    {
+        return;
+    }
+
+    for (TActorIterator<ABHDoor> It(World); It; ++It)
+    {
+        if (It->GetPersistenceID() == FName(TEXT("FirstLightSecurityDoor")))
+        {
+            EntryDoor = *It;
+            break;
+        }
+    }
+    if (!EntryDoor.IsValid())
+    {
+        return;
+    }
+
+    // The tutorial and the operation share this compound. Only the operation
+    // garrison should fight or complete objectives while Attack A owns it.
+    for (TActorIterator<ABHEnemySoldier> It(World); It; ++It)
+    {
+        if (It->IsFirstLightRouteGuard() && !It->IsDead() && It->IsOperationGarrisonActive())
+        {
+            PausedRouteGuards.Add(*It);
+            It->SetOperationGarrisonActive(false);
+        }
+    }
+}
+
+void ABHOpenWorldOperationDirector::RestoreRouteGuards()
+{
+    for (const TWeakObjectPtr<ABHEnemySoldier>& Guard : PausedRouteGuards)
+    {
+        if (Guard.IsValid() && !Guard->IsDead())
+        {
+            Guard->SetOperationGarrisonActive(true);
+        }
+    }
+    PausedRouteGuards.Reset();
+    EntryDoor.Reset();
+}
+
 void ABHOpenWorldOperationDirector::SpawnFriendlySupport(
     int32 FriendlyCount
 )
@@ -2626,6 +2677,7 @@ void ABHOpenWorldOperationDirector::SpawnFriendlySupport(
                 break;
             }
 
+            FriendlyController->SetFollowPassage(EntryDoor.Get());
             FriendlyController->SetFollowTarget(
                 PlayerCharacter,
                 BHWarOperationRules::
@@ -2827,17 +2879,30 @@ void ABHOpenWorldOperationDirector::HandleEnemyDeath(
 {
     ++EnemyCasualties;
 
-    ShowOperationNotification(
-        FText::Format(
-            NSLOCTEXT(
-                "BrokenHorizon",
-                "OpenWorldHostileCasualty",
-                "HOSTILE CONTACT DOWN\n\n"
-                "Confirmed losses: {0}."
-            ),
-            FText::AsNumber(EnemyCasualties)
-        )
-    );
+    // Attack A already shows live losses. Queuing every count during the
+    // breach can leave an old total on screen when reinforcements arrive.
+    if (OperationType == EBHWarPriorityType::Attack && OperationVariationIndex == 0)
+    {
+        if (EnemyCasualties == 1)
+        {
+            ShowOperationNotification(
+                NSLOCTEXT("BrokenHorizon", "AttackFirstContactDown", "HOSTILE CONTACT DOWN"));
+        }
+    }
+    else
+    {
+        ShowOperationNotification(
+            FText::Format(
+                NSLOCTEXT(
+                    "BrokenHorizon",
+                    "OpenWorldHostileCasualty",
+                    "HOSTILE CONTACT DOWN\n\n"
+                    "Confirmed losses: {0}."
+                ),
+                FText::AsNumber(EnemyCasualties)
+            )
+        );
+    }
 
     UGameInstance* GameInstance = GetGameInstance();
     UBHWarSubsystem* WarSubsystem = IsValid(GameInstance)
@@ -4052,6 +4117,10 @@ void ABHOpenWorldOperationDirector::EndPlay(
 {
     if (HasAuthority())
     {
+        if (EndPlayReason == EEndPlayReason::Destroyed)
+        {
+            RestoreRouteGuards();
+        }
         DestroyTrackedUnits();
         DestroyOperationPatrolPoints();
         DestroyRaidSabotageTarget();

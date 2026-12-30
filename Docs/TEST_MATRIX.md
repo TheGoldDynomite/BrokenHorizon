@@ -56,6 +56,28 @@ instruction and `Engagement.png` for the combat instruction and loss count.
 Both tests stop during wave one. Physical input, mission completion and the
 debrief still require the separate PIE walkthrough.
 
+    .\Tools\TestAttackDeployment.ps1 -ThroughAssault
+
+The compound assault includes the combat check. It records the three living
+tutorial guards before deployment and verifies that they are hidden,
+non-colliding, immune to damage and unavailable as targets at deployment
+and in wave two. The initial active hostile count must match the deployed
+garrison. The test tracks the two original support actors from before
+the unlock. Each soldier's full capsule width
+must fit within the loaded door's closed bounds when crossing its plane.
+The first soldier must reach walkable ground 2 m beyond the door before the
+second crosses. Inspect `phase=squad_crossing` and `event=inside` in the
+deployment log. The probe uses normal fire, movement, reload and medical
+inputs to finish the first wave. It requires a saved wave-one wait with
+zero hostiles followed by a saved wave two with live reinforcements.
+Inspect `Assault.png` in the same isolated profile for the new wave and
+the live HUD. This run ends at the start of wave two.
+
+`BrokenHorizon.Gameplay.Interaction.DoorPassage` runs with
+`Tools/Validate.ps1 -RequireTests` in a transient world. It checks the
+closed and swinging door, the fully open passage center, exclusive access,
+renewal and release after an interrupted reservation expires.
+
 ## NorthPass Attack A respawn
 
 After building the Development Editor, run this standalone check separately

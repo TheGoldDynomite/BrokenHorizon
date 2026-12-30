@@ -3,6 +3,43 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Attack A squad entry and reinforcements on 2026-12-29
+
+In First Light's Korona Crossroads Attack A, both followers can cross the
+open security door using ordinary character movement. Once the player
+has moved 3.6 m past the door, `ABHEnemyAIController::UpdateFollowPassage`
+queues the soldiers single file using `ABHDoor::TryReservePassage`. They
+split to their assigned sides inside.
+`ABHOpenWorldOperationDirector::PrepareAttackEntry` pauses the three
+overlapping tutorial guards so only the five operation defenders fight.
+The HUD tracks live casualty totals
+without queuing a separate notification for every kill.
+
+Two consecutive rendered runs of `Tools/TestAttackDeployment.ps1 -ThroughAssault`
+passed with separate fresh profiles on UE 5.9.0. In both runs, the same
+two soldiers from deployment crossed within 2.3 cm of the opening's
+centre and reached walkable ground at least 2 m inside. Both runs saved
+wave one with zero hostiles, then wave two with two hostiles and both
+followers alive. The second run's HUD showed wave 2/3, five enemy losses
+and support 2/2. See the seven captures per run in `Saved/TestUsers/<id>/`
+and the matching logs in `Saved/Logs/Codex/<id>.log` for these IDs.
+
+- `Deployment_befe2a6c518040e9908d6420b6eebd23`
+- `Deployment_dddc4c1dda4c448c9712f6e50388ff0a`
+
+`Tools/Validate.ps1 -RequireTests` passed the Editor build, all 160 tests
+and change review. The same nine tests as before reported warnings.
+`BrokenHorizon.Gameplay.Interaction.DoorPassage` passed without warnings.
+See `Saved/Logs/Codex/AutomationReport-20261229-210137/index.json`.
+The Unreal Python checks for attack/defense, mission assignment and enemy
+ballistics passed. Their logs are in `Saved/AttackPlayerQA/Assault_validate_*/`.
+An intermediate MSVC C1001 cleared on an unchanged retry. Project Doctor
+continues to flag the OneDrive path. The engine association is unchanged.
+
+Next, clear waves two and three and secure the compound through player
+input. Manual PIE, checkpoint reload, multiplayer and debrief are still
+open. The public playtest remains v0.0.2.
+
 ## Attack A security door and first casualty on 2026-12-29
 
 In First Light, the player can leave admin, use the red keycard with F,
@@ -40,9 +77,7 @@ multicast impact flag and damage target. Two incremental builds encountered
 MSVC C1001 in different files and passed on unchanged retries. Project
 Doctor still flags the existing OneDrive location.
 
-The next milestone is to verify the squad gets through the doorway and
-wave one hands off to reinforcements. Manual PIE, multiplayer, checkpoint
-reload and debrief remain open. The public playtest remains v0.0.2.
+This earlier check ended at the first confirmed casualty.
 
 ## Attack A approach and keycard on 2026-12-29
 

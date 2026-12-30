@@ -2,14 +2,19 @@
 
 #include "BHCharacter.h"
 #include "BHDoor.h"
+#include "BHEnemyAIController.h"
 #include "BHEnemySoldier.h"
 #include "BHHealthComponent.h"
 #include "BHHitMarkerWidget.h"
+#include "BHInjuryComponent.h"
 #include "BHInteractionPromptWidget.h"
+#include "BHMissionData.h"
 #include "BHOpenWorldOperationDirector.h"
+#include "BHRifle.h"
 #include "BHWarMapWidget.h"
 #include "BHWeaponComponent.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Components/CapsuleComponent.h"
 #include "Containers/Ticker.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -66,7 +71,8 @@ bool IsIsolatedDeploymentRun(UWorld* World, FString& UserDir)
         FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()), Expected) &&
         !FPaths::FileExists(UserDir / TEXT("Deployment.png")) && !FPaths::FileExists(UserDir / TEXT("Combat.png")) &&
         !FPaths::FileExists(UserDir / TEXT("Access.png")) && !FPaths::FileExists(UserDir / TEXT("Locked.png")) &&
-        !FPaths::FileExists(UserDir / TEXT("Door.png")) && !FPaths::FileExists(UserDir / TEXT("Engagement.png"));
+        !FPaths::FileExists(UserDir / TEXT("Door.png")) && !FPaths::FileExists(UserDir / TEXT("Engagement.png")) &&
+        !FPaths::FileExists(UserDir / TEXT("Assault.png"));
 }
 
 struct FAttackDeploymentProbe
@@ -76,7 +82,8 @@ struct FAttackDeploymentProbe
         Ready, Map, MapCapture, Deploy, Sidestep, Move, Fire, Combat, CombatCapture,
         Align, Approach, Stop, Interact, Pickup, AccessCapture,
         BackOut, ClearAdmin, AlongAdmin, ReturnToRoad, DoorApproach, CenterDoor, LockedPrompt, LockedCapture,
-        UseDoor, OpenDoor, DoorCapture, Crossing, Compound, Engage, ConfirmCasualty, EngagementCapture
+        UseDoor, OpenDoor, DoorCapture, Crossing, Compound, Engage, ConfirmCasualty, EngagementCapture,
+        Assault, AssaultCapture
     };
     EStep Step = EStep::Ready;
     TWeakObjectPtr<UWorld> World;
@@ -92,9 +99,12 @@ struct FAttackDeploymentProbe
     double ActivatedAt = 0;
     double StepStarted = 0;
     const bool bBreach = FParse::Param(FCommandLine::Get(), TEXT("BHAttackBreach"));
-    const double Deadline = FPlatformTime::Seconds() + (bBreach ? 90.0 : 60.0);
+    const bool bAssault = bBreach && FParse::Param(FCommandLine::Get(), TEXT("BHCompoundAssault"));
+    const double Deadline = FPlatformTime::Seconds() + (bAssault ? 120.0 : bBreach ? 90.0 : 60.0);
     TWeakObjectPtr<ABHDoor> Door;
     double ClosedYaw = 0.0;
+    FVector DoorHinge;
+    FBox ClosedDoorBounds = FBox(ForceInit);
     FKey Nudge;
     TWeakObjectPtr<UBHHitMarkerWidget> HitMarker;
     TWeakObjectPtr<ABHEnemySoldier> Target;
@@ -103,6 +113,25 @@ struct FAttackDeploymentProbe
     int32 PriorAmmo = 0;
     bool bFiring = false;
     bool bMarkerVisible = false;
+    struct FSquadMember
+    {
+        TWeakObjectPtr<ABHEnemySoldier> Soldier;
+        FVector Previous;
+        bool bCrossed = false;
+        bool bInside = false;
+    };
+    TArray<FSquadMember> Squad;
+    TArray<TWeakObjectPtr<ABHEnemySoldier>> TutorialGuards;
+    double NextSquadLog = 0.0;
+    double NextWaveLog = 0.0;
+    double ReinforcementsAt = -1.0;
+    double ReloadAt = -10.0;
+    double LastAidAt = -10.0;
+    FKey ActionKey;
+    int32 FlankStep = 0;
+    double FlankSide = 0.0;
+    bool bAdvancing = false;
+    bool bWaveCleared = false;
 
     bool Finish(bool bPassed, const TCHAR* Detail) const
     {
@@ -137,20 +166,171 @@ struct FAttackDeploymentProbe
         }
     }
 
-    ABHEnemySoldier* VisibleGarrison(FRotator& Error) const
+    bool CheckTutorialGuards(const TCHAR* Stage, int32 ExpectedHostiles = INDEX_NONE)
+    {
+        const bool bBeforeDeployment = OperationID.IsNone();
+        int32 ActiveHostiles = 0;
+        TArray<ABHEnemySoldier*> Friendlies;
+        for (TActorIterator<ABHEnemySoldier> It(World.Get()); It; ++It)
+        {
+            if (bBeforeDeployment && It->GetObjectiveIdToCompleteOnDeath() == BHObjectiveIds::EliminateGuard)
+            {
+                TutorialGuards.Add(*It);
+            }
+            if (It->IsDead() || !It->IsOperationGarrisonActive()) { continue; }
+            if (It->GetCombatFaction() == EBHCombatFaction::Friendly)
+            {
+                Friendlies.Add(*It);
+            }
+            else
+            {
+                ++ActiveHostiles;
+                if (ExpectedHostiles != INDEX_NONE)
+                {
+                    UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=active_hostile actor=%s objective=%s position=%s"),
+                        *It->GetName(), *It->GetObjectiveIdToCompleteOnDeath().ToString(), *It->GetActorLocation().ToCompactString());
+                }
+            }
+        }
+        UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=guards stage=%s count=%d active_hostiles=%d expected=%d"),
+            Stage, TutorialGuards.Num(), ActiveHostiles, ExpectedHostiles);
+        bool bValid = true;
+        for (const auto& GuardRef : TutorialGuards)
+        {
+            const auto* Guard = GuardRef.Get();
+            if (!Guard) { return Finish(false, TEXT("original_tutorial_guard_lost")); }
+            const bool bTargetable = Friendlies.ContainsByPredicate(
+                [Guard](const ABHEnemySoldier* Ally) { return Ally->IsHostileTo(Guard); });
+            const FString Tags = FString::JoinBy(Guard->Tags, TEXT(","), [](FName Tag) { return Tag.ToString(); });
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=guard stage=%s actor=%s tags=[%s] active=%d alive=%d hidden=%d collision=%d damageable=%d targetable=%d"),
+                Stage, *Guard->GetName(), *Tags, Guard->IsOperationGarrisonActive(), !Guard->IsDead(), Guard->IsHidden(),
+                Guard->GetActorEnableCollision(), Guard->CanBeDamaged(), bTargetable);
+            bValid &= !Guard->IsDead() && (bBeforeDeployment || (!Guard->IsOperationGarrisonActive() &&
+                Guard->IsHidden() && !Guard->GetActorEnableCollision() && !Guard->CanBeDamaged() && !bTargetable));
+        }
+        if (TutorialGuards.Num() != 3) { return Finish(false, TEXT("expected_three_tutorial_guards")); }
+        if (!bValid) { return Finish(false, TEXT("tutorial_guard_state_invalid")); }
+        if (ExpectedHostiles != INDEX_NONE && ActiveHostiles != ExpectedHostiles)
+        {
+            return Finish(false, TEXT("active_hostile_count_mismatch"));
+        }
+        return true;
+    }
+
+    bool TrackSquad(double Now)
+    {
+        if (!Door.IsValid()) { return Finish(false, TEXT("security_door_lost")); }
+        const bool bOpen = Door->IsOpen() && Door->IsUnlocked();
+        // Require a grounded exit sample before the next soldier enters, regardless of roster order.
+        bool bOccupied = Squad.ContainsByPredicate([](const FSquadMember& Member)
+        {
+            return Member.bCrossed && !Member.bInside;
+        });
+        for (FSquadMember& Member : Squad)
+        {
+            ABHEnemySoldier* Soldier = Member.Soldier.Get();
+            if (!Soldier || Soldier->GetCombatFaction() != EBHCombatFaction::Friendly)
+            {
+                return Finish(false, TEXT("original_squad_member_lost"));
+            }
+            const FVector Here = Soldier->GetActorLocation();
+            const auto* Move = Soldier->GetCharacterMovement();
+            const bool bGrounded = IsValid(Move) && Move->IsMovingOnGround() && Move->CurrentFloor.IsWalkableFloor();
+            const bool bAlive = !Soldier->IsDead() && !Soldier->IsIncapacitated();
+            const FVector& Prev = Member.Previous;
+            const double Travel = FVector::Distance(Prev, Here);
+            const bool bWasInside = Member.bInside;
+            // Interpolate the capsule centre at the door plane, not at the next ticker sample.
+            if (!Member.bInside && Prev.X < DoorHinge.X && Here.X >= DoorHinge.X)
+            {
+                const FVector AtDoor = FMath::Lerp(Prev, Here, (DoorHinge.X - Prev.X) / (Here.X - Prev.X));
+                const double Y = AtDoor.Y;
+                const UCapsuleComponent* Capsule = Soldier->GetCapsuleComponent();
+                const double Radius = IsValid(Capsule) ? Capsule->GetScaledCapsuleRadius() : 0.0;
+                Member.bCrossed = !bOccupied && bOpen && bAlive && Travel <= 75.0 && Radius > 0.0 &&
+                    Y - Radius >= ClosedDoorBounds.Min.Y && Y + Radius <= ClosedDoorBounds.Max.Y &&
+                    AtDoor.Z >= ClosedDoorBounds.Min.Z && AtDoor.Z <= ClosedDoorBounds.Max.Z;
+                UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=squad_crossing actor=%s y=%.2f open=%d travel_cm=%.1f offset_cm=%.2f radius_cm=%.2f occupied=%d valid=%d"),
+                    *Soldier->GetName(), Y, bOpen, Travel, Y - ClosedDoorBounds.GetCenter().Y, Radius, bOccupied, Member.bCrossed);
+                if (bOccupied) { return Finish(false, TEXT("overlapping_squad_crossing")); }
+                if (!Member.bCrossed) { return Finish(false, TEXT("invalid_squad_crossing")); }
+                bOccupied = true;
+            }
+            if (!Member.bInside && Member.bCrossed)
+            {
+                if (Here.X < DoorHinge.X || Travel > 75.0) { Member.bCrossed = false; }
+                else if (Here.X >= DoorHinge.X + 200.0 && bAlive && bGrounded)
+                {
+                    Member.bInside = true;
+                }
+            }
+            const bool bEntered = !bWasInside && Member.bInside;
+            if (Now >= NextSquadLog || (!Member.bInside && !bAlive) || bEntered)
+            {
+                const auto* AI = Cast<ABHEnemyAIController>(Soldier->GetController());
+                UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=squad actor=%s event=%s x=%.1f y=%.1f z=%.1f state=%s speed=%.1f alive=%d grounded=%d crossed=%d inside=%d"),
+                    *Soldier->GetName(), bEntered ? TEXT("inside") : TEXT("sample"), Here.X, Here.Y, Here.Z,
+                    AI ? *UEnum::GetValueAsString(AI->GetCurrentState()) : TEXT("none"),
+                    Soldier->GetVelocity().Size2D(), bAlive, bGrounded, Member.bCrossed, Member.bInside);
+            }
+            if (!Member.bInside && !bAlive) { return Finish(false, TEXT("squad_casualty_before_passage")); }
+            Member.Previous = Here;
+        }
+        if (Now >= NextSquadLog) { NextSquadLog = Now + 1.0; }
+        return true;
+    }
+
+    bool SquadBlocksShot(const FVector& Eye, const FVector& Destination, const ABHRifle* Rifle) const
+    {
+        if (!IsValid(Rifle)) { return true; }
+        const FVector Direction = (Destination - Eye).GetSafeNormal2D();
+        const FVector Muzzle = Rifle->GetPresentationMuzzleTransform().GetLocation();
+        const double Range = FVector::Dist2D(Eye, Destination);
+        for (const FSquadMember& Member : Squad)
+        {
+            const auto* Ally = Member.Soldier.Get();
+            if (!Ally || !IsValid(Ally->GetCapsuleComponent())) { return true; }
+            // Check the camera trace and the rifle's parallel muzzle obstruction trace.
+            // Leave room for movement between samples, weapon offset and shot spread.
+            const double Radius = Ally->GetCapsuleComponent()->GetScaledCapsuleRadius() + 45.0;
+            for (const double Lead : {0.0, 0.12})
+            {
+                const FVector Position = Ally->GetActorLocation() + Ally->GetVelocity() * Lead;
+                const auto InPath = [&](const FVector& Origin, double Length)
+                {
+                    const double Along = FVector::DotProduct(Position - Origin, Direction);
+                    return Along >= 0.0 && Along <= Length + Radius &&
+                        FVector::Dist2D(Position, Origin + Direction * Along) <= Radius + 0.07 * Along;
+                };
+                if (InPath(Eye, Range) || InPath(Muzzle, Rifle->GetConfig().MuzzleObstructionCheckDistance))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    ABHEnemySoldier* VisibleGarrison(FRotator& Error, bool bReinforcements = false,
+        ABHEnemySoldier** Remaining = nullptr) const
     {
         FVector Eye;
         FRotator View;
         Controller->GetPlayerViewPoint(Eye, View);
         FCollisionQueryParams Query(SCENE_QUERY_STAT(BHDeploymentSight), true, Player.Get());
-        Query.AddIgnoredActor(Player->GetWeaponComponent()->GetEquippedRifle());
+        const auto* Rifle = Player->GetWeaponComponent()->GetEquippedRifle();
+        Query.AddIgnoredActor(Rifle);
         ABHEnemySoldier* Best = nullptr;
         double BestDistance = BIG_NUMBER;
         for (TActorIterator<ABHEnemySoldier> It(World.Get()); It; ++It)
         {
             ABHEnemySoldier* Soldier = *It;
-            if (!Soldier->ActorHasTag(FName(TEXT("BH_Auto_AttackA_Garrison"))) || Soldier->IsDead() ||
+            const bool bCandidate = bReinforcements ? Soldier->HasAnyFlags(RF_Transient) :
+                Soldier->ActorHasTag(FName(TEXT("BH_Auto_AttackA_Garrison")));
+            if (!bCandidate || Soldier->IsDead() ||
                 !Soldier->IsHostileTo(Player.Get()) || !IsValid(Soldier->GetHealthComponent())) { continue; }
+            if (Remaining) { *Remaining = Soldier; }
+            if (bAssault && SquadBlocksShot(Eye, Soldier->GetActorLocation(), Rifle)) { continue; }
             for (const double Height : {30.0, 55.0, 0.0})
             {
                 const FVector Aim = Soldier->GetActorLocation() + FVector(0, 0, Height) - Eye;
@@ -168,6 +348,60 @@ struct FAttackDeploymentProbe
             }
         }
         return Best;
+    }
+
+    void FlankCover(const FVector& Location, const FVector& Hostile)
+    {
+        // Walk around the compound's cover boxes before turning up the outside lane.
+        if (FlankSide == 0.0) { FlankSide = Hostile.Y < 0.0 ? -1.0 : 1.0; }
+        const FVector Route[] = {
+            FVector(5050, 0, 0), FVector(5050, FlankSide * 685, 0),
+            FVector(6050, FlankSide * 685, 0), FVector(7130, FlankSide * 685, 0),
+            FVector(7130, 0, 0), FVector(6000, 0, 0)
+        };
+        const FVector Delta = Route[FlankStep] - Location;
+        const double Yaw = FRotator::NormalizeAxis(Delta.Rotation().Yaw - Controller->GetControlRotation().Yaw);
+        const bool bArrived = Delta.Size2D() < 55.0;
+        const bool bMove = !bArrived && FMath::Abs(Yaw) < 6.0;
+        if (bMove != bAdvancing)
+        {
+            Input(EKeys::W, bMove ? IE_Pressed : IE_Released);
+            bAdvancing = bMove;
+        }
+        if (bArrived)
+        {
+            FlankStep = (FlankStep + 1) % UE_ARRAY_COUNT(Route);
+            if (FlankStep == 0) { FlankSide = 0.0; }
+            return;
+        }
+        Controller->AddYawInput(0.4f * FMath::Clamp(Yaw, -12.0, 12.0));
+    }
+
+    void AimAndFire(ABHEnemySoldier* Visible, const FRotator& Error, const UBHWeaponComponent* Weapon)
+    {
+        const int32 Ammo = Weapon->GetMagazineAmmo();
+        const bool bOnTarget = Visible && FMath::Abs(Error.Yaw) < 1.5 && FMath::Abs(Error.Pitch) < 1.5;
+        if (bFiring && (!bOnTarget || Visible != Target.Get()))
+        {
+            Input(EKeys::LeftMouseButton, IE_Released);
+            bFiring = false;
+            return;
+        }
+        if (!Visible) { return; }
+        // Use the controller's normal accumulated look input (legacy yaw +2.5, pitch -2.5).
+        Controller->AddYawInput(0.4f * FMath::Clamp(Error.Yaw, -12.0, 12.0));
+        Controller->AddPitchInput(-0.4f * FMath::Clamp(Error.Pitch, -12.0, 12.0));
+        Target = Visible;
+        PriorHealth = Visible->GetHealthComponent()->GetCurrentHealth();
+        PriorAmmo = Ammo;
+        if (bOnTarget && !bFiring)
+        {
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=firing actor=%s position=%s range_m=%.2f health=%.1f ammo=%d rifle=%s"),
+                *Visible->GetName(), *Visible->GetActorLocation().ToCompactString(),
+                FVector::Distance(Player->GetActorLocation(), Visible->GetActorLocation()) / 100.0, PriorHealth, Ammo, *GetNameSafe(Weapon->GetEquippedRifle()));
+            Input(EKeys::LeftMouseButton, IE_Pressed);
+            bFiring = true;
+        }
     }
 
     bool Poll(float)
@@ -199,6 +433,7 @@ struct FAttackDeploymentProbe
         const FString LockedImage = UserDir / TEXT("Locked.png");
         const FString DoorImage = UserDir / TEXT("Door.png");
         const FString EngagementImage = UserDir / TEXT("Engagement.png");
+        const FString AssaultImage = UserDir / TEXT("Assault.png");
         const FVector Location = Pawn->GetActorLocation();
         const FName CardID(TEXT("RedKeycard"));
         const FName PickupID(TEXT("FirstLightRedKeycard"));
@@ -223,6 +458,7 @@ struct FAttackDeploymentProbe
                 return Finish(false, TEXT("operation_or_controls_lost"));
             }
         }
+        if (!Squad.IsEmpty() && !TrackSquad(Now)) { return false; }
         switch (Step)
         {
         case EStep::Ready:
@@ -245,6 +481,7 @@ struct FAttackDeploymentProbe
         case EStep::MapCapture:
             if (!CaptureDone(MapImage)) { return true; }
             if (!MapFocused() || !bLocked || !Pawn->IsWarMapOpen()) { return Finish(false, TEXT("map_lost")); }
+            if (bAssault && !CheckTutorialGuards(TEXT("before"))) { return false; }
             if (!FSlateApplication::Get().ProcessKeyDownEvent(Enter)) { return Finish(false, TEXT("enter_unhandled")); }
             Step = EStep::Deploy;
             break;
@@ -275,6 +512,7 @@ struct FAttackDeploymentProbe
             if (!bControls || !bGrounded || Pawn->IsWarMapOpen()) { return Finish(false, TEXT("controls_not_restored")); }
             OperationID = State.OperationID;
             InitialHostiles = State.LivingEnemyCount;
+            if (bAssault && !CheckTutorialGuards(TEXT("deployed"), InitialHostiles)) { return false; }
             ActivatedAt = Now;
             StartLocation = Pawn->GetActorLocation();
             StartDistance = FVector::Dist2D(StartLocation, Director->GetOperationCenter());
@@ -389,6 +627,30 @@ struct FAttackDeploymentProbe
                 if (It->GetPersistenceID() == FName(TEXT("FirstLightSecurityDoor"))) { Door = *It; break; }
             }
             if (!Door.IsValid() || Door->IsUnlocked()) { return Finish(false, TEXT("expected_locked_security_door")); }
+            if (bAssault)
+            {
+                DoorHinge = Door->GetActorLocation();
+                ClosedDoorBounds = Door->GetComponentsBoundingBox(false);
+                if (!ClosedDoorBounds.IsValid || ClosedDoorBounds.GetSize().Y <= 0.0 || Door->IsOpen())
+                {
+                    return Finish(false, TEXT("missing_closed_door_collision"));
+                }
+                UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=aperture origin=%s y_min=%.2f y_max=%.2f"),
+                    *DoorHinge.ToCompactString(), ClosedDoorBounds.Min.Y, ClosedDoorBounds.Max.Y);
+                for (TActorIterator<ABHEnemySoldier> It(World.Get()); It; ++It)
+                {
+                    if (It->HasAnyFlags(RF_Transient) && It->GetCombatFaction() == EBHCombatFaction::Friendly)
+                    {
+                        FSquadMember& Member = Squad.AddDefaulted_GetRef();
+                        Member.Soldier = *It;
+                        Member.Previous = It->GetActorLocation();
+                    }
+                }
+                if (Squad.Num() != 2 || Director->GetLivingFriendlySupportCount() != 2)
+                {
+                    return Finish(false, TEXT("expected_two_original_support"));
+                }
+            }
             ClosedYaw = Door->GetActorRotation().Yaw;
             Input(EKeys::S, IE_Pressed);
             Step = EStep::BackOut;
@@ -513,7 +775,7 @@ struct FAttackDeploymentProbe
             break;
         case EStep::Compound:
         {
-            FRotator Error;
+            FRotator Error = FRotator::ZeroRotator;
             if (Elapsed < 5.0 && (Location.X < 4810.0 || (Location.X < 5400.0 && !VisibleGarrison(Error)))) { return true; }
             Input(EKeys::W, IE_Released);
             LogPosition(TEXT("compound"));
@@ -557,30 +819,9 @@ struct FAttackDeploymentProbe
                 if (!Target.IsValid() && Ammo == InitialAmmo) { return Finish(false, TEXT("no_visible_hostile_garrison")); }
                 return Finish(false, Ammo == InitialAmmo ? TEXT("no_garrison_shot") : TEXT("no_confirmed_lethal_garrison_hit"));
             }
-            FRotator Error;
+            FRotator Error = FRotator::ZeroRotator;
             ABHEnemySoldier* Visible = VisibleGarrison(Error);
-            const bool bOnTarget = Visible && FMath::Abs(Error.Yaw) < 1.5 && FMath::Abs(Error.Pitch) < 1.5;
-            if (bFiring && (!bOnTarget || Visible != Target.Get()))
-            {
-                Input(EKeys::LeftMouseButton, IE_Released);
-                bFiring = false;
-                return true;
-            }
-            if (!Visible) { return true; }
-            // Use the controller's normal accumulated look input (legacy yaw +2.5, pitch -2.5).
-            PC->AddYawInput(0.4f * FMath::Clamp(Error.Yaw, -12.0, 12.0));
-            PC->AddPitchInput(-0.4f * FMath::Clamp(Error.Pitch, -12.0, 12.0));
-            Target = Visible;
-            PriorHealth = Visible->GetHealthComponent()->GetCurrentHealth();
-            PriorAmmo = Ammo;
-            if (bOnTarget && !bFiring)
-            {
-                UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=firing actor=%s position=%s range_m=%.2f health=%.1f ammo=%d rifle=%s"),
-                    *Visible->GetName(), *Visible->GetActorLocation().ToCompactString(),
-                    FVector::Distance(Location, Visible->GetActorLocation()) / 100.0, PriorHealth, Ammo, *GetNameSafe(Weapon->GetEquippedRifle()));
-                Input(EKeys::LeftMouseButton, IE_Pressed);
-                bFiring = true;
-            }
+            AimAndFire(Visible, Error, Weapon);
             return true;
         }
         case EStep::ConfirmCasualty:
@@ -603,7 +844,114 @@ struct FAttackDeploymentProbe
         }
         case EStep::EngagementCapture:
             if (!CaptureDone(EngagementImage)) { return true; }
-            return Finish(true, TEXT("korona_attack_a_breach"));
+            if (!bAssault) { return Finish(true, TEXT("korona_attack_a_breach")); }
+            Step = EStep::Assault;
+            break;
+        case EStep::Assault:
+        {
+            const auto State = Pawn->GetOpenWorldOperationState();
+            const int32 Inside = static_cast<int32>(Squad[0].bInside) + static_cast<int32>(Squad[1].bInside);
+            const bool bClear = State.CurrentWave == 1 && State.bWaitingForWave && State.LivingEnemyCount == 0;
+            const bool bWaveTwo = State.CurrentWave == 2 && !State.bWaitingForWave && State.LivingEnemyCount > 0;
+            const bool bLogWave = Now >= NextWaveLog || (bClear && !bWaveCleared) || (bWaveTwo && ReinforcementsAt < 0.0);
+            if (bLogWave)
+            {
+                UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=wave wave=%d living=%d casualties=%d routed=%d waiting=%d cleared=%d inside=%d health=%.1f ammo=%d x=%.1f y=%.1f"),
+                    State.CurrentWave, State.LivingEnemyCount, State.EnemyCasualties, State.EnemyRoutedCount,
+                    State.bWaitingForWave, bClear || bWaveCleared, Inside, Health->GetCurrentHealth(), Weapon->GetMagazineAmmo(), Location.X, Location.Y);
+                NextWaveLog = Now + 1.0;
+            }
+            bWaveCleared |= bClear;
+            if (bWaveTwo && ReinforcementsAt < 0.0) { ReinforcementsAt = Now; }
+            if (ActionKey.IsValid())
+            {
+                Input(ActionKey, IE_Released);
+                ActionKey = FKey();
+            }
+            bool bFacingCompound = false;
+            if (bClear || (bWaveTwo && Inside == 2))
+            {
+                FVector Eye;
+                FRotator View;
+                PC->GetPlayerViewPoint(Eye, View);
+                FRotator Desired = (Director->GetOperationCenter() - Eye).Rotation();
+                Desired.Pitch = -4.0;
+                const FRotator Correction = (Desired - View).GetNormalized();
+                PC->AddYawInput(0.4f * FMath::Clamp(Correction.Yaw, -8.0, 8.0));
+                PC->AddPitchInput(-0.4f * FMath::Clamp(Correction.Pitch, -8.0, 8.0));
+                bFacingCompound = FMath::Abs(Correction.Yaw) < 3.0 && FMath::Abs(Correction.Pitch) < 3.0;
+            }
+            if (bWaveCleared && bWaveTwo && Inside == 2)
+            {
+                if (bFiring) { Input(EKeys::LeftMouseButton, IE_Released); bFiring = false; }
+                if (bAdvancing) { Input(EKeys::W, IE_Released); bAdvancing = false; }
+                if (Now - ReinforcementsAt < 0.6) { return true; }
+                if (!bFacingCompound) { return Now - ReinforcementsAt < 3.0 || Finish(false, TEXT("compound_view_not_settled")); }
+                if (!CheckTutorialGuards(TEXT("wave2"))) { return false; }
+                UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=assault operation=%s inside=2 cleared=1 wave=%d living=%d casualties=%d routed=%d waiting=%d health=%.1f ammo=%d"),
+                    *OperationID.ToString(), State.CurrentWave, State.LivingEnemyCount, State.EnemyCasualties,
+                    State.EnemyRoutedCount, State.bWaitingForWave, Health->GetCurrentHealth(), Weapon->GetMagazineAmmo());
+                FScreenshotRequest::RequestScreenshot(AssaultImage, true, false);
+                Step = EStep::AssaultCapture;
+                break;
+            }
+            if (Elapsed > 65.0)
+            {
+                return Finish(false, !bWaveCleared ? TEXT("first_wave_timeout") :
+                    Inside < 2 ? TEXT("squad_passage_timeout") : TEXT("live_wave_two_timeout"));
+            }
+            FRotator Error = FRotator::ZeroRotator;
+            ABHEnemySoldier* Remaining = nullptr;
+            ABHEnemySoldier* Visible = VisibleGarrison(Error, State.CurrentWave > 1, &Remaining);
+            const auto* Injury = Pawn->GetInjuryComponent();
+            if (!IsValid(Injury)) { return Finish(false, TEXT("missing_injury_component")); }
+            if (bLogWave && !Visible && Remaining)
+            {
+                UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=hidden actor=%s position=%s flank_step=%d bleeding=%d treating=%d"),
+                    *Remaining->GetName(), *Remaining->GetActorLocation().ToCompactString(), FlankStep,
+                    Injury->IsBleeding(), Injury->IsMedkitTreatmentActive());
+            }
+            const bool bBandage = Injury->IsBleeding() && Injury->GetFieldDressingCount() > 0;
+            const bool bHeal = !Injury->IsBleeding() && Health->GetHealthPercentage() < 0.70f && Injury->GetMedkitCount() > 0;
+            const bool bAid = !Visible && (bBandage || bHeal) && Now - LastAidAt > 0.3;
+            const bool bReload = Weapon->GetReserveAmmo() > 0 &&
+                (Weapon->GetMagazineAmmo() == 0 || (!Visible && Weapon->GetMagazineAmmo() <= 6));
+            const bool bBusy = Injury->IsMedkitTreatmentActive() || Weapon->IsReloading();
+            if (bAdvancing && (Visible || !Remaining || bWaveCleared || bBusy || bAid || bReload))
+            {
+                Input(EKeys::W, IE_Released);
+                bAdvancing = false;
+            }
+            if (bBusy || bAid || bReload)
+            {
+                if (bFiring) { Input(EKeys::LeftMouseButton, IE_Released); bFiring = false; }
+                if (bBusy) { return true; }
+                if (bAid)
+                {
+                    ActionKey = bBandage ? EKeys::H : EKeys::J;
+                    LastAidAt = Now;
+                    UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=aid key=%s health=%.1f dressings=%d medkits=%d"),
+                        *ActionKey.ToString(), Health->GetCurrentHealth(), Injury->GetFieldDressingCount(), Injury->GetMedkitCount());
+                }
+                else if (Now - ReloadAt > 1.0)
+                {
+                    UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=reload reserve=%d"), Weapon->GetReserveAmmo());
+                    ActionKey = EKeys::R;
+                    ReloadAt = Now;
+                }
+                if (ActionKey.IsValid()) { Input(ActionKey, IE_Pressed); }
+                return true;
+            }
+            AimAndFire(Visible, Error, Weapon);
+            if (!Visible && Remaining && !bWaveCleared)
+            {
+                FlankCover(Location, Remaining->GetActorLocation());
+            }
+            return true;
+        }
+        case EStep::AssaultCapture:
+            if (!CaptureDone(AssaultImage)) { return true; }
+            return Finish(true, TEXT("korona_attack_a_assault"));
         }
         StepStarted = Now;
         return true;

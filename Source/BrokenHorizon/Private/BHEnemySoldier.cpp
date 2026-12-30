@@ -5,6 +5,7 @@
 #include "BHCharacter.h"
 #include "BHAmmoSupply.h"
 #include "BHMedicalSupply.h"
+#include "BHMissionData.h"
 #include "BHEnemyAIController.h"
 #include "BHFragGrenade.h"
 #include "BHHealthComponent.h"
@@ -199,6 +200,7 @@ namespace
 
             if (!IsValid(Ally) ||
                 Ally == Casualty ||
+                !Ally->IsOperationGarrisonActive() ||
                 Ally->IsDead() ||
                 Ally->IsIncapacitated() ||
                 Ally->GetCombatFaction() !=
@@ -649,11 +651,19 @@ void ABHEnemySoldier::BeginPlay()
     }
 }
 
+bool ABHEnemySoldier::IsFirstLightRouteGuard() const
+{
+    // The original guard and the two added by setup_cover_combat.py
+    // share one tutorial objective but have different authoring tags.
+    return ObjectiveIdToCompleteOnDeath == BHObjectiveIds::EliminateGuard &&
+        (ActorHasTag(TEXT("BH_Auto_FirstLight")) || ActorHasTag(TEXT("BH_Auto_Cover_v014")));
+}
+
 void ABHEnemySoldier::SetOperationGarrisonActive(
     bool bNewOperationGarrisonActive
 )
 {
-    if (!HasAuthority() || !bIsOperationGarrison)
+    if (!HasAuthority() || (!bIsOperationGarrison && !IsFirstLightRouteGuard()))
     {
         return;
     }
@@ -665,7 +675,7 @@ void ABHEnemySoldier::SetOperationGarrisonActive(
 
 bool ABHEnemySoldier::IsOperationGarrisonActive() const
 {
-    return !bIsOperationGarrison || bOperationGarrisonActive;
+    return bOperationGarrisonActive;
 }
 
 void ABHEnemySoldier::SetCombatantArchetype(
@@ -1275,7 +1285,7 @@ void ABHEnemySoldier::OnRep_OperationGarrisonActive()
 
 void ABHEnemySoldier::ApplyOperationGarrisonState()
 {
-    if (!bIsOperationGarrison)
+    if (!bIsOperationGarrison && !IsFirstLightRouteGuard())
     {
         return;
     }
@@ -1357,7 +1367,7 @@ bool ABHEnemySoldier::IsHostileTo(
     const AActor* OtherActor
 ) const
 {
-    if (IsSurrendered() || !IsValid(OtherActor) || OtherActor == this)
+    if (!IsOperationGarrisonActive() || IsSurrendered() || !IsValid(OtherActor) || OtherActor == this)
     {
         return false;
     }
@@ -1384,7 +1394,8 @@ bool ABHEnemySoldier::IsHostileTo(
     if (const ABHEnemySoldier* OtherSoldier =
         Cast<ABHEnemySoldier>(OtherActor))
     {
-        return !OtherSoldier->IsDead() &&
+        return OtherSoldier->IsOperationGarrisonActive() &&
+            !OtherSoldier->IsDead() &&
             !OtherSoldier->IsSurrendered() &&
             OtherSoldier->CombatFaction != CombatFaction;
     }

@@ -7,6 +7,7 @@
 #include "BHOpenWorldOperationDirector.generated.h"
 
 class ABHCharacter;
+class ABHDoor;
 class ABHEnemySoldier;
 class ABHPatrolPoint;
 class ABHRaidSabotageTarget;
@@ -304,6 +305,8 @@ private:
     void SpawnEnemies(int32 EnemyCount);
     void SpawnFriendlySupport(int32 FriendlyCount);
     void ApplyFriendlySupportOrder();
+    void PrepareAttackEntry();
+    void RestoreRouteGuards();
     void ReportFriendlySupportCasualties();
     void UpdateAttackObjectiveSecuring(float DeltaSeconds);
     void UpdateDefenseObjectiveHolding(float DeltaSeconds);
@@ -365,6 +368,9 @@ private:
 
     UPROPERTY()
     TArray<TObjectPtr<ABHEnemySoldier>> TrackedAllies;
+
+    TWeakObjectPtr<ABHDoor> EntryDoor;
+    TArray<TWeakObjectPtr<ABHEnemySoldier>> PausedRouteGuards;
 
     UPROPERTY()
     TArray<TObjectPtr<ABHPatrolPoint>> OperationPatrolPoints;

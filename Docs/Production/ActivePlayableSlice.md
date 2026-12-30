@@ -273,5 +273,25 @@ Attack Korona Crossroads on Route A. After collecting the card, leave
 through the admin entrance, turn around the building and approach the door.
 Press F once. Check that the HUD asks you to go through until you cross,
 then switches to clearing the site. After a kill, check the hostile and
-enemy loss counts. Follow the squad through the opening and continue the
-existing walkthrough through reinforcements, debrief and next deployment.
+enemy loss counts.
+
+## Korona Crossroads compound assault - 2026-12-29
+
+In two consecutive rendered runs of
+`Tools/TestAttackDeployment.ps1 -ThroughAssault`, both original followers
+crossed on foot and the HUD reached wave 2/3 with two hostiles, five
+losses and support 2/2. See
+`Docs/PROJECT_STATE.md` for the captures and checkpoint logs.
+
+For the remaining manual check, start a fresh solo PIE game on
+`/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`. Press M, select Attack
+Korona Crossroads, Route A, and press Enter. Use F on the admin keycard
+and again at security. Leave both soldiers on Follow and move about four
+metres past the doorway. Watch them line up, walk through one at a time
+and spread out. Clear the five defenders and check the reinforcement
+count and support status. Also try Hold and resume Follow at the approach.
+No Blueprint or map changes are required.
+
+Continue the existing walkthrough through the remaining waves, securing
+the site, debrief and next deployment. Check checkpoint reload, network
+play and the separate tutorial independently.

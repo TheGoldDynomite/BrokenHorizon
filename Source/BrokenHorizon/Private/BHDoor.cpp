@@ -4,6 +4,7 @@
 #include "BHMissionData.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -54,6 +55,46 @@ bool ABHDoor::IsAcrossDoorway(const FVector& From, const FVector& Destination) c
     const FVector Hinge = GetActorLocation();
     return FVector::DotProduct(From - Hinge, Normal) *
         FVector::DotProduct(Destination - Hinge, Normal) < 0.0;
+}
+
+bool ABHDoor::IsPassageOpen() const
+{
+    // bIsOpen changes at interaction time, before the moving leaf is clear.
+    return !bLocked && bIsOpen && IsValid(DoorMesh) &&
+        FMath::Abs(FRotator::NormalizeAxis(GetActorRotation().Yaw - ClosedRotation.Yaw)) >= 88.0f;
+}
+
+bool ABHDoor::GetOpenPassage(FTransform& OutPassage) const
+{
+    if (!IsPassageOpen())
+    {
+        return false;
+    }
+
+    // Use the closed leaf's centre in the hinge frame, even as the leaf swings.
+    const FVector LocalCentre = DoorMesh->CalcBounds(DoorMesh->GetRelativeTransform()).Origin;
+    OutPassage = FTransform(ClosedRotation, GetActorLocation() +
+        ClosedRotation.RotateVector(FVector(0.0, LocalCentre.Y, 0.0)));
+    return true;
+}
+
+bool ABHDoor::TryReservePassage(APawn* Follower)
+{
+    UWorld* World = GetWorld();
+    if (!HasAuthority() || !IsValid(World) || !IsValid(Follower) ||
+        Follower->GetWorld() != World || !IsPassageOpen())
+    {
+        return false;
+    }
+    const double Now = World->GetTimeSeconds();
+    if (PassageOccupant.IsValid() && PassageOccupant.Get() != Follower && Now < PassageExpiresAt)
+    {
+        return false;
+    }
+    // A changed order, casualty or grenade evasion stops renewal automatically.
+    PassageOccupant = Follower;
+    PassageExpiresAt = Now + 0.35;
+    return true;
 }
 
 void ABHDoor::Interact_Implementation(AActor* InteractingActor)
@@ -142,6 +183,10 @@ void ABHDoor::Interact_Implementation(AActor* InteractingActor)
     }
 
     bIsOpen = !bIsOpen;
+    if (!bIsOpen)
+    {
+        PassageOccupant.Reset();
+    }
     ForceNetUpdate();
 }
 
@@ -214,6 +259,7 @@ void ABHDoor::RestoreUnlockedState(bool bShouldBeUnlocked)
 
     if (bLocked)
     {
+        PassageOccupant.Reset();
         bIsOpen = false;
         TargetOpenRotation = ClosedRotation;
         DoorRoot->SetRelativeRotation(ClosedRotation);

@@ -1,7 +1,8 @@
 param(
     [string]$ProjectRoot,
     [string]$EngineRoot,
-    [switch]$ThroughCombat
+    [switch]$ThroughCombat,
+    [switch]$ThroughAssault
 )
 
 Set-StrictMode -Version Latest
@@ -28,9 +29,16 @@ $arguments = @(
     "-ExecCmds=BH.TestAttackDeployment"
 )
 $captures = @("Deployment.png", "Combat.png", "Access.png")
-if ($ThroughCombat) {
-    $arguments += @("-BHAttackBreach", "-seconds=115")
+if ($ThroughCombat -or $ThroughAssault) {
+    $arguments += "-BHAttackBreach"
     $captures += @("Locked.png", "Door.png", "Engagement.png")
+    if ($ThroughAssault) {
+        $arguments += @("-BHCompoundAssault", "-seconds=150")
+        $captures += "Assault.png"
+    }
+    else {
+        $arguments += "-seconds=115"
+    }
 }
 else {
     $arguments += "-seconds=90"
@@ -41,7 +49,9 @@ Write-Host ('"{0}" {1}' -f $editor, $run.ArgumentLine)
 if ($run.TimedOut) { throw "Deployment timed out. See $log" }
 
 $events = @(Select-String -LiteralPath $log -Pattern 'BH_TEST_ATTACK_DEPLOYMENT |BH_WAR_OPERATION_COMMITTED |BH_OPERATION_SUPPLY_COMMITTED |BH_OPERATION_AUTHORED_SITE |BH_OPERATION_AUTHORED_GARRISON_TRACKED |BH_OPERATION_CHECKPOINT |BH_OPERATION_HOSTILE_CASUALTY ')
-$events | ForEach-Object { Write-Host $_.Line }
+# Keep per-second position samples in the Unreal log for diagnosing stalls.
+$events | Where-Object { $_.Line -notmatch 'phase=squad actor=\S+ event=sample\b' } |
+    ForEach-Object { Write-Host $_.Line }
 if ($run.ExitCode -ne 0) { throw "Unreal exited with code $($run.ExitCode). See $prefix.stderr.log and $log" }
 $results = @($events | Where-Object { $_.Line -match 'BH_TEST_ATTACK_DEPLOYMENT result=' })
 if ($results.Count -ne 1 -or $results[0].Line -notmatch 'BH_TEST_ATTACK_DEPLOYMENT result=success\b') {
@@ -67,7 +77,7 @@ foreach ($pattern in @(
 if (Select-String -LiteralPath $log -Pattern ': Error:|Fatal error:|Ensure condition failed:' -Quiet) {
     throw "Unreal logged an error during deployment. See $log"
 }
-if ($ThroughCombat) {
+if ($ThroughCombat -or $ThroughAssault) {
     # An old Editor build can still pass the shorter deployment probe.
     $phases = ($events | ForEach-Object { $_.Line }) -join " "
     if ($phases -notmatch 'phase=access\b.*phase=locked\b.*phase=door\b.*phase=crossing\b.*phase=engagement\b.*down=1\b.*result=success\b') {
@@ -92,9 +102,37 @@ if ($ThroughCombat) {
         throw "Expected fewer defenders in the checkpoint after combat. See $log"
     }
 }
+if ($ThroughAssault) {
+    # Each original follower has to pass the open door and reach the far
+    # side on foot. Two samples of the same soldier cannot satisfy this.
+    if ($results[0].Line -notmatch 'detail=korona_attack_a_assault\b' -or
+        $phases -notmatch 'phase=assault\b.*inside=2 cleared=1 wave=2 living=[1-9]\d*\b') {
+        throw "Missing the completed squad assault in wave two. See $log"
+    }
+    $inside = @($events | ForEach-Object {
+        if ($_.Line -match 'phase=squad actor=(\S+) event=inside\b.*alive=1 grounded=1 crossed=1 inside=1\b') {
+            $Matches[1]
+        }
+    } | Sort-Object -Unique)
+    if ($inside.Count -ne 2) { throw "Expected two distinct squadmates inside the compound. See $log" }
+    foreach ($soldier in $inside) {
+        $actor = [regex]::Escape($soldier)
+        if ($phases -notmatch "phase=door\b.*phase=squad_crossing actor=$actor .*open=1 .*occupied=0 valid=1\b.*phase=squad actor=$actor event=inside\b") {
+            throw "Missing passage through the open security door for $soldier. See $log"
+        }
+    }
+    if ($phases -notmatch 'BH_OPERATION_CHECKPOINT sector=KoronaCrossroads wave=1 waiting=1 hostiles=0\b.*BH_OPERATION_CHECKPOINT sector=KoronaCrossroads wave=2 waiting=0 hostiles=[1-9]\d*\b') {
+        throw "Expected the cleared first wave and live second wave to be saved in order. See $log"
+    }
+}
 foreach ($name in $captures) {
     $capture = Get-Item -LiteralPath (Join-Path $userDir $name)
     if ($capture.Length -eq 0) { throw "Empty screenshot at $($capture.FullName)" }
     Write-Host "Review $($capture.FullName)"
 }
-Write-Host "Attack A deployment passed." -ForegroundColor Green
+if ($ThroughAssault) {
+    Write-Host "Attack A compound assault passed." -ForegroundColor Green
+}
+else {
+    Write-Host "Attack A deployment passed." -ForegroundColor Green
+}

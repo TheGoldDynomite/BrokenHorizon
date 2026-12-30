@@ -127,6 +127,29 @@ and its helmet to `head` when the mesh provides those bones. These components
 are visual only. ABHEnemyAIController projects follow positions onto nearby
 navigation mesh before issuing formation moves around cover.
 
+On Attack A, ABHOpenWorldOperationDirector::PrepareAttackEntry resolves
+`FirstLightSecurityDoor` at activation and checkpoint restore. Where that
+door exists, the director pauses the three overlapping tutorial guards via
+ABHEnemySoldier::SetOperationGarrisonActive. The director remembers which
+guards it paused and restores survivors on reconfiguration or destruction.
+Inactive guards cannot be targeted or affect morale or grenade safety.
+
+SpawnFriendlySupport gives each follower a weak reference to the door.
+ABHDoor::GetOpenPassage returns
+the center of the closed leaf in the original doorway frame only when the
+unlocked door has swung at least 88 degrees. The authoritative door grants
+one pawn at a time a renewable 0.35-second reservation.
+
+ABHEnemyAIController::UpdateFollowPassage uses normal movement input to line
+up and cross after the leader is 3.6 m into the compound. A soldier already
+entering the frame clears it before turning back under suppression. After
+the open leaf, the soldier moves toward their assigned side. Hold orders
+and grenade evasion can interrupt passage. Without 25 cm of progress in three
+seconds, the soldier stops reserving the opening and resumes ordinary AI
+for at least 1.5 seconds. The passage adds no replicated state or saved
+orders. During Attack A, only the first hostile casualty queues an alert.
+The combat HUD tracks subsequent losses while wave notifications continue.
+
 The current source already contains the weapon foundation. The next Codex
 slice should not recreate it; manual Blueprint/presentation review and the
 broader authored arsenal remain roadmap work.

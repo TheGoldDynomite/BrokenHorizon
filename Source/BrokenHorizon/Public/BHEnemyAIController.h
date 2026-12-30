@@ -9,6 +9,7 @@
 
 class ABHEnemySoldier;
 class ABHCoverPoint;
+class ABHDoor;
 class ABHPatrolPoint;
 class UAIPerceptionComponent;
 class UAISenseConfig_Hearing;
@@ -88,6 +89,7 @@ public:
     );
     void ClearFollowTarget();
     bool HasFollowTarget() const;
+    void SetFollowPassage(ABHDoor* Door);
     void SetHoldPosition(const FVector& NewHoldLocation);
     void SetMoveAndHoldPosition(
         const FVector& NewHoldLocation,
@@ -156,6 +158,7 @@ private:
     void SchedulePatrolAdvance();
     void MoveToNearestPatrolPoint();
     void UpdateFollowMovement();
+    bool UpdateFollowPassage(ABHEnemySoldier* Soldier, float DeltaSeconds);
     void UpdateHoldMovement();
     void HandleHoldMoveFailure(const TCHAR* FailureReason);
     void HandleNavigationMoveFailure();
@@ -219,6 +222,12 @@ private:
 
     TWeakObjectPtr<AActor> CombatTarget;
     TWeakObjectPtr<AActor> FollowTarget;
+    TWeakObjectPtr<ABHDoor> FollowPassage;
+    bool bUsingPassage = false;
+    bool bClearingThreshold = false;
+    double PassageProgressDistance = 0.0;
+    double PassageProgressAt = 0.0;
+    double PassageRetryAt = 0.0;
     FVector FollowLocalOffset = FVector::ZeroVector;
     FVector HoldLocation = FVector::ZeroVector;
     float HoldFacingYaw = 0.0f;

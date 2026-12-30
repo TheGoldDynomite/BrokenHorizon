@@ -3,6 +3,7 @@
 #include "BHCharacter.h"
 #include "BHBattlefieldConditions.h"
 #include "BHCoverPoint.h"
+#include "BHDoor.h"
 #include "BHFieldFortification.h"
 #include "BHEnemySoldier.h"
 #include "BHTacticalSupportZone.h"
@@ -133,6 +134,7 @@ ABHEnemyAIController::ABHEnemyAIController()
 void ABHEnemyAIController::OnPossess(APawn* InPawn)
 {
     Super::OnPossess(InPawn);
+    SetFollowPassage(nullptr);
 
     AIPerception->OnTargetPerceptionUpdated.RemoveDynamic(
         this,
@@ -221,6 +223,7 @@ void ABHEnemyAIController::Tick(float DeltaSeconds)
             ABHEnemySoldier* Candidate = *SoldierIt;
             if (!IsValid(Candidate) ||
                 Candidate == Enemy ||
+                !Candidate->IsOperationGarrisonActive() ||
                 Candidate->IsDead() ||
                 Candidate->GetCombatFaction() !=
                     Enemy->GetCombatFaction())
@@ -298,7 +301,9 @@ void ABHEnemyAIController::Tick(float DeltaSeconds)
         return;
     }
 
-    if (CurrentState == EBHEnemyAIState::Combat &&
+    // Finish the last step through the frame before turning back under
+    // suppression. An explosive evade can still interrupt immediately.
+    if (CurrentState == EBHEnemyAIState::Combat && !bClearingThreshold &&
         ShouldRetreat(Enemy))
     {
         EnterRetreat(CombatTarget.Get());
@@ -321,6 +326,13 @@ void ABHEnemyAIController::Tick(float DeltaSeconds)
             EnterCombat(PlayerTarget);
         }
     }
+
+    if (FollowPassage.IsValid() && UpdateFollowPassage(Enemy, DeltaSeconds))
+    {
+        return;
+    }
+    bUsingPassage = false;
+    bClearingThreshold = false;
 
     switch (CurrentState)
     {
@@ -450,6 +462,8 @@ void ABHEnemyAIController::SetFollowTarget(
 
 void ABHEnemyAIController::ClearFollowTarget()
 {
+    bUsingPassage = false;
+    bClearingThreshold = false;
     FollowTarget.Reset();
     FollowLocalOffset = FVector::ZeroVector;
     NextFollowMoveTime = 0.0f;
@@ -1239,6 +1253,7 @@ void ABHEnemyAIController::EnterCombat(AActor* NewTarget)
 
                 if (!IsValid(Ally) ||
                     Ally == ThisEnemy ||
+                    !Ally->IsOperationGarrisonActive() ||
                     Ally->IsDead() ||
                     Ally->GetCombatFaction() !=
                         ThisEnemy->GetCombatFaction() ||
@@ -1284,7 +1299,10 @@ void ABHEnemyAIController::EnterCombat(AActor* NewTarget)
         );
     }
 
-    UpdateCombat(0.0f);
+    if (!bUsingPassage)
+    {
+        UpdateCombat(0.0f);
+    }
 }
 
 bool ABHEnemyAIController::EnterExplosiveEvade(
@@ -1874,6 +1892,86 @@ void ABHEnemyAIController::MoveToNearestPatrolPoint()
         NextPatrolRetryTime = GetWorld()->GetTimeSeconds() +
             Enemy->GetPatrolRetryInterval();
     }
+}
+
+void ABHEnemyAIController::SetFollowPassage(ABHDoor* Door)
+{
+    FollowPassage = Door;
+    bUsingPassage = false;
+    bClearingThreshold = false;
+    PassageRetryAt = 0.0;
+}
+
+bool ABHEnemyAIController::UpdateFollowPassage(ABHEnemySoldier* Soldier, float DeltaSeconds)
+{
+    ABHDoor* Door = FollowPassage.Get();
+    const ABHCharacter* Leader = Cast<ABHCharacter>(FollowTarget.Get());
+    FTransform Passage;
+    if (!HasAuthority() || !Door || !Leader || HasHoldPosition() ||
+        CurrentState == EBHEnemyAIState::EvadeExplosive || CurrentState == EBHEnemyAIState::Retreat ||
+        Soldier->GetCombatFaction() != EBHCombatFaction::Friendly ||
+        Soldier->IsIncapacitated() || Leader->IsPlayerIncapacitated() ||
+        !Door->GetOpenPassage(Passage))
+    {
+        return false;
+    }
+
+    // The normal lateral formation slots lie behind the checkpoint walls.
+    // Take over only in the approach lane once the leader has cleared the leaf.
+    const double Now = GetWorld()->GetTimeSeconds();
+    const FVector Local = Passage.InverseTransformPosition(Soldier->GetActorLocation());
+    // Distances in cm along the closed door's forward axis. Both staging
+    // points fit between the back of admin and the checkpoint barricades.
+    constexpr double Queue = -345.0;
+    constexpr double Approach = -230.0;
+    constexpr double Exit = 240.0;
+    constexpr double LeaderClearance = 120.0;
+    if (Now < PassageRetryAt ||
+        Passage.InverseTransformPosition(Leader->GetActorLocation()).X < Exit + LeaderClearance ||
+        Local.X < -460.0 || FMath::Abs(Local.Y) > 810.0 ||
+        (!bUsingPassage && Local.X > 0.0) || Local.X >= Exit)
+    {
+        return false;
+    }
+
+    // A blocked exit must not keep both followers out of combat. Stop
+    // renewing the lane and let the usual movement logic find a new angle.
+    const double Remaining = FVector::Dist2D(Local, FVector(Exit, 0.0, 0.0));
+    if (!bUsingPassage || Remaining < PassageProgressDistance - 25.0)
+    {
+        PassageProgressDistance = Remaining;
+        PassageProgressAt = Now;
+    }
+    else if (Now - PassageProgressAt > 3.0)
+    {
+        PassageRetryAt = Now + 1.5;
+        return false;
+    }
+    if (!bUsingPassage)
+    {
+        ResetCombatTactics();
+        ClearFocus(EAIFocusPriority::Gameplay);
+        bUsingPassage = true;
+    }
+    if (bMoveRequested)
+    {
+        StopMovement();
+        bMoveRequested = false;
+    }
+
+    // Centre the capsule before moving forward. Keep one soldier in the
+    // opening and leave the other a full capsule length behind the approach.
+    const bool bHasLane = FMath::Abs(Local.Y) < 170.0 && Door->TryReservePassage(Soldier);
+    const bool bAligned = FMath::Abs(Local.Y) < 10.0 || Local.X > 0.0;
+    bClearingThreshold = bHasLane && bAligned && Local.X >= -70.0;
+    const double GoalX = !bHasLane ? Queue : (bAligned ? Exit + 50.0 : Approach);
+    // Once past the open leaf, peel toward the assigned side instead of
+    // running straight into the leader's line of fire.
+    const double GoalY = Local.X > 145.0 ? 140.0 * FMath::Sign(FollowLocalOffset.Y) : 0.0;
+    const FVector Move = Passage.TransformVectorNoScale(FVector(GoalX - Local.X, GoalY - Local.Y, 0.0));
+    Soldier->AddMovementInput(Move.GetSafeNormal(), FMath::Min(1.0, Move.Size() / 55.0));
+    UpdateMovementFacing(DeltaSeconds);
+    return true;
 }
 
 void ABHEnemyAIController::UpdateFollowMovement()
@@ -2692,6 +2790,7 @@ bool ABHEnemyAIController::IsGrenadeTargetSafe(
 
         if (!IsValid(Ally) ||
             Ally == Enemy ||
+            !Ally->IsOperationGarrisonActive() ||
             Ally->IsDead() ||
             Ally->GetCombatFaction() !=
                 Enemy->GetCombatFaction())

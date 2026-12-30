@@ -37,6 +37,8 @@ public:
     bool IsOpen() const { return bIsOpen; }
     bool CanUnlockWithKeycard(const ABHCharacter& Character) const;
     bool IsAcrossDoorway(const FVector& From, const FVector& Destination) const;
+    bool GetOpenPassage(FTransform& OutPassage) const;
+    bool TryReservePassage(APawn* Follower);
 
     static bool HasRequiredKeycard(
         FName RequiredKeycardID,
@@ -96,4 +98,9 @@ protected:
     FRotator TargetOpenRotation;
 
     virtual void BeginPlay() override;
+
+private:
+    bool IsPassageOpen() const;
+    TWeakObjectPtr<APawn> PassageOccupant;
+    double PassageExpiresAt = 0.0;
 };
