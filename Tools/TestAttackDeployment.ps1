@@ -32,12 +32,14 @@ $arguments = @(
     "-BHTestSaveSlotSuffix=$id", "-UserDir=$userDir", "-abslog=$log",
     "-ExecCmds=BH.TestAttackDeployment"
 )
-$captures = @("Deployment.png", "Combat.png", "Access.png")
+$captures = @("Deployment.png", "Combat.png", "Keycard.png", "Access.png")
+$promptStages = @('keycard')
 $timeoutMinutes = 3
 if ($ThroughContinuation) { $ThroughDebrief = $true }
 if ($ThroughDebrief) { $ThroughAssault = $true }
 if ($ThroughCombat -or $ThroughAssault) {
     $arguments += "-BHAttackBreach"
+    $promptStages += @('locked','open')
     $captures += @("Locked.png", "Door.png", "Engagement.png")
     if ($ThroughAssault) {
         $arguments += "-BHCompoundAssault"
@@ -77,6 +79,11 @@ if ($run.ExitCode -ne 0) { throw "Unreal exited with code $($run.ExitCode). See 
 $results = @($events | Where-Object { $_.Line -match 'BH_TEST_ATTACK_DEPLOYMENT result=' })
 if ($results.Count -ne 1 -or $results[0].Line -notmatch 'BH_TEST_ATTACK_DEPLOYMENT result=success\b') {
     throw "Expected one successful deployment result. Check the Editor build and $log"
+}
+foreach ($stage in $promptStages) {
+    if (@($events | Where-Object { $_.Line -match "BH_TEST_ATTACK_DEPLOYMENT phase=prompt stage=$stage visible=1 match=1 " }).Count -ne 1) {
+        throw "Missing or duplicate $stage interaction prompt evidence in $log"
+    }
 }
 $commits = @($events | Where-Object { $_.Line -match 'BH_WAR_OPERATION_COMMITTED ' })
 $orders = if ($ThroughContinuation) { 2 } else { 1 }

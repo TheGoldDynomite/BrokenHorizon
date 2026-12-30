@@ -2,18 +2,17 @@
 
 #include "BHCharacter.h"
 #include "BHFirstLightLayout.h"
+#include "BHSessionSubsystem.h"
 #include "BHWarSubsystem.h"
 #include "Animation/AnimSequence.h"
-#include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
-#include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
-#include "Materials/Material.h"
+#include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -45,51 +44,133 @@ bool ABHFirstLightShelter::IsInsideShelter(const ABHCharacter& Player)
         Shelter.IsInsideOrOn(Player.GetActorLocation()) && World->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox"));
 }
 
-void ABHFirstLightShelter::Present(ABHCharacter& Player)
+ABHFirstLightShelter* ABHFirstLightShelter::FindOrCreate(ABHCharacter& Player)
 {
     UWorld* World = Player.GetWorld();
-    // Only the First Light main corridor uses this layout. An acknowledged
-    // player may still be reviewing the battlefield on a separate island.
-    const FBox Corridor(FVector(-300, -1500, -100), FVector(8700, 1500, 900));
     if (!IsValid(World) || !World->IsGameWorld() || World->GetNetMode() != NM_Standalone ||
-        !World->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox")) ||
-        !Player.IsCampaignEpilogueAcknowledged() || !Corridor.IsInsideOrOn(Player.GetActorLocation()) ||
-        TActorIterator<ABHFirstLightShelter>(World))
+        !World->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox"))) { return nullptr; }
+
+    for (TActorIterator<ABHFirstLightShelter> It(World); It; ++It)
     {
-        return;
+        if (It->GetOwner() == &Player) { return *It; }
+        if (IsValid(It->GetOwner())) { return nullptr; }
+        It->Destroy();
     }
-    const auto* Game = World->GetGameInstance();
-    const auto* War = IsValid(Game) ? Game->GetSubsystem<UBHWarSubsystem>() : nullptr;
-    if (!IsValid(War) || War->GetCampaignOutcome() != EBHWarCampaignOutcome::FriendlyVictory ||
-        War->HasCommittedOperation()) { return; }
 
     FActorSpawnParameters Spawn;
     Spawn.Owner = &Player;
     Spawn.ObjectFlags |= RF_Transient;
     Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     auto* Scene = World->SpawnActor<ABHFirstLightShelter>(FVector::ZeroVector, FRotator::ZeroRotator, Spawn);
-    if (IsValid(Scene) && Scene->EnsureBuilt(false)) { Scene->ShowScene(); }
+    if (IsValid(Scene))
+    {
+        Player.OnActorBeginOverlap.AddUniqueDynamic(Scene, &ABHFirstLightShelter::HandleSiteTransition);
+        Player.OnActorEndOverlap.AddUniqueDynamic(Scene, &ABHFirstLightShelter::HandleSiteTransition);
+    }
+    return Scene;
 }
 
-void ABHFirstLightShelter::FinishGraybox()
+void ABHFirstLightShelter::PrepareCorridor(ABHCharacter& Player)
 {
-    using namespace BHFirstLight;
-    // Only replace the generated floor, road, barriers and walls still
-    // using the engine grid. Respect any finish assigned by a level artist.
-    for (TActorIterator<AStaticMeshActor> It(GetWorld()); It; ++It)
+    if (auto* Scene = FindOrCreate(Player)) { Scene->QueueRefresh(); }
+}
+
+void ABHFirstLightShelter::QueueRefresh()
+{
+    // Possession, checkpoint placement and paired end/begin overlaps can
+    // all happen in one frame. Inspect the final set of sites once.
+    if (!PendingRefresh.IsValid() && !GetWorld()->bIsTearingDown)
     {
-        if (!It->ActorHasTag(TEXT("BH_Auto_FirstLight"))) { continue; }
-        UStaticMeshComponent* Mesh = It->GetStaticMeshComponent();
-        if (!IsValid(Mesh) || Mesh->GetMaterial(0) != UMaterial::GetDefaultMaterial(MD_Surface)) { continue; }
-        const FVector Location = It->GetActorLocation();
-        const FVector Size = It->GetActorScale3D().GetAbs() * 100;
-        ESurface Finish = Concrete;
-        if (Size.Z < 20) { Finish = Size.Y <= 705 ? Road : Steel; }
-        else if (Size.Z > 300) { Finish = Location.X < 800 ? Olive : Concrete; }
-        else if (Size.Z >= 195) { Finish = Olive; }
-        else if (Size.Z >= 160) { Finish = Location.Y < 0 ? Blue : Rust; }
-        if (UMaterialInterface* Material = GetSurfaceMaterial(Finish)) { Mesh->SetMaterial(0, Material); }
+        PendingRefresh = GetWorldTimerManager().SetTimerForNextTick(this, &ABHFirstLightShelter::RefreshCorridor);
     }
+}
+
+void ABHFirstLightShelter::HandleSiteTransition(AActor* Player, AActor* Site)
+{
+    if (Player != GetOwner() || !IsValid(Site) || !Site->IsA<ABHFirstLightSite>()) { return; }
+    if (!IsHidden())
+    {
+        SetActorHiddenInGame(true);
+        LeaveSite();
+    }
+    QueueRefresh();
+}
+
+void ABHFirstLightShelter::RefreshCorridor()
+{
+    PendingRefresh.Invalidate();
+    auto* Player = Cast<ABHCharacter>(GetOwner());
+    if (!IsValid(Player) || !Player->IsLocallyControlled() || !IsHidden()) { return; }
+    // Continue first spawns a pawn here, even when its saved position is
+    // on a distant battlefield. Wait for placement before building anything.
+    auto* Game = GetGameInstance();
+    auto* Session = IsValid(Game) ? Game->GetSubsystem<UBHSessionSubsystem>() : nullptr;
+    if (IsValid(Session) && Session->IsOpeningSoloCampaign())
+    {
+        PendingSession = Session;
+        Session->OnSessionStateChanged.AddUniqueDynamic(this, &ABHFirstLightShelter::HandleSoloReady);
+        return;
+    }
+    TArray<AActor*> Battlefields;
+    Player->GetOverlappingActors(Battlefields, ABHFirstLightSite::StaticClass());
+    if (Battlefields.IsEmpty() && EnsureBuilt(false))
+    {
+        ShowScene();
+    }
+}
+
+void ABHFirstLightShelter::HandleSoloReady(EBHSessionState State, FText Message)
+{
+    if (auto* Session = PendingSession.Get())
+    {
+        Session->OnSessionStateChanged.RemoveDynamic(this, &ABHFirstLightShelter::HandleSoloReady);
+        PendingSession.Reset();
+    }
+    if (State == EBHSessionState::Idle)
+    {
+        // Apply the restored scene before the first gameplay frame. Letting
+        // the camera meter the undecorated map first creates a bright flash.
+        GetWorldTimerManager().ClearTimer(PendingRefresh);
+        RefreshCorridor();
+    }
+}
+
+void ABHFirstLightShelter::EndPlay(const EEndPlayReason::Type Reason)
+{
+    GetWorldTimerManager().ClearTimer(PendingRefresh);
+    if (auto* Session = PendingSession.Get())
+    {
+        Session->OnSessionStateChanged.RemoveDynamic(this, &ABHFirstLightShelter::HandleSoloReady);
+    }
+    if (auto* Player = Cast<ABHCharacter>(GetOwner()))
+    {
+        Player->OnActorBeginOverlap.RemoveDynamic(this, &ABHFirstLightShelter::HandleSiteTransition);
+        Player->OnActorEndOverlap.RemoveDynamic(this, &ABHFirstLightShelter::HandleSiteTransition);
+    }
+    Super::EndPlay(Reason);
+}
+
+void ABHFirstLightShelter::Present(ABHCharacter& Player)
+{
+    // The same shelter is used before deployment. Add survivor figures
+    // only after a successful return or a restored, acknowledged ending.
+    const FBox Corridor(FVector(-300, -1500, -100), FVector(8700, 1500, 900));
+    if (!Player.IsCampaignEpilogueAcknowledged() || !Corridor.IsInsideOrOn(Player.GetActorLocation())) { return; }
+    const auto* Game = Player.GetGameInstance();
+    const auto* War = IsValid(Game) ? Game->GetSubsystem<UBHWarSubsystem>() : nullptr;
+    if (!IsValid(War) || War->GetCampaignOutcome() != EBHWarCampaignOutcome::FriendlyVictory ||
+        War->HasCommittedOperation()) { return; }
+
+    auto* Scene = FindOrCreate(Player);
+    if (!IsValid(Scene) || Scene->bSurvivorsStaged || !Scene->EnsureBuilt(false)) { return; }
+    Scene->ShowScene();
+    Scene->bSurvivorsStaged = true;
+    const auto Roster = Player.GetOperationSupportRoster();
+    for (int32 Slot = 0; Slot < Roster.Num(); ++Slot)
+    {
+        Scene->ShowSurvivor(Roster[Slot], Slot);
+    }
+    UE_LOG(LogTemp, Display, TEXT("BH_STAGING_PRESENTATION roster=%d"), Roster.Num());
 }
 
 void ABHFirstLightShelter::ShowSurvivor(const FBHFieldSquadMemberState& Member, int32 Slot)
@@ -166,6 +247,8 @@ void ABHFirstLightShelter::BuildSite()
 {
     using namespace BHFirstLight;
     FinishGraybox();
+    FinishAccessCard();
+    FinishSupplyCases();
     FLayout Detail;
     // Trim on the existing shelter and approach. All dressing is nonblocking.
     const auto Panel = [&Detail](ESurface Surface, FVector Center, FVector Size)
@@ -235,16 +318,8 @@ void ABHFirstLightShelter::BuildSite()
         {
             Panel(Steel, {X, Side * 341, 286}, {52, 85, 22});
             Panel(Plaster, {X - 4, Side * 341, 271}, {36, 62, 10});
-            auto* Lamp = NewObject<UPointLightComponent>(this);
-            Lamp->SetupAttachment(GetRootComponent());
-            Lamp->SetMobility(EComponentMobility::Movable);
-            Lamp->SetRelativeLocation({X - 30, Side * 282, 242});
-            Lamp->SetIntensity(12500);
-            Lamp->SetLightColor(Side < 0 ? FLinearColor(1, 0.64f, 0.32f) : FLinearColor(0.60f, 0.81f, 1));
-            Lamp->SetSourceRadius(23);
-            Lamp->SetAttenuationRadius(660);
-            Lamp->SetCastShadows(false);
-            Lamp->RegisterComponent();
+            AddLamp({X - 30, Side * 282, 242}, Side < 0
+                ? FLinearColor(1, 0.64f, 0.32f) : FLinearColor(0.60f, 0.81f, 1));
         }
     }
     Panel(Olive, {2890, 0, 357}, {1534, 1260, 28});
@@ -257,7 +332,7 @@ void ABHFirstLightShelter::BuildSite()
     }
     Panel(Steel, {1395, 0, 158}, {8, 136, 60});
     Panel(Yellow, {1389, 0, 129}, {5, 138, 5});
-    AddSign({1388, 0, 164}, Front, 32, NSLOCTEXT("BrokenHorizon", "ReturnGate", "BASE"));
+    AddSign({1388, 0, 164}, Front, 30, NSLOCTEXT("BrokenHorizon", "AdminApproach", "ADMIN"));
     // A short radio mast and bracing identify the secured administration building.
     for (double Z = 320; Z < 1000; Z += 110)
     {
@@ -271,13 +346,8 @@ void ABHFirstLightShelter::BuildSite()
     Panel(Steel, {2710, -402, 1090}, {96, 165, 15});
     Panel(Plaster, {2710, -402, 1194}, {24, 24, 201});
     Panel(Rust, {2710, -402, 1297}, {33, 33, 14});
+    DressCheckpoint(Detail);
+    FinishFieldEquipment(Detail);
     const int32 Pieces = BuildGeometry(Detail);
-    const auto* Player = Cast<ABHCharacter>(GetOwner());
-    if (!IsValid(Player)) { return; }
-    const auto Roster = Player->GetOperationSupportRoster();
-    for (int32 Slot = 0; Slot < Roster.Num(); ++Slot)
-    {
-        ShowSurvivor(Roster[Slot], Slot);
-    }
-    UE_LOG(LogTemp, Display, TEXT("BH_STAGING_PRESENTATION pieces=%d roster=%d"), Pieces, Roster.Num());
+    UE_LOG(LogTemp, Display, TEXT("BH_KORONA_CORRIDOR pieces=%d"), Pieces);
 }

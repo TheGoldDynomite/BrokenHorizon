@@ -254,3 +254,16 @@ two unreadable files disable the action. There is no destructive
 restart on this button. Pause campaign time on the title screen
 and only report a successful resume once the save has been applied.
 Keep the existing schema and the hosted session flow.
+
+## D-022 - One scene for the playable Korona corridor
+
+Accepted on 2026-12-30. The original First Light approach was also
+the final return point. Present the same shelter, administration
+building, security gate and communications compound throughout solo
+play. Reuse the map's walkable surfaces, cover, door and interaction
+actors. Put additional signs and detail on nonblocking components.
+
+Select the active scene after checkpoint placement so that only the
+current battlefield owns sky, haze and exposure. Keep survivor figures
+exclusive to a completed return. Continue using the saved roster,
+pickup IDs and existing campaign format without serializing scenery.

@@ -10,6 +10,7 @@ The first menu and the return each receive a full simulation interval
 plus one second. Neither the turn nor the accumulated time may change.
 
     .\Tools\TestSoloCampaign.ps1 -Case New
+    .\Tools\TestSoloCampaign.ps1 -Case New -CheckPickup
     .\Tools\TestSoloCampaign.ps1 -Case Resume -SoloSource Solo_<new>
     .\Tools\TestSoloCampaign.ps1 -Case Backup -SoloSource Solo_<new>
     .\Tools\TestSoloCampaign.ps1 -Case WrongMap -SoloSource Solo_<new>
@@ -35,6 +36,24 @@ probe compares checkpoint and live squad IDs, health, loadout, operation,
 sector supply and progression. Resuming an order must never purchase it
 a second time. See the PNGs in the profile and
 `Saved/Logs/Codex/Solo_<guid>.log` for travel and checkpoint events.
+
+On the First Light corridor the scene probe requires a walkable
+original floor with a material, one visible site and sky, fog and
+exposure. Detail must add no collision or navigation. It checks the
+four persistent supply IDs and toggles their visible and consumed
+presentation, with both slots unchanged. `-CheckPickup` additionally
+calls the interaction interface directly on the placed ammunition
+case twice, checks a single grant and saves through Return to Command.
+Check the same reserve, hidden case and disabled trace after Continue.
+Use its profile with `-Case Resume` for an independent process.
+This probe bypasses aiming and range for the ammunition case.
+
+Run Resume against saved operations at South Bridge, Eastern Depot
+and North Pass. Each must load its own scene and never build the
+Korona corridor first. A home checkpoint should restore the final
+survivor count. See `phase=scene`, `phase=supplies` and `phase=pickup`
+in the solo logs. A missing Nanite shader warning for the authored
+red keycard fails this script.
 
 ## Deployment briefing and operation routes
 
@@ -74,7 +93,8 @@ It requires the default campaign selection, a single active director,
 restored controls, grounded movement to within 50 m, spent ammunition, the
 inventory and pickup IDs, and the same operation. The script checks the single
 supply charge, authored garrison and first-wave checkpoint. Inspect
-`Deployment.png`, `Combat.png` and `Access.png` in that test directory.
+`Deployment.png`, `Combat.png`, `Keycard.png` and `Access.png` in
+that test directory.
 Check for the sector name, remaining metres and the change from finding the
 keycard to using it at security.
 
@@ -87,6 +107,14 @@ defender in the authored garrison. The player must spend ammo, see a hit
 marker and bring the target's health to zero. The operation must report a
 loss caused by that player's equipped rifle and save a subsequent checkpoint
 with fewer hostiles. The log also records the support soldiers' positions.
+The native probe records damage from the equipped rifle on the
+targeted soldier before the magazine is decremented. It then checks
+ammo spent, health lost and the local hit marker. An unconfirmed
+impact logs `phase=unconfirmed` and cannot satisfy the test.
+Each `phase=prompt` entry checks ownership, visibility and action text
+with the current key bindings. The text must fit below the reticle
+and above the subtitles. Breach runs require all three transitions
+from pickup through locked to open.
 Inspect `Locked.png` for the keycard prompt, `Door.png` for the doorway
 instruction and `Engagement.png` for the combat instruction and loss count.
 Both tests stop during wave one. Physical input, mission completion and the

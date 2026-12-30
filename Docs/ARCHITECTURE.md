@@ -98,6 +98,15 @@ ABHCharacter::ExecuteInteraction rejects non-authority/invalid targets,
 handles explicit character/enemy cases, then checks
 TargetActor->Implements<UBHInteractable>() before Execute_Interact.
 
+`AttachInteractionPrompt` handles both initial widget setup and
+creation after possession. In solo First Light the prompt sits below
+the aiming point. Other modes retain the original anchor.
+`UBHInteractionPromptWidget` owns visibility. The interaction trace
+continues to resolve the current text, including input bindings.
+The widget skips an unchanged visible line and a second clear of
+an already collapsed prompt. A different action or forced hide
+causes an update on the next prompt.
+
 ABHDoor owns replicated bIsOpen, bLocked, TargetOpenRotation, bBreached, and
 bBreachChargePlanted. RequiredKeycard and instance-only PersistenceID are
 content contracts. ABHDoor::Interact_Implementation is authority-only and
@@ -436,13 +445,29 @@ A refused write restores the field transform. The saved location,
 facing, final support roster and acknowledgement already exist in
 schema 66.
 
-`ABHFirstLightShelter::Present` dresses the original corridor on
-arrival and on a subsequent load. It reuses the lighting and geometry
-helpers in `ABHFirstLightSite` without adding another navigation
-volume or drop handler. Idle meshes carry their member IDs and have
-no collision or AI. The character hides the transport marker inside
-the shelter. `ABHWarGameState` still applies ambient conditions
-while suppressing the combat briefing after solo victory.
+`ABHCharacter::BeginPlay` calls `ABHFirstLightShelter::PrepareCorridor`
+in the First Light world. The transient scene only runs in standalone
+play. The character's overlap events switch presentation between
+Korona and a distant site. When Continue is applying a checkpoint,
+`HandleSoloReady` waits for the session to finish placing the pawn.
+This avoids building the shelter and starting exposure on the wrong
+ground. `EndPlay` removes the timer and bindings.
+
+`BHFirstLightCorridor.cpp` gives generated static meshes that still use
+the grid a WorldKit finish. The shelter reuses `ABHFirstLightSite`
+for weather and batched detail without another navigation volume
+or drop handler. Each placed supply owns its case markings. The
+existing `ABHSupplyBase::RestoreConsumedState` then hides or shows
+the entire case with its original visibility trace. `ABHKeycard`
+selects the conventional render path for the First Light red card
+before component registration. No save fields encode presentation.
+
+`ABHFirstLightShelter::Present` adds idle figures to this scene only
+on successful return or a restored, acknowledged victory. They carry
+their member IDs and have no collision or AI. The character hides the
+transport marker inside the completed shelter. `ABHWarGameState`
+still applies ambient conditions while suppressing the combat
+briefing after solo victory.
 
 ## Verified class inventory
 

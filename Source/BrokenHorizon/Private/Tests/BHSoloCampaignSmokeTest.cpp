@@ -1,8 +1,14 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "BHAmmoSupply.h"
 #include "BHCharacter.h"
+#include "BHFirstLightBridge.h"
+#include "BHFirstLightDepot.h"
+#include "BHFirstLightPass.h"
+#include "BHFirstLightShelter.h"
 #include "BHHealthComponent.h"
 #include "BHInjuryComponent.h"
+#include "BHInteractable.h"
 #include "BHMainMenuGameMode.h"
 #include "BHMainMenuWidget.h"
 #include "BHMissionCompleteWidget.h"
@@ -10,11 +16,16 @@
 #include "BHSaveGame.h"
 #include "BHSaveSubsystem.h"
 #include "BHSessionSubsystem.h"
+#include "BHSupplyBase.h"
 #include "BHWarMapWidget.h"
 #include "BHWarSubsystem.h"
 #include "BHWeaponComponent.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Components/Button.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/PostProcessComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/TextBlock.h"
 #include "Containers/Ticker.h"
 #include "Engine/GameInstance.h"
@@ -33,11 +44,13 @@
 #include "Input/HittestGrid.h"
 #include "InputKeyEventArgs.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/Material.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Guid.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "NavMesh/NavMeshBoundsVolume.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Widgets/SWindow.h"
 
@@ -60,6 +73,8 @@ struct FSoloCampaignProbe
     float SupplyBefore = 0.f;
     float Cost = 0.f;
     bool bConfirmed = false;
+    bool bPickup = false;
+    int32 PickupReserve = INDEX_NONE;
 
     bool IsReport() const { return Scenario == TEXT("Debrief") || Scenario == TEXT("Victory"); }
 
@@ -88,6 +103,8 @@ struct FSoloCampaignProbe
         {
             return Reject(TEXT("unknown_case"));
         }
+        bPickup = FParse::Param(Args, TEXT("BHTestSoloPickup"));
+        if (bPickup && Scenario != TEXT("New")) { return Reject(TEXT("pickup_requires_new")); }
         if (!FParse::Value(Args, TEXT("BHTestSaveSlotSuffix="), Suffix) || !Suffix.StartsWith(TEXT("Solo_")) ||
             !FGuid::ParseExact(Suffix.RightChop(5), EGuidFormats::Digits, ID) || !ID.IsValid()) { return Reject(TEXT("invalid_suffix")); }
         if (!FParse::Value(Args, TEXT("UserDir="), Folder) || FPaths::IsRelative(Folder)) { return Reject(TEXT("absolute_user_dir_required")); }
@@ -96,7 +113,8 @@ struct FSoloCampaignProbe
         while (FParse::Token(Cursor, Token, false))
         {
             if ((Token.StartsWith(TEXT("-BH")) || Token.StartsWith(TEXT("/BH")) || Token.StartsWith(TEXT("BH"))) &&
-                Token != TEXT("-BHTestSaveSlotSuffix=") + Suffix && Token != TEXT("-BHTestSoloCase=") + Scenario)
+                Token != TEXT("-BHTestSaveSlotSuffix=") + Suffix && Token != TEXT("-BHTestSoloCase=") + Scenario &&
+                !(bPickup && Token == TEXT("-BHTestSoloPickup")))
             {
                 return Reject(TEXT("unexpected_test_flag"));
             }
@@ -272,6 +290,171 @@ struct FSoloCampaignProbe
             IsValid(M) && M->IsMovingOnGround() && M->CurrentFloor.IsWalkableFloor() && !Player.GetAttachParentActor();
     }
 
+    bool PickupRecorded(const UBHSaveGame& Data) const
+    {
+        return Data.ConsumedWorldItemIDs.Contains(FName(TEXT("FirstLightAmmoSupply"))) &&
+            PickupReserve != INDEX_NONE && Data.SavedReserveAmmo == PickupReserve;
+    }
+
+    bool CheckPickup(ABHCharacter& Player)
+    {
+        const auto* Weapon = Player.GetWeaponComponent();
+        for (TActorIterator<ABHAmmoSupply> It(World.Get()); It; ++It)
+        {
+            auto* Case = *It;
+            if (Case->GetPersistenceID() != TEXT("FirstLightAmmoSupply")) { continue; }
+            if (Case->IsRuntimeSupply() || Case->IsConsumed() || Case->IsHidden() || !IsValid(Weapon)) { return false; }
+            const int32 Before = Weapon->GetReserveAmmo();
+            const int32 Grant = Case->GetReserveAmmoAmount();
+            // Leave room for a second grant so the ammo cap cannot mask a duplicate pickup.
+            if (Weapon->GetMaxReserveAmmo() - Before <= Grant) { return false; }
+            const auto Interact = [&]()
+            {
+                if (!IsValid(Case) || !Case->GetClass()->ImplementsInterface(UBHInteractable::StaticClass())) { return false; }
+                IBHInteractable::Execute_Interact(Case, &Player);
+                return IsValid(Case) && Case->IsConsumed() && Case->IsHidden();
+            };
+            if (!Interact()) { return false; }
+            PickupReserve = Weapon->GetReserveAmmo();
+            if (PickupReserve != Before + Grant || !Interact()) { return false; }
+            const int32 Repeat = Weapon->GetReserveAmmo();
+            const auto* Primary = UBHSaveSubsystem::ReadPrimaryForTest(true);
+            if (Repeat != PickupReserve || !IsValid(Primary) || !PickupRecorded(*Primary)) { return false; }
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_SOLO_MENU phase=pickup id=FirstLightAmmoSupply before=%d after=%d repeat=%d consumed=1"),
+                Before, PickupReserve, Repeat);
+            return true;
+        }
+        return false;
+    }
+
+    bool CheckSupplies(const TCHAR* Stage) const
+    {
+        const bool bFresh = Step == EStep::Fresh;
+        TArray<uint8> Primary, Backup, After;
+        if (bFresh && (!ReadSlot(false, Primary) || !ReadSlot(true, Backup))) { return false; }
+        const TSet<FName> Required{TEXT("FirstLightAmmoSupply"), TEXT("FirstLightMedicalSupply"),
+            TEXT("FirstLightArmorPlateSupply"), TEXT("FirstLightHelmetSupply")};
+        TSet<FName> Seen;
+        int32 Consumed = 0;
+        for (TActorIterator<ABHSupplyBase> It(World.Get()); It; ++It)
+        {
+            const FName ID = It->GetPersistenceID();
+            if (!Required.Contains(ID)) { continue; }
+            if (Seen.Contains(ID) || It->IsRuntimeSupply()) { return false; }
+            Seen.Add(ID);
+            const bool bConsumed = !bFresh && Expected->ConsumedWorldItemIDs.Contains(ID);
+            Consumed += bConsumed;
+            const auto* Mesh = Cast<UStaticMeshComponent>(It->GetDefaultSubobjectByName(TEXT("SupplyMesh")));
+            const auto Finished = [](const UPrimitiveComponent* Part)
+            {
+                const auto* Material = IsValid(Part) ? Part->GetMaterial(0) : nullptr;
+                return IsValid(Material) && IsValid(Material->GetMaterial()) && !Material->GetMaterial()->IsDefaultMaterial();
+            };
+            const bool bFinished = Finished(Mesh);
+            TInlineComponentArray<UPrimitiveComponent*> Parts(*It);
+            const auto Matches = [&](bool bUsed)
+            {
+                if (!bFinished || !Mesh->IsRegistered() || !Mesh->GetStaticMesh() || It->IsConsumed() != bUsed ||
+                    It->IsHidden() != bUsed || Mesh->ShouldRender() == bUsed ||
+                    Mesh->GetCollisionEnabled() != (bUsed ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryOnly) ||
+                    Mesh->GetCollisionResponseToChannel(ECC_Visibility) != ECR_Block ||
+                    Mesh->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Ignore) { return false; }
+                bool bTrim = false;
+                for (const auto* Part : Parts)
+                {
+                    if (!Part->ComponentHasTag(TEXT("BHCaseTrim"))) { continue; }
+                    if (!Part->IsRegistered() || Part->ShouldRender() == bUsed || !Finished(Part) ||
+                        Part->GetCollisionEnabled() != ECollisionEnabled::NoCollision || Part->CanEverAffectNavigation()) { return false; }
+                    bTrim = true;
+                }
+                return bTrim;
+            };
+            bool bValid = Matches(bConsumed);
+            if (bFresh && bValid)
+            {
+                // Restore presentation only. Interaction would award items and write a real pickup record.
+                It->RestoreConsumedState(true);
+                bValid = Matches(true);
+                It->RestoreConsumedState(false);
+                bValid &= Matches(false);
+            }
+            if (!bValid)
+            {
+                UE_LOG(LogTemp, Display, TEXT("BH_TEST_SOLO_MENU phase=mismatch reason=supply id=%s consumed=%d finished=%d"),
+                    *ID.ToString(), bConsumed, bFinished);
+                return false;
+            }
+        }
+        const bool bUnchanged = !bFresh || (ReadSlot(false, After) && Primary == After && ReadSlot(true, After) && Backup == After);
+        UE_LOG(LogTemp, Display, TEXT("BH_TEST_SOLO_MENU phase=supplies stage=%s placed=%d consumed=%d toggled=%d unchanged=%d"),
+            Stage, Seen.Num(), Consumed, bFresh, bUnchanged);
+        return Seen.Num() == Required.Num() && bUnchanged;
+    }
+
+    bool CheckScene(const TCHAR* Stage, const ABHCharacter& Player) const
+    {
+        // Use the saved position to tell a completed campaign at the radio from one already back home.
+        const FVector Position = Step == EStep::Resume ? Expected->PlayerTransform.GetLocation() : Player.GetActorLocation();
+        const bool bPass = ABHFirstLightPass::ContainsPosition(Position, FVector(-17500, -4500, 40));
+        const bool bBridge = ABHFirstLightBridge::ContainsPosition(Position, FVector(-4700, -1800, 40));
+        const bool bDepot = ABHFirstLightDepot::ContainsPosition(Position, FVector(9000, 5500, 40));
+        const bool bCorridor = FBox(FVector(-300, -1500, -100), FVector(8700, 1500, 900)).IsInsideOrOn(Position);
+        if (bPickup && Step == EStep::Resume && (!bCorridor || !PickupRecorded(*Expected.Get()))) { return false; }
+        if (Step == EStep::Resume && !bCorridor && !bPass && !bBridge && !bDepot) { return true; }
+        const auto* Required = bPass ? ABHFirstLightPass::StaticClass() : bBridge ? ABHFirstLightBridge::StaticClass() :
+            bDepot ? ABHFirstLightDepot::StaticClass() : ABHFirstLightShelter::StaticClass();
+        int32 Visible = 0, Skies = 0, Collision = 0, Navigation = 0, Staged = 0;
+        bool bSite = false, bSky = false, bPost = false, bHaze = false, bStagedVisible = true;
+        for (TActorIterator<ABHFirstLightSite> It(World.Get()); It; ++It)
+        {
+            const auto* Sky = It->FindComponentByClass<USkyAtmosphereComponent>();
+            const bool bRegisteredSky = IsValid(Sky) && Sky->IsRegistered();
+            Skies += bRegisteredSky;
+            if (It->IsA<ABHFirstLightShelter>())
+            {
+                TInlineComponentArray<UPrimitiveComponent*> Pieces(*It);
+                for (const auto* Piece : Pieces)
+                {
+                    Collision += Piece->GetCollisionEnabled() != ECollisionEnabled::NoCollision;
+                    Navigation += Piece->CanEverAffectNavigation();
+                    if (Piece->ComponentHasTag(TEXT("BHStagedSurvivor")))
+                    {
+                        ++Staged;
+                        bStagedVisible &= Piece->IsRegistered() && Piece->ShouldRender();
+                    }
+                }
+            }
+            if (It->IsHidden()) { continue; }
+            ++Visible;
+            if (!It->IsA(Required)) { continue; }
+            bSite = bCorridor ? It->GetOwner() == &Player : Player.IsOverlappingActor(*It);
+            bSky = bRegisteredSky && Sky->ShouldRender();
+            const auto* Grade = It->FindComponentByClass<UPostProcessComponent>();
+            const auto* Fog = It->FindComponentByClass<UExponentialHeightFogComponent>();
+            bPost = IsValid(Grade) && Grade->IsRegistered() && Grade->bEnabled && Grade->BlendWeight > 0;
+            bHaze = IsValid(Fog) && Fog->IsRegistered() && Fog->ShouldRender() && Fog->FogDensity > 0;
+        }
+        for (TActorIterator<ANavMeshBoundsVolume> It(World.Get()); It; ++It)
+        {
+            Navigation += IsValid(Cast<ABHFirstLightShelter>(It->GetOwner()));
+        }
+        const auto* Move = Player.GetCharacterMovement();
+        const auto* Ground = IsValid(Move) ? Cast<UStaticMeshComponent>(Move->CurrentFloor.HitResult.GetComponent()) : nullptr;
+        const auto* Surface = IsValid(Ground) ? Ground->GetMaterial(0) : nullptr;
+        const bool bFloor = IsValid(Surface) && IsValid(Surface->GetMaterial()) && !Surface->GetMaterial()->IsDefaultMaterial() &&
+            Ground->ShouldRender() && Move->CurrentFloor.IsWalkableFloor() && IsValid(Ground->GetOwner()) &&
+            (bCorridor ? Ground->GetOwner()->ActorHasTag(TEXT("BH_Auto_FirstLight")) : Ground->GetOwner()->IsA(Required));
+        const int32 ExpectedStaged = bCorridor && Player.IsCampaignEpilogueAcknowledged() ? Player.GetOperationSupportRoster().Num() : 0;
+        const bool bLocation = Step == EStep::Resume || (Step == EStep::Report ? bPass : bCorridor);
+        const bool bValid = bLocation && bSite && Visible == 1 && bSky && Skies == 1 && bHaze && (!bCorridor || (bFloor && bPost)) &&
+            !Collision && !Navigation && Staged == ExpectedStaged && bStagedVisible;
+        UE_LOG(LogTemp, Display, TEXT("BH_TEST_SOLO_MENU phase=scene stage=%s site=%s visible=%d sky=%d post=%d haze=%d floor=%d collision=%d nav=%d staged=%d success=%d"),
+            Stage, bPass ? TEXT("pass") : bBridge ? TEXT("bridge") : bDepot ? TEXT("depot") : TEXT("corridor"),
+            Visible, Skies, bPost, bHaze, bFloor, Collision, Navigation, Staged, bValid);
+        if (bValid && bCorridor && (Step == EStep::Fresh || Step == EStep::Resume)) { return CheckSupplies(Stage); }
+        return bValid;
+    }
+
     static bool SameKit(const ABHCharacter& Player, const UBHSaveGame& Data, bool bCheckPosition = true)
     {
         const auto* H = Player.GetHealthComponent();
@@ -422,6 +605,7 @@ struct FSoloCampaignProbe
         {
             return Finish(TEXT("wrong_report_text"));
         }
+        if (bVictory && !CheckScene(TEXT("debrief"), Player)) { return Finish(TEXT("wrong_victory_scene")); }
         UE_LOG(LogTemp, Display, TEXT("BH_TEST_SOLO_MENU phase=debrief case=%s operation=%s sector=%s turn=%d operations=%d merit=%d support=%d victory=%d focus=1"),
             *Scenario, *Last.OperationID.ToString(), *Last.SectorID.ToString(), War.GetTurnNumber(), Progress.CompletedOperations,
             Progress.CampaignMerit, Support, bVictory);
@@ -576,6 +760,7 @@ struct FSoloCampaignProbe
             if (War->HasCommittedOperation() || War->IsCampaignResolved() || War->GetCampaignProgression().CampaignMerit ||
                 War->GetCampaignProgression().CompletedOperations || Player->IsRuntimeWarOperation() ||
                 !Player->GetOperationSupportRoster().IsEmpty()) { return Finish(TEXT("new_inherited_campaign")); }
+            if (!CheckScene(TEXT("first_light"), *Player)) { return Finish(TEXT("wrong_opening_scene")); }
             LogPlayer(TEXT("first_light"), *Player, *War);
             return Go(EStep::Map, TEXT("FirstLight.png"));
         case EStep::Map:
@@ -599,15 +784,18 @@ struct FSoloCampaignProbe
                 !State.bOperationActivated || State.OperationVariationIndex != 0 || State.LivingEnemyCount <= 0 ||
                 Player->GetAssignedWarSectorID() != TEXT("KoronaCrossroads") || Player->GetAssignedWarPriorityType() != EBHWarPriorityType::Attack ||
                 State.LivingAllyCount != 2 || War->GetCampaignProgression().CampaignMerit) { return Finish(TEXT("wrong_first_order")); }
+            if (!CheckScene(TEXT("order"), *Player)) { return Finish(TEXT("wrong_order_scene")); }
             LogPlayer(TEXT("order"), *Player, *War);
             return Go(EStep::Leave, TEXT("Order.png"));
         }
         case EStep::Leave:
         {
+            if (bPickup && !CheckPickup(*Player)) { return Finish(TEXT("pickup_failed")); }
             if (!Player->ReturnToMainMenu()) { return Finish(TEXT("return_rejected")); }
             // ReturnToMainMenu synchronously checkpoints before scheduling travel.
             const auto* Primary = UBHSaveSubsystem::ReadPrimaryForTest(true);
-            if (!IsValid(Primary) || !Restored(*Player, *War, *Primary)) { return Finish(TEXT("return_save_mismatch")); }
+            if (!IsValid(Primary) || (bPickup && !PickupRecorded(*Primary)) ||
+                !Restored(*Player, *War, *Primary)) { return Finish(TEXT("return_save_mismatch")); }
             return Go(EStep::Returning);
         }
         case EStep::Report:
@@ -634,6 +822,7 @@ struct FSoloCampaignProbe
             {
                 return Finish(TEXT("defense_not_playable"));
             }
+            if (!CheckScene(TEXT("defense"), *Player)) { return Finish(TEXT("wrong_defense_scene")); }
             LogPlayer(TEXT("defense"), *Player, *War);
             return Go(EStep::End, TEXT("Defense.png"));
         }
@@ -643,6 +832,7 @@ struct FSoloCampaignProbe
             {
                 return Finish(TEXT("restore_not_playable"));
             }
+            if (!CheckScene(TEXT("resumed"), *Player)) { return Finish(TEXT("wrong_restored_scene")); }
             LogPlayer(TEXT("resumed"), *Player, *War);
             return Go(EStep::End, TEXT("Resumed.png"));
         case EStep::End:

@@ -1,6 +1,7 @@
 param(
     [ValidateSet('New','Resume','Backup','WrongMap','Invalid','Debrief','Victory')]
     [string]$Case = 'New',
+    [switch]$CheckPickup,
     [ValidatePattern('^(Defense|Deployment|Solo)_[a-fA-F0-9]{32}$')]
     [string]$SoloSource,
     [ValidatePattern('^(Defense|Deployment|Solo)_[a-fA-F0-9]{32}$')]
@@ -22,6 +23,7 @@ $editor = Join-Path $engine 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
 $profiles = Join-Path $root 'Saved\TestUsers'
 $logs = Get-BHLogRoot -ProjectRoot $root
 $Case = @('New','Resume','Backup','WrongMap','Invalid','Debrief','Victory') -eq $Case | Select-Object -First 1
+if ($CheckPickup -and $Case -ne 'New') { throw 'Use -CheckPickup with -Case New only.' }
 $report = $Case -in 'Debrief','Victory'
 $recover = $Case -in 'Backup','WrongMap'
 if ([bool]$SoloSource -ne ($report -or $recover -or $Case -eq 'Resume')) {
@@ -77,11 +79,12 @@ $arguments = @(
     "-BHTestSaveSlotSuffix=$id", "-UserDir=$dir", "-abslog=$log", "-BHTestSoloCase=$Case",
     '-ExecCmds=BH.TestSoloCampaign', '-seconds=140'
 )
+if ($CheckPickup) { $arguments += '-BHTestSoloPickup' }
 Write-Host "Testing solo $Case in $dir. Log is $log"
 $run = Start-BHProcessWithTimeout -FilePath $editor -Arguments $arguments -TimeoutMinutes 4 -StdOutPath "$prefix.stdout.log" -StdErrPath "$prefix.stderr.log"
 Write-Host ('"{0}" {1}' -f $editor, $run.ArgumentLine)
 if ($run.TimedOut) { throw "Solo $Case timed out. See $log" }
-$events = @(Select-String -LiteralPath $log -Pattern 'BH_TEST_SOLO_MENU |BH_SOLO_|BH_CHECKPOINT_(HEALED|LOAD_FINISHED) |BH_WAR_OPERATION_COMMITTED |BH_OPERATION_SUPPLY_COMMITTED |Mission victory applied to war sector |: Error:|Fatal error:|Ensure condition failed:|Assertion failed:' |
+$events = @(Select-String -LiteralPath $log -Pattern 'BH_TEST_SOLO_MENU |BH_KORONA_CORRIDOR |M_BH_Keycard.*missing usage flag Nanite|BH_SOLO_|BH_CHECKPOINT_(HEALED|LOAD_FINISHED) |BH_WAR_OPERATION_COMMITTED |BH_OPERATION_SUPPLY_COMMITTED |Mission victory applied to war sector |: Error:|Fatal error:|Ensure condition failed:|Assertion failed:' |
     ForEach-Object { $_.Line })
 $events | ForEach-Object { Write-Host $_ }
 foreach ($path in $protected.Keys) {
@@ -89,9 +92,19 @@ foreach ($path in $protected.Keys) {
     if ($after -ne $protected[$path]) { throw "Unexpected change to $path" }
 }
 $result = @($events -match 'BH_TEST_SOLO_MENU result=')
-if ($run.ExitCode -ne 0 -or ($events -match ': Error:|Fatal error:|Ensure condition failed:|Assertion failed:|BH_SOLO_LOAD_FAILED') -or
+if ($run.ExitCode -ne 0 -or ($events -match ': Error:|Fatal error:|Ensure condition failed:|Assertion failed:|BH_SOLO_LOAD_FAILED|M_BH_Keycard.*missing usage flag Nanite') -or
     $result.Count -ne 1 -or $result[0] -notmatch "result=success case=$Case detail=solo_$Case\b") {
     throw "Unreal exit $($run.ExitCode) or solo $Case failure. See $log"
+}
+
+if (($events -match 'phase=scene stage=resumed site=(pass|depot|bridge) ') -and ($events -match 'BH_KORONA_CORRIDOR ')) {
+    throw "Built the staging area during a remote checkpoint restore in $log"
+}
+
+if ($CheckPickup -and (
+    @($events -match 'phase=pickup id=FirstLightAmmoSupply .*consumed=1').Count -ne 1 -or
+    @($events -match 'phase=supplies stage=resumed placed=4 consumed=1 ').Count -ne 1)) {
+    throw "Missing one-use ammunition pickup or restore evidence in $log"
 }
 
 $frames = @('Menu')

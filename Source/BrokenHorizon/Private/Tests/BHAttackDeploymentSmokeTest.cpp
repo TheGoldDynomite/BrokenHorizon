@@ -1,5 +1,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "BHBleedingReloadTestObserver.h"
 #include "BHCharacter.h"
 #include "BHDoor.h"
 #include "BHEnemyAIController.h"
@@ -8,18 +9,22 @@
 #include "BHHealthComponent.h"
 #include "BHHitMarkerWidget.h"
 #include "BHInjuryComponent.h"
+#include "BHInteractable.h"
 #include "BHInteractionPromptWidget.h"
+#include "BHKeycard.h"
 #include "BHMissionData.h"
 #include "BHMissionCompleteWidget.h"
 #include "BHOpenWorldOperationDirector.h"
 #include "BHOperationSiteMarker.h"
 #include "BHRifle.h"
 #include "BHSaveSubsystem.h"
+#include "BHUserSettingsSubsystem.h"
 #include "BHWarGameState.h"
 #include "BHWarMapWidget.h"
 #include "BHWarSubsystem.h"
 #include "BHWeaponComponent.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/TextBlock.h"
 #include "Containers/Ticker.h"
@@ -41,6 +46,7 @@
 #include "Misc/Guid.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "UObject/StrongObjectPtr.h"
 
 namespace
 {
@@ -78,6 +84,7 @@ bool IsIsolatedDeploymentRun(UWorld* World, FString& UserDir)
     return FPaths::IsSamePath(UserDir, Expected) &&
         FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()), Expected) &&
         !FPaths::FileExists(UserDir / TEXT("Deployment.png")) && !FPaths::FileExists(UserDir / TEXT("Combat.png")) &&
+        !FPaths::FileExists(UserDir / TEXT("Keycard.png")) &&
         !FPaths::FileExists(UserDir / TEXT("Access.png")) && !FPaths::FileExists(UserDir / TEXT("Locked.png")) &&
         !FPaths::FileExists(UserDir / TEXT("Door.png")) && !FPaths::FileExists(UserDir / TEXT("Engagement.png")) &&
         !FPaths::FileExists(UserDir / TEXT("Assault.png")) && !FPaths::FileExists(UserDir / TEXT("Securing.png")) &&
@@ -118,17 +125,26 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
     const bool bCold = FParse::Param(FCommandLine::Get(), TEXT("BHCampaignColdResume"));
     const double Deadline = FPlatformTime::Seconds() + (bCold ? 60.0 : bContinuation ? 270.0 : bDebrief ? 225.0 : bAssault ? 120.0 : bBreach ? 90.0 : 60.0);
     TWeakObjectPtr<ABHDoor> Door;
+    bool bKeycardRequested = false;
     double ClosedYaw = 0.0;
     FVector DoorHinge;
     FBox ClosedDoorBounds = FBox(ForceInit);
     FKey Nudge;
     TWeakObjectPtr<UBHHitMarkerWidget> HitMarker;
     TWeakObjectPtr<ABHEnemySoldier> Target;
-    TWeakObjectPtr<ABHEnemySoldier> HitSoldier;
-    float PriorHealth = 0.0f;
-    int32 PriorAmmo = 0;
+    TStrongObjectPtr<UBHBleedingReloadTestObserver> DamageObserver;
+    TWeakObjectPtr<UBHHealthComponent> WatchedHealth;
+    struct FRifleHit
+    {
+        TWeakObjectPtr<ABHEnemySoldier> Soldier;
+        TWeakObjectPtr<ABHRifle> Rifle;
+        int32 AmmoBefore = 0;
+        float Before = 0.f, After = 0.f;
+        double Time = 0;
+        bool bMarker = false;
+    } PendingHit;
+    TWeakObjectPtr<ABHEnemySoldier> MarkedSoldier;
     bool bFiring = false;
-    bool bMarkerVisible = false;
     struct FSquadMember
     {
         TWeakObjectPtr<ABHEnemySoldier> Soldier;
@@ -198,6 +214,45 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
         UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World.Get(), Maps, UBHWarMapWidget::StaticClass(), true);
         return Maps.Num() == 1 && Maps[0]->GetOwningPlayer() == Controller.Get() &&
             Maps[0]->IsVisible() && Maps[0]->HasKeyboardFocus();
+    }
+
+    bool PromptMatches(const TCHAR* Stage, AActor* Subject, bool bLastAttempt) const
+    {
+        if (!World.IsValid() || !Player.IsValid() || !Controller.IsValid() || !IsValid(World->GetGameInstance())) { return false; }
+        if (!IsValid(Subject) || !Subject->GetClass()->ImplementsInterface(UBHInteractable::StaticClass())) { return false; }
+        const auto* Gate = Cast<ABHDoor>(Subject);
+        const FText Action = Gate && Gate->CanBeBreached() && Gate->CanUnlockWithKeycard(*Player.Get())
+            ? NSLOCTEXT("BrokenHorizon", "KeycardOpenDoorPrompt", "Press [F] to use keycard")
+            : IBHInteractable::Execute_GetInteractionText(Subject);
+        const auto* Settings = World->GetGameInstance()->GetSubsystem<UBHUserSettingsSubsystem>();
+        const FText ExpectedText = Settings ? Settings->ResolveLegacyInputPrompts(Action) : Action;
+        TArray<UUserWidget*> Widgets;
+        UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World.Get(), Widgets, UBHInteractionPromptWidget::StaticClass(), true);
+        const auto* Prompt = Widgets.Num() == 1 ? Widgets[0] : nullptr;
+        const auto* Label = Prompt ? Cast<UTextBlock>(Prompt->GetWidgetFromName(TEXT("NativeInteractionPromptText"))) : nullptr;
+        const bool bVisible = Label && Prompt->GetOwningPlayer() == Controller.Get() && Prompt->IsVisible() &&
+            Prompt->GetRenderOpacity() > 0 && Label->IsVisible() && Label->GetRenderOpacity() > 0;
+        const FString Text = Label ? Label->GetText().ToString() : FString();
+        const bool bMatch = !Text.IsEmpty() && Text == ExpectedText.ToString();
+        auto Screen = UWidgetLayoutLibrary::GetPlayerScreenWidgetGeometry(Controller.Get());
+        // AddToViewport may be the only layer in this standalone, single-player fixture.
+        if (Screen.GetLocalSize().Y <= 0) { Screen = UWidgetLayoutLibrary::GetViewportWidgetGeometry(World.Get()); }
+        const FVector2f Size = Screen.GetLocalSize();
+        float Top = 0, Bottom = 0;
+        if (bVisible && Size.Y > 0 && Label->GetTickSpaceGeometry().GetLocalSize().X > 0)
+        {
+            // Compare the painted line against the reticle and subtitle band in the same DPI space.
+            const auto& Line = Label->GetTickSpaceGeometry();
+            Top = Screen.AbsoluteToLocal(Line.GetAbsolutePositionAtCoordinates(FVector2f(0.5f, 0))).Y / Size.Y;
+            Bottom = Screen.AbsoluteToLocal(Line.GetAbsolutePositionAtCoordinates(FVector2f(0.5f, 1))).Y / Size.Y;
+        }
+        const bool bReady = bVisible && bMatch && Top > 0.5f && Bottom > Top && Bottom < 0.77f;
+        if (bReady || bLastAttempt)
+        {
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=prompt stage=%s visible=%d match=%d top=%.3f bottom=%.3f text=%s"),
+                Stage, bVisible, bMatch, Top, Bottom, *Text);
+        }
+        return bReady;
     }
 
     void Input(const FKey& Key, EInputEvent Event) const
@@ -730,6 +785,50 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
         Controller->AddYawInput(0.4f * FMath::Clamp(Yaw, -12.0, 12.0));
     }
 
+    void MarkerChanged(ESlateVisibility)
+    {
+        if (!HitMarker.IsValid() || !HitMarker->IsVisible())
+        {
+            MarkedSoldier.Reset();
+            return;
+        }
+        if (PendingHit.Soldier.IsValid() && World.IsValid() && World->GetTimeSeconds() - PendingHit.Time <= 0.075)
+        {
+            PendingHit.bMarker = true;
+            MarkedSoldier = PendingHit.Soldier;
+        }
+    }
+
+    void WatchShot(ABHEnemySoldier* Soldier)
+    {
+        if (WatchedHealth.Get() == Soldier->GetHealthComponent()) { return; }
+        if (WatchedHealth.IsValid())
+        {
+            WatchedHealth->OnDamaged.RemoveDynamic(DamageObserver.Get(), &UBHBleedingReloadTestObserver::HandleDamage);
+        }
+        WatchedHealth = Soldier->GetHealthComponent();
+        if (!DamageObserver.IsValid())
+        {
+            DamageObserver.Reset(NewObject<UBHBleedingReloadTestObserver>());
+            HitMarker->OnNativeVisibilityChanged.AddSP(AsShared(), &FAttackDeploymentProbe::MarkerChanged);
+        }
+        const TWeakPtr<FAttackDeploymentProbe> WeakProbe = AsShared();
+        DamageObserver->OnDamage = [WeakProbe, Victim = TWeakObjectPtr<ABHEnemySoldier>(Soldier)](float Applied, AActor* Causer)
+        {
+            const auto Probe = WeakProbe.Pin();
+            if (!Probe || Probe->Step != EStep::Engage || !Victim.IsValid() || Probe->Target != Victim ||
+                !Probe->Player.IsValid() || !Probe->World.IsValid() || !Probe->WatchedHealth.IsValid() || Applied <= 0.f) { return; }
+            const auto* Gun = Probe->Player->GetWeaponComponent();
+            auto* Rifle = IsValid(Gun) ? Gun->GetEquippedRifle() : nullptr;
+            if (!IsValid(Rifle) || Causer != Rifle) { return; }
+            // The health delegate runs inside PerformHitscan, before the marker is shown and the magazine decremented.
+            const float After = Probe->WatchedHealth->GetCurrentHealth();
+            const bool bSameMarker = Probe->MarkedSoldier == Victim && Probe->HitMarker.IsValid() && Probe->HitMarker->IsVisible();
+            Probe->PendingHit = {Victim, Rifle, Gun->GetMagazineAmmo(), After + Applied, After, Probe->World->GetTimeSeconds(), bSameMarker};
+        };
+        WatchedHealth->OnDamaged.AddDynamic(DamageObserver.Get(), &UBHBleedingReloadTestObserver::HandleDamage);
+    }
+
     void AimAndFire(ABHEnemySoldier* Visible, const FRotator& Error, const UBHWeaponComponent* Weapon)
     {
         const int32 Ammo = Weapon->GetMagazineAmmo();
@@ -745,13 +844,13 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
         Controller->AddYawInput(0.4f * FMath::Clamp(Error.Yaw, -12.0, 12.0));
         Controller->AddPitchInput(-0.4f * FMath::Clamp(Error.Pitch, -12.0, 12.0));
         Target = Visible;
-        PriorHealth = Visible->GetHealthComponent()->GetCurrentHealth();
-        PriorAmmo = Ammo;
         if (bOnTarget && !bFiring)
         {
+            if (Step == EStep::Engage) { WatchShot(Visible); }
             UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=firing actor=%s position=%s range_m=%.2f health=%.1f ammo=%d rifle=%s"),
                 *Visible->GetName(), *Visible->GetActorLocation().ToCompactString(),
-                FVector::Distance(Player->GetActorLocation(), Visible->GetActorLocation()) / 100.0, PriorHealth, Ammo, *GetNameSafe(Weapon->GetEquippedRifle()));
+                FVector::Distance(Player->GetActorLocation(), Visible->GetActorLocation()) / 100.0,
+                Visible->GetHealthComponent()->GetCurrentHealth(), Ammo, *GetNameSafe(Weapon->GetEquippedRifle()));
             Input(EKeys::LeftMouseButton, IE_Pressed);
             bFiring = true;
         }
@@ -1102,6 +1201,7 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
         const bool bLocked = PC->IsMoveInputIgnored() && PC->IsLookInputIgnored();
         const FString MapImage = UserDir / TEXT("Deployment.png");
         const FString CombatImage = UserDir / TEXT("Combat.png");
+        const FString KeycardImage = UserDir / TEXT("Keycard.png");
         const FString AccessImage = UserDir / TEXT("Access.png");
         const FString LockedImage = UserDir / TEXT("Locked.png");
         const FString DoorImage = UserDir / TEXT("Door.png");
@@ -1291,7 +1391,23 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
             Step = EStep::Interact;
             break;
         case EStep::Interact:
-            if (Elapsed < 0.25) { return true; }
+            if (Elapsed < 0.15) { return true; }
+            if (!bKeycardRequested)
+            {
+                ABHKeycard* Card = nullptr;
+                for (TActorIterator<ABHKeycard> It(World.Get()); It; ++It)
+                {
+                    if (It->GetPersistenceID() == PickupID) { Card = *It; break; }
+                }
+                if (!PromptMatches(TEXT("keycard"), Card, Elapsed >= 2.0))
+                {
+                    return Elapsed < 2.0 || Finish(false, TEXT("keycard_prompt_missing"));
+                }
+                FScreenshotRequest::RequestScreenshot(KeycardImage, true, false);
+                bKeycardRequested = true;
+                return true;
+            }
+            if (Elapsed < 0.25 || !CaptureDone(KeycardImage)) { return true; }
             LogPosition(TEXT("interact"));
             if (!bGrounded || Movement->Velocity.SizeSquared2D() > 1.0) { return Finish(false, TEXT("not_at_rest")); }
             if (Pawn->HasKeycard(CardID) || Pawn->GetCollectedKeycardPersistenceIDs().Contains(PickupID))
@@ -1416,9 +1532,7 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
             {
                 return Finish(false, TEXT("door_or_card_state_changed"));
             }
-            TArray<UUserWidget*> Prompts;
-            UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World.Get(), Prompts, UBHInteractionPromptWidget::StaticClass(), true);
-            if (Prompts.Num() != 1 || Prompts[0]->GetOwningPlayer() != PC || !Prompts[0]->IsVisible())
+            if (!PromptMatches(TEXT("locked"), Door.Get(), Elapsed >= 2.0))
             {
                 return Elapsed < 2.0 || Finish(false, TEXT("locked_prompt_missing"));
             }
@@ -1455,6 +1569,11 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
         }
         case EStep::DoorCapture:
             if (!CaptureDone(DoorImage)) { return true; }
+            if (!Door.IsValid() || !Door->IsUnlocked() || !Door->IsOpen()) { return Finish(false, TEXT("door_no_longer_open")); }
+            if (!PromptMatches(TEXT("open"), Door.Get(), Elapsed >= 2.0))
+            {
+                return Elapsed < 2.0 || Finish(false, TEXT("open_prompt_missing"));
+            }
             Input(EKeys::W, IE_Pressed);
             Step = EStep::Crossing;
             break;
@@ -1494,23 +1613,31 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
         {
             if (!HitMarker.IsValid()) { return Finish(false, TEXT("hit_marker_lost")); }
             const int32 Ammo = Weapon->GetMagazineAmmo();
-            const bool bMarker = HitMarker->IsVisible();
-            const auto* TargetHealth = Target.IsValid() ? Target->GetHealthComponent() : nullptr;
-            if (bFiring && Ammo < PriorAmmo && IsValid(TargetHealth) && TargetHealth->GetCurrentHealth() < PriorHealth &&
-                bMarker && (!bMarkerVisible || HitSoldier.Get() == Target.Get()))
+            if (PendingHit.Soldier.IsValid() && PendingHit.bMarker && Ammo < PendingHit.AmmoBefore && PendingHit.Rifle.IsValid() &&
+                PendingHit.Rifle.Get() == Weapon->GetEquippedRifle() && PendingHit.After < PendingHit.Before)
             {
-                HitSoldier = Target;
-                UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=hit actor=%s marker=1 health_before=%.1f health_after=%.1f ammo=%d"),
-                    *Target->GetName(), PriorHealth, TargetHealth->GetCurrentHealth(), Ammo);
-                if (PriorHealth > 0.0f && TargetHealth->GetCurrentHealth() <= 0.0f && Target->IsDead())
+                UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=hit actor=%s marker=1 health_before=%.1f health_after=%.1f ammo=%d rifle=%s ammo_before=%d"),
+                    *PendingHit.Soldier->GetName(), PendingHit.Before, PendingHit.After, Ammo, *PendingHit.Rifle->GetName(), PendingHit.AmmoBefore);
+                if (PendingHit.Before > 0.f && PendingHit.After <= 0.f && PendingHit.Soldier->IsDead())
                 {
+                    if (WatchedHealth.IsValid())
+                    {
+                        WatchedHealth->OnDamaged.RemoveDynamic(DamageObserver.Get(), &UBHBleedingReloadTestObserver::HandleDamage);
+                    }
+                    HitMarker->OnNativeVisibilityChanged.RemoveAll(this);
                     Input(EKeys::LeftMouseButton, IE_Released);
                     bFiring = false;
                     Step = EStep::ConfirmCasualty;
                     break;
                 }
+                PendingHit = {};
             }
-            bMarkerVisible = bMarker;
+            else if (PendingHit.Soldier.IsValid() && Now - PendingHit.Time > 0.075)
+            {
+                UE_LOG(LogTemp, Display, TEXT("BH_TEST_ATTACK_DEPLOYMENT phase=unconfirmed actor=%s marker=%d ammo=%d/%d health_after=%.1f"),
+                    *PendingHit.Soldier->GetName(), PendingHit.bMarker, Ammo, PendingHit.AmmoBefore, PendingHit.After);
+                PendingHit = {};
+            }
             if (Elapsed >= 8.0 || Ammo == 0)
             {
                 if (bFiring) { Input(EKeys::LeftMouseButton, IE_Released); }

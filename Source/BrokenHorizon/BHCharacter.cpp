@@ -93,6 +93,21 @@
 
 namespace
 {
+void AttachInteractionPrompt(UBHInteractionPromptWidget& Prompt)
+{
+    // Leave the upper half free for compound orders and the bottom for
+    // subtitles, ammunition and injury information.
+    const UWorld* World = Prompt.GetWorld();
+    const bool bSoloFirstLight = IsValid(World) && World->GetNetMode() == NM_Standalone &&
+        World->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox"));
+    Prompt.SetAlignmentInViewport(FVector2D(0.5f, 0.5f));
+    Prompt.SetPositionInViewport(FVector2D::ZeroVector, false);
+    Prompt.SetDesiredSizeInViewport(FVector2D(760.0f, 96.0f));
+    Prompt.SetAnchorsInViewport(FAnchors(0.5f, bSoloFirstLight ? 0.65f : 0.42f));
+    Prompt.AddToViewport(60);
+    Prompt.SetVisibility(ESlateVisibility::Collapsed);
+}
+
 bool bBHPlayerCasualtyRuntimeProbeScheduled = false;
 bool bBHEngineeringRuntimeProbeScheduled = false;
 
@@ -470,6 +485,8 @@ void ABHCharacter::BeginPlay()
 {
     Super::BeginPlay();
 
+    ABHFirstLightShelter::PrepareCorridor(*this);
+
     TacticalFlashlightBattery = FMath::Clamp(
         TacticalFlashlightBattery,
         0.0f,
@@ -632,24 +649,7 @@ void ABHCharacter::BeginPlay()
 
         if (IsValid(InteractionPromptWidget))
         {
-            InteractionPromptWidget->SetAlignmentInViewport(
-                FVector2D(0.5f, 0.5f)
-            );
-            InteractionPromptWidget->SetPositionInViewport(
-                FVector2D::ZeroVector,
-                false
-            );
-            InteractionPromptWidget->SetDesiredSizeInViewport(
-                FVector2D(760.0f, 96.0f)
-            );
-            InteractionPromptWidget->SetAnchorsInViewport(
-                FAnchors(0.5f, 0.42f, 0.5f, 0.42f)
-            );
-            InteractionPromptWidget->AddToViewport(60);
-
-            InteractionPromptWidget->SetVisibility(
-                ESlateVisibility::Collapsed
-            );
+            AttachInteractionPrompt(*InteractionPromptWidget);
 
             UE_LOG(
                 LogTemp,
@@ -7259,23 +7259,7 @@ void ABHCharacter::EnsureInteractionPromptWidget()
 
     if (IsValid(InteractionPromptWidget))
     {
-        InteractionPromptWidget->SetAlignmentInViewport(
-            FVector2D(0.5f, 0.5f)
-        );
-        InteractionPromptWidget->SetPositionInViewport(
-            FVector2D::ZeroVector,
-            false
-        );
-        InteractionPromptWidget->SetDesiredSizeInViewport(
-            FVector2D(760.0f, 96.0f)
-        );
-        InteractionPromptWidget->SetAnchorsInViewport(
-            FAnchors(0.5f, 0.42f, 0.5f, 0.42f)
-        );
-        InteractionPromptWidget->AddToViewport(60);
-        InteractionPromptWidget->SetVisibility(
-            ESlateVisibility::Collapsed
-        );
+        AttachInteractionPrompt(*InteractionPromptWidget);
 
         UE_LOG(
             LogTemp,
@@ -7329,7 +7313,6 @@ void ABHCharacter::UpdateInteractionPrompt()
     const auto ApplyInteractionPrompt = [this](const FText& PromptText)
     {
         InteractionPromptWidget->SetInteractionText(PromptText);
-        InteractionPromptWidget->SetVisibility(ESlateVisibility::Visible);
 
 #if !UE_BUILD_SHIPPING
         static const bool bDebugPrompt =

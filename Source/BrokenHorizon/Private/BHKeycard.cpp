@@ -4,6 +4,7 @@
 #include "BHMissionData.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/World.h"
 #include "EngineUtils.h"
 
 ABHKeycard::ABHKeycard()
@@ -34,6 +35,19 @@ ABHKeycard::ABHKeycard()
         ECR_Block
     );
     InteractionCollision->SetGenerateOverlapEvents(false);
+}
+
+void ABHKeycard::PreRegisterAllComponents()
+{
+    Super::PreRegisterAllComponents();
+
+    // The existing First Light card material only has conventional mesh
+    // shaders. Select them before the placed card creates its render proxy.
+    if (IsValid(KeycardMesh) && PersistenceID == TEXT("FirstLightRedKeycard") &&
+        IsValid(GetWorld()) && GetWorld()->IsGameWorld())
+    {
+        KeycardMesh->SetForceDisableNanite(true);
+    }
 }
 
 void ABHKeycard::BeginPlay()

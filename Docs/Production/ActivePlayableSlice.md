@@ -271,6 +271,27 @@ screen clears, HUD and movement/look/fire work again, the character is standing
 on ground, and the same operation continues. Then continue the original full
 Attack A acceptance steps through completion/debrief/next deployment.
 
+## Reading the Korona route in standalone play
+
+Start from the title screen as described above. Check the **KORONA /
+STAGING** sign, two empty numbered bays and a sky beyond the shelter.
+The bays show survivors only after the campaign is won and the squad
+has come home. The following checks need no map or Blueprint edits.
+
+1. Follow the dashed lines around the roadblock to **01 / ADMIN**.
+   Look down inside the entrance at the yellow floor markings and
+   press **F** for the red card.
+2. Leave through the entrance and go around the building to **02 /
+   SECURITY**. Aim at the door and press **F**. The prompt should
+   sit below the crosshair and leave room for the squad order.
+3. Walk through to **03 / COMMS**. The save point is to the left.
+   Look for blue ammunition cases with yellow bands and olive medical
+   cases with a white plus. Use an available case when low, save,
+   then continue. A consumed case and its markings should stay gone.
+4. During the return, follow **SECURITY** and then **ADMIN** back
+   towards staging. Check that the doorway, cover and followers still
+   behave as in the walkthrough below.
+
 ## Korona Crossroads approach - 2026-12-29
 
 `Tools/TestAttackDeployment.ps1` reached the first-wave access card by

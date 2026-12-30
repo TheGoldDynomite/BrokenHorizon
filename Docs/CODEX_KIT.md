@@ -62,6 +62,9 @@
 - `Tools/TestSoloCampaign.ps1` drives the real title screen, deploys at
   Korona, returns to command and continues from the checkpoint. Use
   `-Case Resume -SoloSource Solo_<guid>` to reopen in a new process.
+  Use `-Case New -CheckPickup` to take ammunition from the placed
+  case, check that a second use grants nothing and reopen the saved
+  order. Run Resume on that profile to check it after a full restart.
   `-Case Backup` takes the same source and tests backup recovery.
   `-Case WrongMap` checks that a world-map primary cannot replace
   the only valid solo backup during that recovery.

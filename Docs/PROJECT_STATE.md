@@ -3,6 +3,105 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Korona from deployment to homecoming on 2026-12-30
+
+Solo First Light now opens under the same Korona shelter used at
+the end of the campaign. Follow the marked route through **Admin**,
+**Security** and **Comms**. The interaction prompt sits below the
+aiming point. The checkpoint is marked SAVE. The four field cases
+keep their existing interactions. See `BHFirstLightCorridor.cpp`,
+`BHFirstLightShelter.cpp` and `Docs/Production/ActivePlayableSlice.md`.
+
+A rendered Continue check previously built the staging scene at spawn
+before restoring the player at Eastern Depot. `ABHFirstLightShelter`
+now waits for placement. These separate sessions each had one
+visible scene and sky. No remote resume built the corridor first.
+
+| Reloaded location | Isolated test profile | Observation |
+|---|---|---|
+| Korona | `Solo_b83217aef0584e2983fbb20436675a34` | Defense restored with 82.88 HP and 21/42 rounds |
+| South Bridge | `Solo_ab013a2c79794c939f20dfb047030829` | Bridge scene only |
+| Eastern Depot | `Solo_f6d6109fff664b8ebd5e35c85589ab9f` | Depot scene only |
+| North Pass | `Solo_5635065919504c848a44c193509a0817` | 600 merit, two soldiers and 20/121 rounds |
+| Staging | `Solo_c07bd615fd57464c9c062caf033befd4` | The two survivors returned with 16 and 7 HP |
+
+The new `TestSoloCampaign.ps1 -Case New -CheckPickup` check in
+`Solo_3b1136218c4f455f8f96bd7e2f9de354` used the actual ammunition
+case via the interaction interface. Reserve went from 90 to 120 and
+stayed at 120 after another use. Both the title round trip and a
+separate 1024x768 session in `Solo_5133dd661caa4ee5b46b6b2a7ff8ee73`
+kept that case hidden and unusable. The test bypasses aiming for this
+pickup. It does not change the original world item ID or the save format.
+
+In `Deployment_2cb7c002f6564d35aec0cfdea2c1ba21` an enemy incapacitated
+a follower after both cleared the door. The two-survivor check stopped.
+In `Deployment_0d06294b0ade45289692b681c4172e43` both got back after
+three waves and nine hostile casualties. The next Korona defense cost
+10 supply once. The fresh process in
+`Deployment_226f2b2146bc46808ddbea0fe1e6800c` matched the same order,
+100 merit, 60 supply at Western FOB and the same two IDs. The surviving
+scout still had 15 HP, 8/45 rounds and zero grenades.
+
+`TestNorthPass.ps1 -FromVictory` also passed. In
+`Defense_562ba1573a514e3f80e634ea18f3cd89` a blocked return and
+refused save left the field position and save intact. A successful
+return then saved 700 merit, seven victories and the two survivors
+from the North Pass report.
+`Defense_b8455c275e39419faf5a7fccdb389bdb` restored the shelter
+with both figures visible. The player walked 121.5 cm without
+changing the primary.
+
+The red card uses its assigned `M_BH_Keycard` material. With
+the original Nanite path, Unreal logged that it would substitute
+the default material. A close-up at Admin with the corrected mesh
+path in `KoronaView_c5d656626c934bedb964e36df7cd7475` showed the
+red finish, chip, stripe and Security 02 marking. The direct trace
+hit the original pickup at 205 cm. The close-up used a diagnostic
+camera position. The deployment run walked in and used F.
+
+The earlier deployment check in
+`Deployment_72de573c7d4a4dce93c09a1e18b9156f` could not confirm
+a lethal marker even though the rifle was credited with a casualty.
+The test now observes damage on the targeted soldier during firing.
+In `Deployment_322adc4734364ea9add60a2fed3a8f36` four marked
+rifle hits took the same guard from 100 HP to zero. Each spent a
+round. The keycard, locked door and open door prompts matched at
+62.8% to 65.7% of viewport height. The native widget skips repeated
+text updates. The two full assaults logged 6,009 prompt writes
+before that change and 34 on the final run.
+
+Both soldiers cleared the door, survived three waves and deployed
+again. In the new process `Deployment_8974b9fd58b14b29ac91dda038a32f57`
+the player retained 80.83 HP, 10/62 rounds and the keycard. The
+same two soldiers had 80 and 70 HP. Western FOB supply stayed at
+60. `Solo_5f74f772548c4515a26e12be4dbff68e` repeated the single
+ammunition grant and restored the 120 rounds in reserve.
+
+The final North Pass recovery run started with
+`Defense_d781bb54852040acaedb983196697470`. After death and
+reinsertion the player had 89.75 armor, one dressing, one medkit
+and a 36 m walk back to the radio. The restart retained the
+completed hold. Transmission resolved the campaign at 700 merit.
+The final restart in `Defense_c56f65b4ad76427e8a10b5d745186084`
+put both soldiers in the shelter at 16 and 7 HP. A 125 cm walk
+left the primary save unchanged.
+
+On installed UE 5.9.0 the incremental build and
+`Validate.ps1 -RequireTests` passed. Report
+`AutomationReport-20261230-124019` recorded 167 clean passes,
+nine passes with the existing warnings and no failures or skips.
+Earlier compiler failures included C1001 and an access violation
+in `BuildEditor-20261230-120548.log`, `120940.log` and the single
+worker `121659-Local.log`. Retrying unchanged succeeded. The
+cause is unconfirmed. The descriptor still targets 5.8.
+
+The five Python checks for attack and defense, mission assignment,
+ballistics, tactical AI and UI polish passed. Evidence is under
+`Saved/AttackPlayerQA/KoronaScene_validate_*`. Rendered testing used
+isolated standalone games. Manual PIE and live network combat remain
+unverified. The open campaign check is withdrawal, the failed report
+and the next paid order after a restart.
+
 ## Solo entry and restart on 2026-12-30
 
 The default `L_MainMenu` now offers **Start Solo** or **Continue
@@ -81,9 +180,8 @@ assignment, ballistics, tactical AI and UI polish validators passed.
 Menu testing used rendered standalone sessions. Slate delivered
 keyboard input and checked each enabled button's hit area. Hardware
 mouse clicks, manual PIE and network combat remain unverified.
-The early Korona route still has a black sky, engine grid materials
-and bright ground. The next step is to reuse the existing First Light
-scene treatment on that route.
+That menu test exposed a black sky, engine grid and overexposed
+ground in Korona. The corridor update above addresses this.
 
 ## Saved solo recovery on 2026-12-30
 

@@ -35,6 +35,7 @@ protected:
     void ConfigureArea(const FVector& Center, const FVector& Extent);
     bool EnsureBuilt(bool bAddNavigation = true);
     void ShowScene();
+    void LeaveSite();
     virtual bool CanEnterSite() const { return true; }
     virtual void BuildSite() PURE_VIRTUAL(ABHFirstLightSite::BuildSite, );
     int32 BuildGeometry(const BHFirstLight::FLayout& Layout);
@@ -57,7 +58,6 @@ private:
     FDelegateHandle DropHandler;
     TWeakObjectPtr<UBHWarSubsystem> ActiveWar;
     int32 LastVisibleTurn = INDEX_NONE;
-    void LeaveSite();
 
     UFUNCTION()
     void RefreshConditions(int32 TurnNumber, FName PrioritySectorID, EBHWarPriorityType PriorityType);

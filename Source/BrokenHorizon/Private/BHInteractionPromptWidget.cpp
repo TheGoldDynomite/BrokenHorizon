@@ -166,8 +166,25 @@ void UBHInteractionPromptWidget::SetInteractionText(
     const FText& NewText
 )
 {
+    if (NewText.IsEmpty())
+    {
+        ClearInteractionText();
+        return;
+    }
+
+    // The trace runs every frame. Formatted prompts can have different
+    // FText histories but the same displayed action. Repaint if the action
+    // changes or the HUD was hidden while the player kept aiming at it.
+    if (bHasActiveText && IsValid(InteractionText) &&
+        GetVisibility() == ESlateVisibility::Visible && InteractionText->GetVisibility() == ESlateVisibility::Visible &&
+        GetRenderOpacity() == 1.0f && InteractionText->GetRenderOpacity() == 1.0f &&
+        ActiveText.ToString().Equals(NewText.ToString(), ESearchCase::CaseSensitive))
+    {
+        return;
+    }
+
     ActiveText = NewText;
-    bHasActiveText = !NewText.IsEmpty();
+    bHasActiveText = true;
 
     if (!InteractionText)
     {
@@ -176,12 +193,6 @@ void UBHInteractionPromptWidget::SetInteractionText(
 
     if (!InteractionText)
     {
-        return;
-    }
-
-    if (NewText.IsEmpty())
-    {
-        ClearInteractionText();
         return;
     }
 
@@ -202,6 +213,8 @@ void UBHInteractionPromptWidget::SetInteractionText(
 
 void UBHInteractionPromptWidget::ClearInteractionText()
 {
+    if (!bHasActiveText && GetVisibility() == ESlateVisibility::Collapsed) { return; }
+
     ActiveText = FText::GetEmpty();
     bHasActiveText = false;
 

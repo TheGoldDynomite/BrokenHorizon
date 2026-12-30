@@ -23,6 +23,7 @@ public:
     FName GetPersistenceID() const;
 
 protected:
+    virtual void PreRegisterAllComponents() override;
     virtual void BeginPlay() override;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Keycard")
