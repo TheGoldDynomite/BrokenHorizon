@@ -14,6 +14,8 @@
 - Headless automation test command with a distinct no-tests result.
 - Standalone Attack A checks for rendered deployment via
   `Tools/TestAttackDeployment.ps1` and respawn via `Tools/TestAttackRespawn.ps1`.
+  Add `-ThroughCombat` to the deployment command to continue from the admin
+  pickup through the security door and engage a first-wave defender.
   See `Docs/TEST_MATRIX.md` for engine selection, isolation and pass criteria.
 - Git change review with whitespace/conflict-marker checks, generated-output protection, and JSON summaries.
 - Full validation gate and JSON summaries.

@@ -5027,8 +5027,8 @@ void ABHCharacter::SynchronizeReplicatedOperationPresentation()
 
 FText ABHCharacter::GetAttackWaypointInstruction(const FBHActiveOperationSnapshot& Snapshot)
 {
-    // The operation replaces the tutorial objective list. Keep the authored
-    // access route visible while the checkpoint door is actually locked.
+    // The operation replaces the tutorial objective list. Keep the access
+    // instructions local to each player until they cross the doorway.
     if (Snapshot.OperationState.OperationVariationIndex == 0)
     {
         if (AttackDoorOperationID != Snapshot.OperationID)
@@ -5044,11 +5044,24 @@ FText ABHCharacter::GetAttackWaypointInstruction(const FBHActiveOperationSnapsho
                 }
             }
         }
-        if (AttackSecurityDoor.IsValid() && !AttackSecurityDoor->IsUnlocked())
+        const ABHDoor* Door = AttackSecurityDoor.Get();
+        if (Door && Door->IsAcrossDoorway(GetActorLocation(), Snapshot.OperationCenter))
         {
-            return HasKeycard(FName(TEXT("RedKeycard")))
-                ? NSLOCTEXT("BrokenHorizon", "AttackUnlockSecurity", "USE THE KEYCARD AT THE SECURITY DOOR BEHIND ADMIN")
-                : NSLOCTEXT("BrokenHorizon", "AttackFindAccess", "FIND THE KEYCARD IN ADMIN PAST THE ROADBLOCK");
+            if (!Door->IsUnlocked() && !Door->CanUnlockWithKeycard(*this))
+            {
+                return NSLOCTEXT("BrokenHorizon", "AttackFindAccess",
+                    "FIND THE KEYCARD IN ADMIN PAST THE ROADBLOCK");
+            }
+            const FText Action = Door->IsOpen()
+                ? NSLOCTEXT("BrokenHorizon", "AttackEnterSecurity", "MOVE THROUGH THE SECURITY DOOR")
+                : Door->IsUnlocked()
+                    ? NSLOCTEXT("BrokenHorizon", "AttackOpenSecurity", "OPEN THE SECURITY DOOR")
+                    : NSLOCTEXT("BrokenHorizon", "AttackUseKeycard", "USE KEYCARD AT SECURITY BEHIND ADMIN");
+            return FText::Format(
+                NSLOCTEXT("BrokenHorizon", "AttackDoorDistance", "{0} // {1}"),
+                Action,
+                FText::FromString(BHOperationRoute::FormatDistance(
+                    FVector::Dist2D(GetActorLocation(), Door->GetActorLocation()))));
         }
     }
     return NSLOCTEXT("BrokenHorizon", "AttackClearSite", "CLEAR HOSTILES FROM THE OBJECTIVE");
@@ -7160,7 +7173,9 @@ void ABHCharacter::UpdateInteractionPrompt()
         InteractionPromptWidget->SetVisibility(ESlateVisibility::Visible);
 
 #if !UE_BUILD_SHIPPING
-        if (GEngine && IsLocallyControlled())
+        static const bool bDebugPrompt =
+            FParse::Param(FCommandLine::Get(), TEXT("BHDebugInteractionPrompt"));
+        if (bDebugPrompt && GEngine && IsLocallyControlled())
         {
             GEngine->AddOnScreenDebugMessage(
                 0xBADC0DEULL,
@@ -7285,8 +7300,12 @@ void ABHCharacter::UpdateInteractionPrompt()
             UBHInteractable::StaticClass()
         ))
     {
-        const FText PromptText =
-            IBHInteractable::Execute_GetInteractionText(HitActor);
+        const ABHDoor* Door = Cast<ABHDoor>(HitActor);
+        // Preserve the planted-charge warning even if this player has a card.
+        const FText PromptText = Door && Door->CanBeBreached() && Door->CanUnlockWithKeycard(*this)
+            ? NSLOCTEXT("BrokenHorizon", "KeycardOpenDoorPrompt",
+                "Press [F] to use keycard")
+            : IBHInteractable::Execute_GetInteractionText(HitActor);
 
         ApplyInteractionPrompt(
             ResolveInputPrompts(PromptText)
@@ -8407,7 +8426,7 @@ bool ABHCharacter::HasKeycard(const FName KeycardID) const
     return OwnedKeycards.Contains(KeycardID);
 }
 
-TArray<FName> ABHCharacter::GetOwnedKeycardIDs() const
+const TArray<FName>& ABHCharacter::GetOwnedKeycardIDs() const
 {
     return OwnedKeycards;
 }

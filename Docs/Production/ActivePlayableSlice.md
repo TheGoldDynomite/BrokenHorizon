@@ -262,10 +262,16 @@ uses Enter once. No operation fixture commits or chooses a route. The player
 walks to the right of the center roadblock, fires, enters admin and collects
 the red keycard with F. See `Docs/TEST_MATRIX.md` for pass criteria.
 
-For the next single-player PIE check, select Attack Korona Crossroads on
-Route A. Confirm the waypoint shows the search instruction until pickup.
-Exit admin and go around the building to the security door. With the red
-keycard, press F and check that the door opens and the objective changes to
-clearing hostiles. Test the approach to the garrison, then continue the
-existing combat, debrief and next-deployment walkthrough. Check the two
-support soldiers for pathfinding delays near the starting shelter.
+## Korona Crossroads security door and first contact - 2026-12-29
+
+`Tools/TestAttackDeployment.ps1 -ThroughCombat` continues the same operation
+through the security door. The rendered test confirms a rifle kill and a
+wave-one checkpoint with four of the original five defenders remaining.
+
+For the single-player PIE walkthrough on `L_FirstLight_Graybox`, choose
+Attack Korona Crossroads on Route A. After collecting the card, leave
+through the admin entrance, turn around the building and approach the door.
+Press F once. Check that the HUD asks you to go through until you cross,
+then switches to clearing the site. After a kill, check the hostile and
+enemy loss counts. Follow the squad through the opening and continue the
+existing walkthrough through reinforcements, debrief and next deployment.

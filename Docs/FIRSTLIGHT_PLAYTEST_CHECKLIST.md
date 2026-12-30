@@ -74,7 +74,8 @@ One PIE session on `L_FirstLight_Graybox`. This is Roadmap item #1.
 - [ ] **B3.** Open inventory **before** pickup → shows `MISSION ITEMS 0` and `NONE`
 - [ ] **B4.** Aim at `FL_RedKeycard` → center-screen native text `Press [F] to Pick Up Red Keycard`.
       Look away → collapses.
-      *(Temporary dev fallback shows `INTERACTION // ...` upper-left, overlapping the objective panel. That overlap is known and not a failure.)*
+      The objective panel should stay clear. Use `-BHDebugInteractionPrompt`
+      on a development run to display the extra upper-left trace if needed.
       - If missing, capture: `BH_INTERACTION_PROMPT_DEFERRED`, `BH_INTERACTION_PROMPT_NATIVE_RETRY`, `BH_INTERACTION_PROMPT_READY_NATIVE`, `BH_INTERACTION_PROMPT_TEXT`
 - [ ] **B5.** Late-possession variant: possess **after** map load, repeat B4. Prompt still appears.
 - [ ] **B6a.** Attempt locked door **before** the card → locked prompt + `ACCESS DENIED // REQUIRED KEYCARD: RedKeycard`

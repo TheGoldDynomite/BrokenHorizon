@@ -42,6 +42,20 @@ bool ABHDoor::HasRequiredKeycard(
         OwnedKeycardIDs.Contains(RequiredKeycardID);
 }
 
+bool ABHDoor::CanUnlockWithKeycard(const ABHCharacter& Character) const
+{
+    return bLocked && HasRequiredKeycard(RequiredKeycard, Character.GetOwnedKeycardIDs());
+}
+
+bool ABHDoor::IsAcrossDoorway(const FVector& From, const FVector& Destination) const
+{
+    // The actor rotates with the leaf. The closed doorway plane stays fixed.
+    const FVector Normal = ClosedRotation.Vector();
+    const FVector Hinge = GetActorLocation();
+    return FVector::DotProduct(From - Hinge, Normal) *
+        FVector::DotProduct(Destination - Hinge, Normal) < 0.0;
+}
+
 void ABHDoor::Interact_Implementation(AActor* InteractingActor)
 {
     if (!HasAuthority())
@@ -58,9 +72,7 @@ void ABHDoor::Interact_Implementation(AActor* InteractingActor)
 
     if (bLocked)
     {
-        if (!HasRequiredKeycard(
-                RequiredKeycard,
-                Character->GetOwnedKeycardIDs()))
+        if (!CanUnlockWithKeycard(*Character))
         {
             if (!bBreachChargePlanted &&
                 Character->TryPlaceBreachingCharge(this))
@@ -130,6 +142,7 @@ void ABHDoor::Interact_Implementation(AActor* InteractingActor)
     }
 
     bIsOpen = !bIsOpen;
+    ForceNetUpdate();
 }
 
 FText ABHDoor::GetInteractionText_Implementation() const

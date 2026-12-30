@@ -1906,10 +1906,25 @@ void ABHEnemyAIController::UpdateFollowMovement()
         Leader->GetActorForwardVector().GetSafeNormal2D();
     const FVector LeaderRight =
         Leader->GetActorRightVector().GetSafeNormal2D();
-    const FVector DesiredLocation =
+    FVector DesiredLocation =
         Leader->GetActorLocation() +
         (LeaderForward * FollowLocalOffset.X) +
         (LeaderRight * FollowLocalOffset.Y);
+    // A formation slot can land inside a wall while the leader rounds a
+    // corner. Search nearby walkable ground before replacing the follow path.
+    bool bProjected = false;
+    if (UNavigationSystemV1* Navigation =
+        FNavigationSystem::GetCurrent<UNavigationSystemV1>(World))
+    {
+        FNavLocation Slot;
+        bProjected = Navigation->ProjectPointToNavigation(
+            DesiredLocation, Slot, FVector(FollowRepositionDistance, FollowRepositionDistance, 150.0f),
+            &Soldier->GetNavAgentPropertiesRef());
+        if (bProjected)
+        {
+            DesiredLocation = Slot.Location;
+        }
+    }
     const float DistanceToFormation =
         FVector::Dist2D(
             Soldier->GetActorLocation(),
@@ -1933,7 +1948,7 @@ void ABHEnemyAIController::UpdateFollowMovement()
             FollowAcceptanceRadius,
             true,
             true,
-            true,
+            !bProjected,
             false
         );
     bMoveRequested =

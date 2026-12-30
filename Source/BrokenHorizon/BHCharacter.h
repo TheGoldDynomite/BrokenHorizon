@@ -174,7 +174,7 @@ public:
     UFUNCTION(BlueprintPure, Category = "Inventory")
     bool HasKeycard(FName KeycardID) const;
 
-    TArray<FName> GetOwnedKeycardIDs() const;
+    const TArray<FName>& GetOwnedKeycardIDs() const;
 
     TArray<FName> GetCollectedKeycardPersistenceIDs() const;
 

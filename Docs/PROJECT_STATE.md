@@ -3,6 +3,47 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Attack A security door and first casualty on 2026-12-29
+
+In First Light, the player can leave admin, use the red keycard with F,
+cross the open door and fight the Korona Crossroads garrison. The locked
+prompt and unlock action use `ABHDoor::CanUnlockWithKeycard`. A planted
+charge keeps its own warning. `ABHCharacter::GetAttackWaypointInstruction`
+shows the door distance and asks the player to go through until they move
+to the compound side. The redundant development overlay is opt-in with
+`-BHDebugInteractionPrompt`.
+
+`ABHOpenWorldOperationDirector` now binds the placed Attack A defenders to
+`HandleEnemyDeath`. Before this change, a rifle kill left the operation at
+zero losses. The updated HUD and subsequent wave-one checkpoint showed four
+hostiles after the player's first kill. `ABHEnemySoldier` fits its placeholder
+gear to the animated torso and head. `ABHEnemyAIController` projects blocked
+formation positions onto nearby walkable ground.
+
+The UE 5.9.0 run of `Tools/TestAttackDeployment.ps1 -ThroughCombat` used
+simulated input in a fresh rendered standalone game. It recorded one
+commitment, one 10-supply charge, door rotation of 89 degrees, a grounded
+crossing, player health of 87.7, ammunition dropping from 28 to 23 in the
+fight, a casualty credited to the local rifle and a successful checkpoint.
+Both squadmates reached the security wall with no navigation fallback
+warnings. See the six images under
+`Saved/TestUsers/Deployment_20b6c695481b482a83534df62d8282a7` and the
+matching log in `Saved/Logs/Codex`.
+
+The original deployment check also passed. `Tools/Validate.ps1 -RequireTests`
+passed the Editor build, all 159 tests (the same nine with warnings as
+before), and change review. See
+`Saved/Logs/Codex/AutomationReport-20261229-203719/index.json`. The Unreal
+Python validators for attack/defense gameplay, war mission assignment and
+enemy ballistics passed. The ballistics validator now checks the current
+multicast impact flag and damage target. Two incremental builds encountered
+MSVC C1001 in different files and passed on unchanged retries. Project
+Doctor still flags the existing OneDrive location.
+
+The next milestone is to verify the squad gets through the doorway and
+wave one hands off to reinforcements. Manual PIE, multiplayer, checkpoint
+reload and debrief remain open. The public playtest remains v0.0.2.
+
 ## Attack A approach and keycard on 2026-12-29
 
 In a fresh First Light campaign, `Tools/TestAttackDeployment.ps1` exercises
@@ -28,11 +69,9 @@ validators, `validate_attack_defense_gameplay.py` and
 `Saved/Logs/Codex/AutomationReport-20261229-195902/index.json` and the three
 screenshots in `Saved/TestUsers/Deployment_b61401faff5b42e486b3ad7779114151`.
 
-This is development-branch evidence through the pickup. The live playtest
-remains v0.0.2. The next step is to leave admin and verify the security
-door, its guidance after unlocking and the fight beyond. Two soldiers logged
-`BH_AI_NAVIGATION_FALLBACK` at deployment. Their route to the objective
-needs observation. The human PIE and multiplayer acceptance checks remain open.
+This earlier run stopped at the pickup and logged two soldiers using
+navigation fallback at deployment. The extended run above covers the
+approach to security and first contact.
 
 ## Attack A deployment on the development branch, 2026-12-29
 

@@ -40,8 +40,21 @@ inventory and pickup IDs, and the same operation. The script checks the single
 supply charge, authored garrison and first-wave checkpoint. Inspect
 `Deployment.png`, `Combat.png` and `Access.png` in that test directory.
 Check for the sector name, remaining metres and the change from finding the
-keycard to using it at security. This test stops during wave one. Physical input,
-mission completion and the debrief still require the separate PIE walkthrough.
+keycard to using it at security.
+
+    .\Tools\TestAttackDeployment.ps1 -ThroughCombat
+
+The extended run repeats the approach, backs out of admin and walks around
+the building. It requires a locked `FirstLightSecurityDoor`, interaction
+with F, a visible swing, a grounded crossing and a lethal shot on a live
+defender in the authored garrison. The player must spend ammo, see a hit
+marker and bring the target's health to zero. The operation must report a
+loss caused by that player's equipped rifle and save a subsequent checkpoint
+with fewer hostiles. The log also records the support soldiers' positions.
+Inspect `Locked.png` for the keycard prompt, `Door.png` for the doorway
+instruction and `Engagement.png` for the combat instruction and loss count.
+Both tests stop during wave one. Physical input, mission completion and the
+debrief still require the separate PIE walkthrough.
 
 ## NorthPass Attack A respawn
 

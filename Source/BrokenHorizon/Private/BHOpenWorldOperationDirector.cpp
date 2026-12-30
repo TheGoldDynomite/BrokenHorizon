@@ -1852,6 +1852,13 @@ void ABHOpenWorldOperationDirector::ActivateOperation()
                 AuthoredEnemy->SetObjectiveIdToCompleteOnDeath(
                     FName(TEXT("FirstLight_AttackA_Checkpoint"))
                 );
+                if (UBHHealthComponent* Health = AuthoredEnemy->GetHealthComponent())
+                {
+                    Health->OnDeath.AddUniqueDynamic(
+                        this,
+                        &ABHOpenWorldOperationDirector::HandleEnemyDeath
+                    );
+                }
                 TrackedEnemies.AddUnique(AuthoredEnemy);
                 bUsingAuthoredAttackAGarrison = true;
             }

@@ -1,6 +1,7 @@
 param(
     [string]$ProjectRoot,
-    [string]$EngineRoot
+    [string]$EngineRoot,
+    [switch]$ThroughCombat
 )
 
 Set-StrictMode -Version Latest
@@ -24,14 +25,22 @@ $arguments = @(
     "-NoSound", "-NoSplash", "-unattended", "-NoP4", "-NoSteam", "-NoLiveCoding",
     "-DisablePython", "-stdout", "-FullStdOutLogOutput",
     "-BHTestSaveSlotSuffix=$id", "-UserDir=$userDir", "-abslog=$log",
-    "-ExecCmds=BH.TestAttackDeployment", "-seconds=90"
+    "-ExecCmds=BH.TestAttackDeployment"
 )
+$captures = @("Deployment.png", "Combat.png", "Access.png")
+if ($ThroughCombat) {
+    $arguments += @("-BHAttackBreach", "-seconds=115")
+    $captures += @("Locked.png", "Door.png", "Engagement.png")
+}
+else {
+    $arguments += "-seconds=90"
+}
 Write-Host "Testing First Light deployment through game input. Log is $log"
 $run = Start-BHProcessWithTimeout -FilePath $editor -Arguments $arguments -TimeoutMinutes 3 -StdOutPath "$prefix.stdout.log" -StdErrPath "$prefix.stderr.log"
 Write-Host ('"{0}" {1}' -f $editor, $run.ArgumentLine)
 if ($run.TimedOut) { throw "Deployment timed out. See $log" }
 
-$events = @(Select-String -LiteralPath $log -Pattern 'BH_TEST_ATTACK_DEPLOYMENT |BH_WAR_OPERATION_COMMITTED |BH_OPERATION_SUPPLY_COMMITTED |BH_OPERATION_AUTHORED_SITE |BH_OPERATION_AUTHORED_GARRISON_TRACKED |BH_OPERATION_CHECKPOINT ')
+$events = @(Select-String -LiteralPath $log -Pattern 'BH_TEST_ATTACK_DEPLOYMENT |BH_WAR_OPERATION_COMMITTED |BH_OPERATION_SUPPLY_COMMITTED |BH_OPERATION_AUTHORED_SITE |BH_OPERATION_AUTHORED_GARRISON_TRACKED |BH_OPERATION_CHECKPOINT |BH_OPERATION_HOSTILE_CASUALTY ')
 $events | ForEach-Object { Write-Host $_.Line }
 if ($run.ExitCode -ne 0) { throw "Unreal exited with code $($run.ExitCode). See $prefix.stderr.log and $log" }
 $results = @($events | Where-Object { $_.Line -match 'BH_TEST_ATTACK_DEPLOYMENT result=' })
@@ -58,7 +67,32 @@ foreach ($pattern in @(
 if (Select-String -LiteralPath $log -Pattern ': Error:|Fatal error:|Ensure condition failed:' -Quiet) {
     throw "Unreal logged an error during deployment. See $log"
 }
-foreach ($name in 'Deployment.png', 'Combat.png', 'Access.png') {
+if ($ThroughCombat) {
+    # An old Editor build can still pass the shorter deployment probe.
+    $phases = ($events | ForEach-Object { $_.Line }) -join " "
+    if ($phases -notmatch 'phase=access\b.*phase=locked\b.*phase=door\b.*phase=crossing\b.*phase=engagement\b.*down=1\b.*result=success\b') {
+        throw "Missing ordered keycard, door, crossing or combat evidence. See $log"
+    }
+    $checkpoints = @($events | Where-Object { $_.Line -match 'BH_OPERATION_CHECKPOINT sector=KoronaCrossroads wave=1\b' })
+    $shot = $events | Where-Object { $_.Line -match 'phase=firing\b' } | Select-Object -First 1
+    if (!$shot -or $shot.Line -notmatch '\brifle=(?!None\b)(\S+)') {
+        throw "Missing the local rifle name for the garrison engagement. See $log"
+    }
+    $rifle = [regex]::Escape($Matches[1])
+    $loss = $events | Where-Object {
+        $_.LineNumber -gt $shot.LineNumber -and
+        $_.Line -match "BH_OPERATION_HOSTILE_CASUALTY target=KoronaCrossroads\b.*casualties=[1-9]\d*\b.*causer=$rifle(\s|$)"
+    } | Select-Object -First 1
+    if (!$loss -or $checkpoints[-1].LineNumber -le $loss.LineNumber -or
+        $checkpoints[0].Line -notmatch 'hostiles=(\d+)\b') {
+        throw "Missing a saved wave-one checkpoint after the player's rifle kill. See $log"
+    }
+    $startingCount = [int]$Matches[1]
+    if ($checkpoints[-1].Line -notmatch 'hostiles=(\d+)\b' -or [int]$Matches[1] -ge $startingCount) {
+        throw "Expected fewer defenders in the checkpoint after combat. See $log"
+    }
+}
+foreach ($name in $captures) {
     $capture = Get-Item -LiteralPath (Join-Path $userDir $name)
     if ($capture.Length -eq 0) { throw "Empty screenshot at $($capture.FullName)" }
     Write-Host "Review $($capture.FullName)"

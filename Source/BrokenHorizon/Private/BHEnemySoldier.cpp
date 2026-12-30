@@ -26,6 +26,7 @@
 #include "Components/TextRenderComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
+#include "Engine/SkeletalMesh.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
@@ -324,6 +325,9 @@ ABHEnemySoldier::ABHEnemySoldier()
     const ConstructorHelpers::FObjectFinder<UStaticMesh> EnemyPresentationCube(
         TEXT("/Engine/BasicShapes/Cube.Cube")
     );
+    const ConstructorHelpers::FObjectFinder<UStaticMesh> HelmetShell(
+        TEXT("/Engine/BasicShapes/Sphere.Sphere")
+    );
     const ConstructorHelpers::FObjectFinder<UMaterialInterface>
         EnemyPresentationMaterial(
             TEXT("/Game/BrokenHorizon/Environment/WorldKit/Materials/M_BH_Military.M_BH_Military")
@@ -345,12 +349,17 @@ ABHEnemySoldier::ABHEnemySoldier()
             Component->SetMaterial(0, EnemyPresentationMaterial.Object);
         }
     }
-    EnemyPlateMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 92.0f));
-    EnemyPlateMesh->SetRelativeScale3D(FVector(0.32f, 0.52f, 0.48f));
-    EnemyRadioMesh->SetRelativeLocation(FVector(-28.0f, -20.0f, 130.0f));
-    EnemyRadioMesh->SetRelativeScale3D(FVector(0.16f, 0.12f, 0.36f));
-    EnemyHelmetMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 178.0f));
-    EnemyHelmetMesh->SetRelativeScale3D(FVector(0.34f, 0.34f, 0.16f));
+    if (HelmetShell.Succeeded())
+    {
+        EnemyHelmetMesh->SetStaticMesh(HelmetShell.Object);
+    }
+    // Capsule-relative fallback for meshes without the mannequin bones.
+    EnemyPlateMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 42.0f));
+    EnemyPlateMesh->SetRelativeScale3D(FVector(0.27f, 0.36f, 0.35f));
+    EnemyRadioMesh->SetRelativeLocation(FVector(-17.0f, -11.0f, 49.0f));
+    EnemyRadioMesh->SetRelativeScale3D(FVector(0.08f, 0.10f, 0.22f));
+    EnemyHelmetMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 84.0f));
+    EnemyHelmetMesh->SetRelativeScale3D(FVector(0.27f, 0.24f, 0.16f));
 
     MuzzlePoint = CreateDefaultSubobject<USceneComponent>(
         TEXT("MuzzlePoint")
@@ -463,18 +472,18 @@ void ABHEnemySoldier::BeginPlay()
         {
         case EBHCombatantArchetype::Scout:
             EnemyPlateMesh->SetRelativeScale3D(
-                FVector(0.24f, 0.42f, 0.38f));
+                FVector(0.23f, 0.32f, 0.30f));
             EnemyRadioMesh->SetVisibility(false, true);
             EnemyHelmetMesh->SetRelativeScale3D(
-                FVector(0.30f, 0.30f, 0.14f));
+                FVector(0.25f, 0.22f, 0.14f));
             break;
         case EBHCombatantArchetype::Gunner:
             EnemyPlateMesh->SetRelativeScale3D(
-                FVector(0.38f, 0.60f, 0.54f));
+                FVector(0.32f, 0.41f, 0.40f));
             EnemyRadioMesh->SetRelativeScale3D(
-                FVector(0.20f, 0.16f, 0.42f));
+                FVector(0.11f, 0.13f, 0.26f));
             EnemyHelmetMesh->SetRelativeScale3D(
-                FVector(0.38f, 0.38f, 0.18f));
+                FVector(0.29f, 0.26f, 0.18f));
             break;
         case EBHCombatantArchetype::Rifleman:
         default:
@@ -573,6 +582,31 @@ void ABHEnemySoldier::BeginPlay()
     {
         InitialMeshRelativeTransform =
             CharacterMesh->GetRelativeTransform();
+
+        // Fit the kit once in the reference pose. Bone attachments then
+        // follow aim, hit reactions and ragdoll without per-frame updates.
+        const auto AttachKit = [this, CharacterMesh](
+            UStaticMeshComponent* Part, FName Bone, const FVector& Offset)
+        {
+            const USkeletalMesh* MeshAsset = CharacterMesh->GetSkeletalMeshAsset();
+            const int32 Index = CharacterMesh->GetBoneIndex(Bone);
+            if (!IsValid(Part) || Part->GetAttachParent() != GetRootComponent() ||
+                !IsValid(MeshAsset) || Index == INDEX_NONE)
+            {
+                return;
+            }
+            const FTransform ReferenceBone =
+                FTransform(MeshAsset->GetComposedRefPoseMatrix(Index)) * InitialMeshRelativeTransform;
+            const FTransform Fit(FQuat::Identity, ReferenceBone.GetLocation() + Offset,
+                Part->GetRelativeScale3D());
+            if (Part->AttachToComponent(CharacterMesh, FAttachmentTransformRules::KeepRelativeTransform, Bone))
+            {
+                Part->SetRelativeTransform(Fit.GetRelativeTransform(ReferenceBone));
+            }
+        };
+        AttachKit(EnemyPlateMesh, TEXT("spine_03"), FVector(3.0f, 0.0f, 3.0f));
+        AttachKit(EnemyRadioMesh, TEXT("spine_03"), FVector(-14.0f, -11.0f, 8.0f));
+        AttachKit(EnemyHelmetMesh, TEXT("head"), FVector(1.0f, 0.0f, 14.0f));
     }
 
     if (IsValid(CharacterMesh) &&

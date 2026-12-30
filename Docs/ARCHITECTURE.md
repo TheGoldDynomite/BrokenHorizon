@@ -73,8 +73,12 @@ TargetActor->Implements<UBHInteractable>() before Execute_Interact.
 ABHDoor owns replicated bIsOpen, bLocked, TargetOpenRotation, bBreached, and
 bBreachChargePlanted. RequiredKeycard and instance-only PersistenceID are
 content contracts. ABHDoor::Interact_Implementation is authority-only and
-uses ABHCharacter::HasKeycard, TryPlaceBreachingCharge,
-CompleteSharedObjective, and the open/close state.
+uses ABHDoor::CanUnlockWithKeycard, TryPlaceBreachingCharge,
+CompleteSharedObjective, and the open/close state. The local interaction
+prompt uses the same credential check. ABHCharacter::GetAttackWaypointInstruction
+uses the closed door plane and operation center to distinguish the approach
+from the compound on First Light Route A. Each player sees their own instruction
+even when another player opens the shared door.
 
 ABHKeycard owns KeycardID, KeycardName, and instance-only PersistenceID.
 Its authority-only interaction iterates valid player-controlled ABHCharacter
@@ -111,6 +115,17 @@ overheat, timers, replication callbacks, server RPCs, and the equipped
 ABHRifle. ABHRifle performs configurable hitscan/ballistic response and
 presentation/audio hooks. Existing tests cover weapon state persistence,
 reload interruption presentation, role profiles, and replication contracts.
+
+ABHOpenWorldOperationDirector registers each living `BH_Auto_AttackA_Garrison`
+soldier with the same HandleEnemyDeath callback as spawned enemies. The
+callback updates losses, applies sector attrition and requests a checkpoint.
+GetLivingEnemyCount counts surviving tracked actors separately. The local
+combat HUD reads both values from the operation snapshot.
+
+ABHEnemySoldier attaches its non-colliding plate and radio to `spine_03`
+and its helmet to `head` when the mesh provides those bones. These components
+are visual only. ABHEnemyAIController projects follow positions onto nearby
+navigation mesh before issuing formation moves around cover.
 
 The current source already contains the weapon foundation. The next Codex
 slice should not recreate it; manual Blueprint/presentation review and the

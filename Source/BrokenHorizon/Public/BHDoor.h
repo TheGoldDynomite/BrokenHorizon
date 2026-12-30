@@ -34,6 +34,9 @@ public:
     FName GetPersistenceID() const;
 
     bool IsUnlocked() const;
+    bool IsOpen() const { return bIsOpen; }
+    bool CanUnlockWithKeycard(const ABHCharacter& Character) const;
+    bool IsAcrossDoorway(const FVector& From, const FVector& Destination) const;
 
     static bool HasRequiredKeycard(
         FName RequiredKeycardID,

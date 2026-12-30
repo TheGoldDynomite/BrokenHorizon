@@ -1,6 +1,7 @@
 """Validate Broken Horizon v0.15.1 enemy line-of-fire behavior."""
 
 import os
+import re
 import unreal
 
 
@@ -58,35 +59,68 @@ def _validate_enemy_defaults():
     _log("PASS player collision capsule exists.")
 
 
+def _block(source, marker):
+    """Extract a single C++ method or guarded block from compacted source."""
+    start = source.find(marker)
+    opening = source.find("{", start) if start >= 0 else -1
+    if opening >= 0 and ";" not in source[start:opening]:
+        depth = 1
+        for index in range(opening + 1, len(source)):
+            if source[index] == "{":
+                depth += 1
+            elif source[index] == "}":
+                depth -= 1
+                if depth == 0:
+                    return source[opening + 1:index]
+    raise RuntimeError("Missing enemy ballistics block: " + marker)
+
+
 def _validate_source_contract():
     source_path = os.path.join(unreal.Paths.project_dir(), SOURCE_FILE)
     with open(source_path, "r", encoding="utf-8") as source_file:
         source = source_file.read()
 
+    source = re.sub(r"//[^\n]*|/\*.*?\*/", "", source, flags=re.DOTALL)
+    source = "".join(source.split())
     forbidden_fragments = (
         "DamageHit = FHitResult(",
         "if (!bHit || HitResult.GetActor() != TargetActor)",
     )
     for fragment in forbidden_fragments:
-        if fragment in source:
+        if "".join(fragment.split()) in source:
             raise RuntimeError(
                 "Synthetic enemy target damage fallback remains: " + fragment
             )
 
+    if "constexprECollisionChannelEnemyWeaponTraceChannel=ECC_GameTraceChannel2;" not in source:
+        raise RuntimeError("Unexpected enemy weapon trace channel.")
+
+    fire = _block(source, "ABHEnemySoldier::FireAt(")
     required_fragments = (
-        "constexpr ECollisionChannel EnemyWeaponTraceChannel =",
-        "ECC_GameTraceChannel2;",
         "EnemyWeaponTraceChannel,",
-        "const bool bHitIntendedTarget =",
-        "if (bHitIntendedTarget)",
-        "if (bHit && !bHitIntendedTarget)",
-        "PlayImpactPresentation(HitResult);",
+        "HitActor = bHit ? HitResult.GetActor() : nullptr;",
+        "bHitIntendedTarget = IsHitPartOfTarget(HitActor, TargetActor);",
+        "DamageTarget = nullptr;",
+        "MulticastFirePresentation(TargetActor, HitResult, bHit && !bHitIntendedTarget);",
     )
     for fragment in required_fragments:
-        if fragment not in source:
+        if "".join(fragment.split()) not in fire:
             raise RuntimeError(
                 "Enemy line-of-fire contract is missing: " + fragment
             )
+
+    if "DamageTarget=TargetActor;" not in _block(fire, "if(bHitIntendedTarget)"):
+        raise RuntimeError("The intended target must be hit before taking damage.")
+    if "DamageTarget=HitActor;" not in _block(fire, "elseif(IsHostileTo(HitActor))"):
+        raise RuntimeError("Only an intercepted hostile may take redirected damage.")
+    damage = _block(fire, "if(IsValid(DamageTarget))")
+    if "UGameplayStatics::ApplyPointDamage(DamageTarget," not in damage:
+        raise RuntimeError("Enemy point damage must use the validated target.")
+
+    presentation = _block(source, "ABHEnemySoldier::MulticastFirePresentation_Implementation(")
+    impact = _block(presentation, "if(bPlayImpact)")
+    if "PlayImpactPresentation(HitResult);" not in impact or presentation.count("PlayImpactPresentation(") != 1:
+        raise RuntimeError("Enemy impacts must use the multicast impact flag and trace result.")
 
     _log(
         "PASS missed and cover-blocked rounds cannot apply synthetic damage."
