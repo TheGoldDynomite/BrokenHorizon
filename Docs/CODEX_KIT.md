@@ -12,6 +12,8 @@
 - Unreal Engine discovery from project association, registry, Launcher metadata, environment variables, and common install paths.
 - Incremental editor build command.
 - Headless automation test command with a distinct no-tests result.
+- Standalone Attack A respawn check via `Tools/TestAttackRespawn.ps1`. See
+  `Docs/TEST_MATRIX.md` for engine selection, isolation and pass criteria.
 - Git change review with whitespace/conflict-marker checks, generated-output protection, and JSON summaries.
 - Full validation gate and JSON summaries.
 - Development packaging command.

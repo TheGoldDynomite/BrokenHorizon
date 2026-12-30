@@ -1,5 +1,25 @@
 # Broken Horizon - Test Matrix
 
+## NorthPass Attack A respawn
+
+After building the Development Editor, run this standalone check separately
+from the automation suite. Both scripts accept an optional `-EngineRoot`.
+
+    .\Tools\BuildEditor.ps1
+    .\Tools\TestAttackRespawn.ps1
+
+The runner starts First Light with NullRHI, a fresh `Saved/TestUsers/Attack_*`
+directory and a matching checkpoint suffix. It forces NorthPass Attack A and
+invokes `BH.TestAttackRespawn` from `Private/Tests/BHAttackRespawnSmokeTest.cpp`.
+The probe applies lethal damage, checks input suppression and waits for normal
+respawn. The pawn, controller, operation ID and director must survive. Movement
+and look must be enabled on a walkable floor. The runner also requires a logged
+rapid redeployment between death and recovery, so recovering in place fails.
+
+Inspect `Saved/Logs/Codex/Attack_*.log` for the sequence. A process timeout,
+missing result or unsuccessful recovery fails the command. Rendered HUD, real
+input, normal map selection and remote clients still require separate checks.
+
 ## Commands
 
 Run PowerShell scripts with the existing Windows policy bypass form:

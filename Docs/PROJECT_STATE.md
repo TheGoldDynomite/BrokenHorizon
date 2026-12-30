@@ -13,7 +13,25 @@ The isolated live test installed the published 593,797,963-byte First Light
 0.0.1 ZIP and recognized the result. The test did not start the game.
 See the launcher's README for package layout and verification commands.
 
-## Identity
+## First Light checkout on 2026-12-29
+
+The local branch is `codex/first-light-acceptance` at baseline `c281fbf`.
+The project still targets UE 5.8. The Windows Development Editor built with
+UE 5.9.0 using an explicit `-EngineRoot`. Project Doctor warned about OneDrive.
+The full `Validate.ps1 -RequireTests` run passed build and change review.
+The local `AutomationReport-20261229-184307/index.json` recorded 146 passes
+without warnings and 9 with warnings (test-world rifle cleanup, rejected
+objective transitions and simulated session failures). None failed or skipped.
+
+Two isolated standalone First Light runs forced NorthPass Attack A. Both
+recorded death, rapid redeployment 50 m from the objective after about two
+seconds, 100 health, enabled input and walkable ground in the same operation.
+The second run used the final `Tools/TestAttackRespawn.ps1` checks. See
+`Saved/Logs/Codex/Attack_5e9bc1b167804f66a250f3c535edeec6.log` locally.
+The next check remains player-controlled PIE as described in
+`Docs/Production/ActivePlayableSlice.md`. Remote recovery is also unverified.
+
+## Historical bootstrap identity
 
 | Field | Current value | Evidence |
 |---|---|---|
