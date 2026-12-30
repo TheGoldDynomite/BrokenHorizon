@@ -1,5 +1,28 @@
 # Broken Horizon - Test Matrix
 
+## Deployment briefing and operation routes
+
+    .\Tools\RunTests.ps1 -TestFilter BrokenHorizon.Missions.OperationVariation
+
+`Private/Tests/BHOperationDestinationTests.cpp` covers the fixed campaign
+Attack A/B choices, authored site precedence, fallback offsets, activation
+radius, noncombat sector destinations and effective force counts. The existing
+selection contract also runs under this filter.
+
+For a rendered check, open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`
+in the Editor. Start a fresh solo campaign, press M and use A/D to select
+Attack Korona Crossroads. At 1280x720 and 1920x1080, check Route A, the
+distance to the objective, activation on deployment and both lines of controls.
+Compare the distance from the same position. Press Enter and confirm the active
+operation uses the baseline approach. Check that a recon order shows no attack
+route. No Blueprint changes are required.
+
+For the startup notification, run First Light at both resolutions with
+`-game -RenderOffscreen -BHTestRenderedUIReview=BRIEFING` and a fresh
+`-UserDir`. The transport waypoint must clear the briefing title. Search the
+log for `ValidateLineLayout` and ensure there are no matches. The review mode
+uses a sample North Pass message independent of the campaign selection.
+
 ## NorthPass Attack A respawn
 
 After building the Development Editor, run this standalone check separately

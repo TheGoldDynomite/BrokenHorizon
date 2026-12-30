@@ -89,3 +89,15 @@ a new one.
 - **Consequence:** A dirty checkout can expose additional pre-existing
   untracked whitespace findings. They remain review blockers until the owner
   intentionally normalizes or scopes that unrelated work.
+
+## D-010 - Campaign routes for new deployments
+
+Accepted 2026-12-29. `ABHOpenWorldOperationDirector::ResolveOperationVariationIndex`
+selects A or B using the uppercase sector name and operation type. Unreal's
+internal name indices depend on load order. The stable selection lets the war
+map and director agree across sessions. New operations can differ from older
+builds. Saved operation snapshots retain their stored route and center.
+
+The map and director share the authored destination, activation radius check
+and force modifiers in `Private/BHOperationDestination.cpp`. Recon, resupply,
+escort and rescue bypass the director and use their sector for the map preview.

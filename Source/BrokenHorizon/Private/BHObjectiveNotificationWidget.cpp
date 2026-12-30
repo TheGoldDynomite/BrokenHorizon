@@ -357,12 +357,14 @@ void UBHObjectiveNotificationWidget::PresentNotification(
         CanvasSlot->SetAnchors(FAnchors(0.5f, 0.5f));
         CanvasSlot->SetAlignment(FVector2D(0.5f, 0.5f));
         CanvasSlot->SetPosition(FVector2D::ZeroVector);
+        // Text starts at the top of this centered slot. Leave the transport waypoint
+        // and its label clear above the briefing at the 1080-unit HUD reference size.
         CanvasSlot->SetSize(FVector2D(
             ResponsiveWrapWidth,
             FMath::Clamp(
                 ViewportSize.Y * 0.68f,
                 320.0f,
-                640.0f
+                520.0f
             )
         ));
         CanvasSlot->SetAutoSize(false);
@@ -390,12 +392,9 @@ void UBHObjectiveNotificationWidget::PresentNotification(
             NotificationFont.Size,
             LongFormFontSize
         );
-        NotificationText->SetLineHeightPercentage(0.9f);
     }
-    else
-    {
-        NotificationText->SetLineHeightPercentage(1.0f);
-    }
+    // Fractional line spacing trips Slate's line layout check on the 1080p opening briefing.
+    NotificationText->SetLineHeightPercentage(1.0f);
     NotificationFont.OutlineSettings.OutlineSize = 2;
     NotificationFont.OutlineSettings.OutlineColor = FLinearColor::Black;
     NotificationText->SetFont(NotificationFont);

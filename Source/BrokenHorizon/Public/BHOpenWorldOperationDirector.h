@@ -284,7 +284,6 @@ protected:
     float EnemyRoutWithdrawalDistance = 6500.0f;
 
 private:
-    void ResolveSectorAnchor();
     void ResolveEnemyClass();
     void ConfigureForcePackage();
     float CalculateApproachWindowSeconds(

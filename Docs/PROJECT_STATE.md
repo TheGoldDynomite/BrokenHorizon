@@ -3,6 +3,29 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Attack A deployment on the development branch, 2026-12-29
+
+`UBHWarMapWidget` and `ABHOpenWorldOperationDirector` share the destination
+and force rules in `Private/BHOperationDestination.cpp`. Fresh attacks at
+Korona Crossroads and North Pass use A. South Bridge and Eastern Depot use B.
+The First Light deployment preview shows the authored objective 61 m from
+the starting position at Korona Crossroads. The map separates readiness
+and key prompts from travel and intelligence. Low intel advises recon.
+
+Rendered Editor game sessions at 1280x720 and 1920x1080 showed the objective,
+both control rows and a clear gap between the transport marker and the
+strategic briefing. `UBHObjectiveNotificationWidget` uses normal line spacing
+to prevent the opening Slate `ValidateLineLayout` error at 1080p. Local
+captures are under `Saved/WarMapQA` in `Deployment720`, `Deployment1080`,
+`Clear720` and `Clear1080`.
+
+The UE 5.9.0 Editor gate passed all 158 tests, including nine with warnings.
+`Tools/TestAttackRespawn.ps1` verified a grounded 50 m redeployment with
+the original operation, health and controls restored. The next check is a
+player-controlled Attack A run through combat, debrief and the following
+deployment as described in `Production/ActivePlayableSlice.md`. These source
+changes have not been packaged into the public playtest.
+
 ## Windows playtest v0.0.2 on 2026-12-29
 
 The Win64 Development package built with UE 5.9.0 via

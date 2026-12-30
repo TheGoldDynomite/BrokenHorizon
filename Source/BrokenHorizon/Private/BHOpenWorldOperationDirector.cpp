@@ -1,7 +1,8 @@
 #include "BHOpenWorldOperationDirector.h"
 
 #include "BHCharacter.h"
-#include "BHOperationSiteMarker.h"
+#include "BHOperationDestination.h"
+#include "Misc/Crc.h"
 #include "BHOperationPlacement.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "BHEnemyAIController.h"
@@ -42,9 +43,9 @@ int32 ABHOpenWorldOperationDirector::ResolveOperationVariationIndex(
     EBHWarPriorityType InOperationType
 )
 {
-    return static_cast<int32>(
-        (GetTypeHash(InSectorID) ^ static_cast<uint32>(InOperationType)) % 2u
-    );
+    // FName indices depend on load order. The map, host and clients must agree.
+    return static_cast<int32>(FCrc::StrCrc32(
+        *InSectorID.ToString().ToUpper(), static_cast<uint32>(InOperationType)) & 1u);
 }
 
 bool ABHOpenWorldOperationDirector::IsOperationSnapshotCompatible(
@@ -113,19 +114,8 @@ bool ABHOpenWorldOperationDirector::StartOperation(
     }
     bSuppressProgressCheckpoint =
         bSuppressInitialCheckpoint;
-    ResolveSectorAnchor();
     ResolveEnemyClass();
     ConfigureForcePackage();
-
-    if (OperationVariationIndex == 1)
-    {
-        EffectiveAttackEnemyCount += 1;
-        EffectiveAttackReinforcementWaveCount = FMath::Max(
-            EffectiveAttackReinforcementWaveCount,
-            2
-        );
-        EffectiveDefenseEnemiesPerWave += 1;
-    }
 
     if (!EnemyClass)
     {
@@ -134,72 +124,24 @@ bool ABHOpenWorldOperationDirector::StartOperation(
 
     bool bRapidInsertionApplied = false;
 
-    OperationCenter = IsValid(SectorAnchor)
-        ? SectorAnchor->GetOperationCenter()
-        : PlayerCharacter->GetActorLocation();
-
-    const FName AuthoredFamily =
-        OperationType == EBHWarPriorityType::Defend
-            ? FName(TEXT("Defense"))
-            : OperationType == EBHWarPriorityType::Raid
-                ? FName(TEXT("Raid"))
-                : OperationType == EBHWarPriorityType::Resupply
-                    ? FName(TEXT("Resupply"))
-                    : FName(TEXT("Attack"));
-    const FName AuthoredVariation =
-        OperationType == EBHWarPriorityType::Resupply &&
-            OperationVariationIndex == 1
-            ? FName(TEXT("B_Water"))
-            : OperationType == EBHWarPriorityType::Defend &&
-                OperationVariationIndex == 1
-                ? FName(TEXT("B_Breach"))
-                : OperationType == EBHWarPriorityType::Raid &&
-                    OperationVariationIndex == 1
-                    ? FName(TEXT("B_Contested"))
-                    : OperationType == EBHWarPriorityType::Attack &&
-                        OperationVariationIndex == 1
-                        ? FName(TEXT("B_Offset"))
-                        : OperationType == EBHWarPriorityType::Defend
-                            ? FName(TEXT("A_Hold"))
-                            : OperationType == EBHWarPriorityType::Raid
-                                ? FName(TEXT("A_Clean"))
-                                : OperationType == EBHWarPriorityType::Resupply
-                                    ? FName(TEXT("A_Convoy"))
-                                    : FName(TEXT("A_Baseline"));
-    bool bUsedAuthoredSite = false;
-    for (TActorIterator<ABHOperationSiteMarker> It(GetWorld()); It; ++It)
-    {
-        if (IsValid(*It) &&
-            It->GetOperationFamily() == AuthoredFamily &&
-            It->GetOperationVariation() == AuthoredVariation)
-        {
-            OperationCenter = It->GetActorLocation();
-            bUsedAuthoredSite = true;
-            break;
-        }
-    }
-    if (bUsedAuthoredSite)
+    const FBHOperationDestination Destination = BHOperationRoute::Resolve(
+        GetWorld(), SectorID, OperationType, OperationVariationIndex,
+        PlayerCharacter->GetActorLocation(), PlayerCharacter->GetActorForwardVector());
+    SectorAnchor = Destination.Anchor;
+    OperationCenter = Destination.Center;
+    if (Destination.bAuthored)
     {
         UE_LOG(LogTemp, Display,
             TEXT("BH_OPERATION_AUTHORED_SITE family=%s variation=%s center=%s"),
-            *AuthoredFamily.ToString(), *AuthoredVariation.ToString(),
+            *Destination.Family.ToString(), *Destination.Variation.ToString(),
             *OperationCenter.ToCompactString());
     }
     else
     {
         UE_LOG(LogTemp, Warning,
             TEXT("BH_OPERATION_AUTHORED_SITE_MISSING family=%s variation=%s sector=%s"),
-            *AuthoredFamily.ToString(), *AuthoredVariation.ToString(),
+            *Destination.Family.ToString(), *Destination.Variation.ToString(),
             *SectorID.ToString());
-        if (OperationVariationIndex == 1)
-        {
-            const FVector LaneDirection =
-                PlayerCharacter->GetActorForwardVector().GetSafeNormal2D();
-            const FVector LaneOffset = LaneDirection.IsNearlyZero()
-                ? FVector(1200.0f, -800.0f, 0.0f)
-                : FVector(-LaneDirection.Y, LaneDirection.X, 0.0f) * 1400.0f;
-            OperationCenter += LaneOffset;
-        }
     }
 
     // Fresh operations use a bounded tactical insertion; the final approach
@@ -235,16 +177,12 @@ bool ABHOpenWorldOperationDirector::StartOperation(
         return true;
     }
 
-    const float ActivationRadius = IsValid(SectorAnchor)
-        ? SectorAnchor->GetOperationActivationRadius()
-        : 0.0f;
     const float PlayerDistance = FVector::Dist2D(
         PlayerCharacter->GetActorLocation(),
         OperationCenter
     );
 
-    if (!IsValid(SectorAnchor) ||
-        PlayerDistance <= ActivationRadius)
+    if (Destination.IsWithinActivationRange(PlayerDistance))
     {
         ActivateOperation();
         return true;
@@ -382,25 +320,7 @@ FText ABHOpenWorldOperationDirector::GetOperationStatusText() const
                     "OpenWorldOperationLightThreatLabel",
                     "LIGHT"
                 );
-    const FText VariationLabel =
-        OperationVariationIndex == 1 &&
-            OperationType == EBHWarPriorityType::Resupply
-        ? NSLOCTEXT(
-            "BrokenHorizon",
-            "OpenWorldOperationVariationWaterCrossing",
-            "ROUTE B // WATER CROSSING REQUIRED"
-        )
-        : OperationVariationIndex == 1
-        ? NSLOCTEXT(
-            "BrokenHorizon",
-            "OpenWorldOperationVariationOffsetApproach",
-            "ROUTE B // OFFSET APPROACH"
-        )
-        : NSLOCTEXT(
-            "BrokenHorizon",
-            "OpenWorldOperationVariationBaseline",
-            "ROUTE A // BASELINE APPROACH"
-        );
+    const FText VariationLabel = BHOperationRoute::Label(OperationType, OperationVariationIndex);
     const EBHRaidOperationalSignature RaidSignature =
         BHWarOperationRules::ClassifyRaidOperationalSignature(
             EnemyCasualties,
@@ -1693,33 +1613,6 @@ void ABHOpenWorldOperationDirector::Tick(float DeltaSeconds)
     }
 }
 
-void ABHOpenWorldOperationDirector::ResolveSectorAnchor()
-{
-    SectorAnchor = nullptr;
-
-    for (TActorIterator<ABHSectorAnchor> It(GetWorld()); It; ++It)
-    {
-        if (IsValid(*It) && It->MatchesSector(SectorID))
-        {
-            SectorAnchor = *It;
-            break;
-        }
-    }
-
-    if (!IsValid(SectorAnchor))
-    {
-        UE_LOG(
-            LogTemp,
-            Warning,
-            TEXT(
-                "No sector anchor exists for %s; "
-                "the operation will use the player location."
-            ),
-            *SectorID.ToString()
-        );
-    }
-}
-
 void ABHOpenWorldOperationDirector::ResolveEnemyClass()
 {
     EnemyClass = nullptr;
@@ -1763,7 +1656,7 @@ void ABHOpenWorldOperationDirector::ConfigureForcePackage()
     Tuning.DefenseWaveCount = DefenseWaveCount;
     Tuning.DefenseEnemiesPerWave = DefenseEnemiesPerWave;
     Tuning.MaximumFriendlySupport = MaximumFriendlySupport;
-    const FBHWarOperationForcePackage ForcePackage =
+    FBHWarOperationForcePackage ForcePackage =
         BHWarOperationRules::BuildForcePackage(
             WarSubsystem,
             SectorID,
@@ -1771,18 +1664,13 @@ void ABHOpenWorldOperationDirector::ConfigureForcePackage()
             SupplySourceSectorID,
             Tuning
         );
-    EffectiveAttackEnemyCount =
-        FMath::Max(3, ForcePackage.AttackEnemyCount);
-    EffectiveAttackReinforcementWaveCount =
-        FMath::Max(1, ForcePackage.AttackReinforcementWaveCount);
-    EffectiveAttackReinforcementsPerWave =
-        FMath::Max(2, ForcePackage.AttackReinforcementsPerWave);
-    EffectiveDefenseWaveCount =
-        ForcePackage.DefenseWaveCount;
-    EffectiveDefenseEnemiesPerWave =
-        ForcePackage.DefenseEnemiesPerWave;
-    EffectiveFriendlySupportCount =
-        FMath::Max(1, ForcePackage.FriendlySupportCount);
+    BHOperationRoute::ApplyForceModifiers(ForcePackage, OperationVariationIndex);
+    EffectiveAttackEnemyCount = ForcePackage.AttackEnemyCount;
+    EffectiveAttackReinforcementWaveCount = ForcePackage.AttackReinforcementWaveCount;
+    EffectiveAttackReinforcementsPerWave = ForcePackage.AttackReinforcementsPerWave;
+    EffectiveDefenseWaveCount = ForcePackage.DefenseWaveCount;
+    EffectiveDefenseEnemiesPerWave = ForcePackage.DefenseEnemiesPerWave;
+    EffectiveFriendlySupportCount = ForcePackage.FriendlySupportCount;
     SupplySourceSectorID =
         ForcePackage.SupplySourceSectorID;
     EnemySourceSectorID =

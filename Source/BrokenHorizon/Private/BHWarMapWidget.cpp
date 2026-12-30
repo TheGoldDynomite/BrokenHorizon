@@ -58,6 +58,7 @@ namespace BHStrategicCommandSourceContract
 #include "BHHealthComponent.h"
 #include "BHInjuryComponent.h"
 #include "BHOpenWorldOperationDirector.h"
+#include "BHOperationDestination.h"
 #include "BHPlayerResolver.h"
 #include "BHSectorAnchor.h"
 #include "BHUserSettingsSubsystem.h"
@@ -497,14 +498,14 @@ FString BuildDeploymentForcePreviewText(
             NSLOCTEXT(
                 "BrokenHorizon",
                 "WarMapUnknownIntelForcePreview",
-                "INTEL {0}% // HOSTILES UNKNOWN // RECON REQUIRED // {1}"
+                "INTEL {0}% // HOSTILES UNKNOWN // RECON ADVISED // {1}"
             ),
             FMath::RoundToInt(IntelConfidence),
             WarSubsystem.GetSectorEnemyAdaptationSummary(TargetSectorID)
         ).ToString();
     }
 
-    const FBHWarOperationForcePackage Preview =
+    FBHWarOperationForcePackage Preview =
         BHWarOperationRules::BuildForcePackage(
             &WarSubsystem,
             TargetSectorID,
@@ -514,6 +515,8 @@ FString BuildDeploymentForcePreviewText(
                 OperationType
             )
         );
+    BHOperationRoute::ApplyForceModifiers(Preview,
+        ABHOpenWorldOperationDirector::ResolveOperationVariationIndex(TargetSectorID, OperationType));
     const bool bConfirmedIntel = IntelConfidence >= 80.0f;
     const auto EstimateCount =
         [bConfirmedIntel](int32 ExactCount)
@@ -729,8 +732,24 @@ bool HasDeploymentManpowerRisk(
         Preview.RemainingStagingGarrisonCount < 2;
 }
 
+FText OperationName(EBHWarPriorityType Type)
+{
+    switch (Type)
+    {
+        case EBHWarPriorityType::Attack: return NSLOCTEXT("BrokenHorizon", "MapOpAttack", "ATTACK");
+        case EBHWarPriorityType::Defend: return NSLOCTEXT("BrokenHorizon", "MapOpDefend", "DEFEND");
+        case EBHWarPriorityType::Raid: return NSLOCTEXT("BrokenHorizon", "MapOpRaid", "RAID");
+        case EBHWarPriorityType::Resupply: return NSLOCTEXT("BrokenHorizon", "MapOpResupply", "RESUPPLY");
+        case EBHWarPriorityType::Rescue: return NSLOCTEXT("BrokenHorizon", "MapOpRescue", "RESCUE");
+        case EBHWarPriorityType::EscortRescue: return NSLOCTEXT("BrokenHorizon", "MapOpEscort", "ESCORT");
+        case EBHWarPriorityType::Recon: return NSLOCTEXT("BrokenHorizon", "MapOpRecon", "RECON");
+        default: return FText::GetEmpty();
+    }
+}
+
 struct FBHDeploymentTravelPreview
 {
+    FString Route;
     FString Text;
     FLinearColor Color = FLinearColor(
         0.56f,
@@ -764,18 +783,20 @@ FBHDeploymentTravelPreview BuildDeploymentTravelPreview(
         return Preview;
     }
 
-    const ABHSectorAnchor* TargetAnchor = nullptr;
+    const int32 Variation = ABHOpenWorldOperationDirector::ResolveOperationVariationIndex(
+        TargetSectorID, OperationType);
+    const FVector PlayerLocation = Player->GetActorLocation();
+    const FBHOperationDestination Destination = BHOperationRoute::ResolveDeployment(
+        World, TargetSectorID, OperationType, Variation,
+        PlayerLocation, Player->GetActorForwardVector());
 
-    for (TActorIterator<ABHSectorAnchor> It(World); It; ++It)
+    const bool bHasRoute = !Destination.Family.IsNone();
+    if (bHasRoute)
     {
-        if (IsValid(*It) && It->MatchesSector(TargetSectorID))
-        {
-            TargetAnchor = *It;
-            break;
-        }
+        Preview.Route = BHOperationRoute::Label(OperationType, Variation).ToString();
     }
 
-    if (!IsValid(TargetAnchor))
+    if (!IsValid(Destination.Anchor) && !Destination.bAuthored)
     {
         Preview.Text = NSLOCTEXT(
             "BrokenHorizon", "WarMapFieldPlanTargetUnavailable",
@@ -783,11 +804,23 @@ FBHDeploymentTravelPreview BuildDeploymentTravelPreview(
         return Preview;
     }
 
-    const FVector PlayerLocation = Player->GetActorLocation();
     const float DistanceCentimeters = FVector::Dist2D(
-        PlayerLocation,
-        TargetAnchor->GetOperationCenter()
-    );
+        PlayerLocation, Destination.Center);
+    if (!bHasRoute)
+    {
+        Preview.Text = FText::Format(
+            NSLOCTEXT("BrokenHorizon", "WarMapDistanceToSector", "{0} M TO SECTOR"),
+            FMath::RoundToInt(DistanceCentimeters / 100.0f)).ToString();
+        return Preview;
+    }
+    if (Destination.IsWithinActivationRange(DistanceCentimeters))
+    {
+        Preview.Text = FText::Format(
+            NSLOCTEXT("BrokenHorizon", "WarMapImmediateDeployment",
+                "{0} M TO OBJECTIVE   /   ACTIVE ON DEPLOYMENT"),
+            FMath::RoundToInt(DistanceCentimeters / 100.0f)).ToString();
+        return Preview;
+    }
     const float DistanceKilometers =
         DistanceCentimeters / 100000.0f;
     const ABHOpenWorldOperationDirector* DirectorDefaults =
@@ -856,7 +889,7 @@ FBHDeploymentTravelPreview BuildDeploymentTravelPreview(
     {
         Preview.Text = FText::Format(
             NSLOCTEXT("BrokenHorizon", "WarMapFieldPlanNoTransport",
-                "FIELD PLAN // {0} KM // WINDOW {1} MIN // NO TRANSPORT AVAILABLE"),
+                "IF NO INSERTION   /   {0} KM   /   WINDOW {1} MIN   /   NO TRANSPORT"),
             FText::AsNumber(DistanceKilometers, &OneDecimalNumberOptions),
             FText::AsNumber(ApproachMinutes, &OneDecimalNumberOptions)).ToString();
         Preview.Color =
@@ -895,7 +928,7 @@ FBHDeploymentTravelPreview BuildDeploymentTravelPreview(
 
     Preview.Text = FText::Format(
         NSLOCTEXT("BrokenHorizon", "WarMapFieldPlanTransport",
-            "FIELD PLAN // {0} KM // WINDOW {1} MIN // ETA {2} MIN // RANGE {3} KM // {4}"),
+            "IF NO INSERTION   /   {0} KM   /   WINDOW {1} MIN   /   ETA {2} MIN   /   RANGE {3} KM   /   {4}"),
         FText::AsNumber(DistanceKilometers, &OneDecimalNumberOptions),
         FText::AsNumber(ApproachMinutes, &OneDecimalNumberOptions),
         FText::AsNumber(VehicleTravelMinutes, &OneDecimalNumberOptions),
@@ -1666,7 +1699,7 @@ FReply UBHWarMapWidget::NativeOnKeyDown(
 
 int32 UBHWarMapWidget::NativePaint(
     const FPaintArgs& Args,
-    const FGeometry& AllottedGeometry,
+    const FGeometry& WidgetGeometry,
     const FSlateRect& MyCullingRect,
     FSlateWindowElementList& OutDrawElements,
     int32 LayerId,
@@ -1676,20 +1709,26 @@ int32 UBHWarMapWidget::NativePaint(
 {
     const int32 BaseLayer = Super::NativePaint(
         Args,
-        AllottedGeometry,
+        WidgetGeometry,
         MyCullingRect,
         OutDrawElements,
         LayerId,
         InWidgetStyle,
         bParentEnabled
     );
-    const FVector2D ViewSize =
-        AllottedGeometry.GetLocalSize();
-
-    if (ViewSize.X < 400.0f || ViewSize.Y < 300.0f)
+    const FVector2D Available = WidgetGeometry.GetLocalSize();
+    if (Available.X < 400.0f || Available.Y < 300.0f)
     {
         return BaseLayer;
     }
+
+    // Keep both rows of sectors and the deployment controls together in short windows.
+    const float Scale = bDeploymentMode
+        ? FMath::Min3(1.0, Available.X / 1500.0, Available.Y / 1020.0)
+        : 1.0;
+    const FVector2D ViewSize = Available / Scale;
+    const FGeometry AllottedGeometry = WidgetGeometry.MakeChild(
+        ViewSize, FSlateLayoutTransform(Scale));
 
     const bool bNarrowLayout =
         ViewSize.X < 1500.0f || ViewSize.Y < 900.0f;
@@ -1856,7 +1895,7 @@ int32 UBHWarMapWidget::NativePaint(
         AllottedGeometry,
         FVector2D::ZeroVector,
         ViewSize,
-        FLinearColor(0.008f, 0.012f, 0.014f, 0.97f)
+        FLinearColor(0.008f, 0.012f, 0.014f, 1.0f)
     );
     DrawPanel(
         OutDrawElements,
@@ -2080,23 +2119,23 @@ int32 UBHWarMapWidget::NativePaint(
         OutDrawElements,
         BaseLayer + 2,
         AllottedGeometry,
-        FVector2D(48.0f, 122.0f),
-        FVector2D(ViewSize.X - 96.0f, 58.0f),
+        FVector2D(48.0f, 130.0f),
+        FVector2D(ViewSize.X - 96.0f, 50.0f),
         FLinearColor(0.10f, 0.12f, 0.12f, 0.96f)
     );
     DrawPanel(
         OutDrawElements,
         BaseLayer + 3,
         AllottedGeometry,
-        FVector2D(48.0f, 122.0f),
-        FVector2D(6.0f, 58.0f),
+        FVector2D(48.0f, 130.0f),
+        FVector2D(6.0f, 50.0f),
         Gold
     );
     DrawLabel(
         OutDrawElements,
         BaseLayer + 4,
         AllottedGeometry,
-        FVector2D(70.0f, 138.0f),
+        FVector2D(70.0f, 141.0f),
         PriorityLabel,
         HeaderFont,
         Gold
@@ -2105,7 +2144,7 @@ int32 UBHWarMapWidget::NativePaint(
         OutDrawElements,
         BaseLayer + 3,
         AllottedGeometry,
-        FVector2D(70.0f, 176.0f),
+        FVector2D(50.0f, 186.0f),
         NSLOCTEXT(
             "BrokenHorizon",
             "WarMapRouteLegend",
@@ -2132,9 +2171,9 @@ int32 UBHWarMapWidget::NativePaint(
     const float OuterMargin = 48.0f;
     const float CardGap = 20.0f;
     const float RowGap = 18.0f;
-    const float CardTop = 210.0f;
+    const float CardTop = 224.0f;
     const float FooterHeight = bDeploymentMode
-        ? 178.0f
+        ? 300.0f
         : 78.0f;
     const int32 ColumnCount = FMath::Clamp(
         SectorStates.Num(),
@@ -2628,29 +2667,32 @@ int32 UBHWarMapWidget::NativePaint(
                 FText::Format(
                     NSLOCTEXT(
                         "BrokenHorizon",
-                        "WarMapCompactForce",
-                        "FORCE {0} // GAR {1}/{2} // LOCALS {3}% // FORT {4}/{5} // +{6} // DAM {7} // RBL {8} // CACHE {9}/{10} // RALLY {11}/{12}"
+                        "WarMapSectorStrength",
+                        "FORCE {0}   /   GARRISON {1}/{2}   /   LOCALS {3}%"
                     ),
                     FMath::RoundToInt(Sector.FriendlyStrength),
                     Sector.FriendlyGarrison,
                     Sector.GarrisonCapacity,
-                    FMath::RoundToInt(Sector.CivilianSupport),
-                    FMath::Max(ConstructedFortifications, 0),
-                    FMath::Max(UnfinishedFortifications, 0),
-                    FMath::RoundToInt(
-                        FortificationDefense
-                    ),
-                    FMath::Max(DamagedFortifications, 0),
-                    FMath::Max(RubbleFortifications, 0),
-                    SectorCacheCharges,
-                    FMath::Max(SectorCacheCapacity, 1),
-                    FMath::Max(SectorRallyDeployments, 0),
-                    FMath::Max(SectorRallyCapacity, 1)
+                    FMath::RoundToInt(Sector.CivilianSupport)
                 ).ToString(),
                 BodyFont,
                 FLinearColor(0.32f, 0.84f, 0.51f, 1.0f),
                 CardWidth - 44.0f
             );
+            if (ConstructedFortifications + UnfinishedFortifications +
+                RubbleFortifications + SectorCacheCapacity + SectorRallyCapacity > 0)
+            {
+                TextY += 25.0f;
+                DrawLabel(OutDrawElements, BaseLayer + 6, AllottedGeometry,
+                    FVector2D(TextX, TextY),
+                    FText::Format(NSLOCTEXT("BrokenHorizon", "WarMapFortDetails",
+                        "FORT {0}/{1} +{2}  DAM {3}  RBL {4}  CACHE {5}/{6}  RALLY {7}/{8}"),
+                        ConstructedFortifications, UnfinishedFortifications,
+                        FMath::RoundToInt(FortificationDefense), DamagedFortifications,
+                        RubbleFortifications, SectorCacheCharges, SectorCacheCapacity,
+                        SectorRallyDeployments, SectorRallyCapacity).ToString(),
+                    IntelFont, Muted, CardWidth - 44.0f);
+            }
             TextY += 25.0f;
             DrawLabel(
                 OutDrawElements,
@@ -2660,7 +2702,7 @@ int32 UBHWarMapWidget::NativePaint(
                 IsValid(WarSubsystem)
                     ? WarSubsystem->GetSectorEnemyIntelSummary(
                         Sector.SectorID
-                    ).ToString().Left(48)
+                    ).ToString()
                     : TEXT("INTEL UNAVAILABLE"),
                 IntelFont,
                 FLinearColor(0.95f, 0.32f, 0.25f, 1.0f),
@@ -3030,6 +3072,10 @@ int32 UBHWarMapWidget::NativePaint(
             "[F6/F7] LOCKED DURING OPERATION     "
             "[M] CLOSE STRATEGIC MAP     [ESC] RETURN TO FIELD").ToString();
     }
+    FString DeploymentTitle;
+    FString DeploymentRoute;
+    FString DeploymentSupply;
+    FString DeploymentActions;
     FString DeploymentPreviewText;
     FString DeploymentReadinessText;
     FString DeploymentTravelText;
@@ -3081,6 +3127,11 @@ int32 UBHWarMapWidget::NativePaint(
                     SelectedSectorID,
                     SelectedOperationType
                 );
+            DeploymentTitle = FText::Format(
+                NSLOCTEXT("BrokenHorizon", "MapSelectedOrder", "{0}   /   {1}"),
+                OperationName(SelectedOperationType),
+                WarSubsystem->GetSectorState(SelectedSectorID).DisplayName.ToUpper()).ToString();
+            DeploymentRoute = TravelPreview.Route;
             DeploymentTravelText = TravelPreview.Text;
             DeploymentTravelColor = TravelPreview.Color;
             const FBHDeploymentLoadoutPreview LoadoutPreview =
@@ -3137,10 +3188,7 @@ int32 UBHWarMapWidget::NativePaint(
                     SelectedOperationType
                 );
 
-            if (WarSubsystem->CanFundOperation(
-                    SelectedSectorID,
-                    SelectedOperationType
-                ))
+            if (bCanFundDeployment)
             {
                 const FBHWarSectorState Source =
                     WarSubsystem->GetSectorState(SourceID);
@@ -3150,44 +3198,16 @@ int32 UBHWarMapWidget::NativePaint(
                             SelectedSectorID,
                             SelectedOperationType
                         );
-                FooterText = FString::Printf(
-                    TEXT(
-                        "[A/D] SELECT OPERATION // "
-                        "[ENTER] DEPLOY %s AT %s "
-                        "// %s %.0f SUPPLY "
-                        "// STAGING %s // ROUTE %d HOPS"
-                    ),
-                    SelectedOperationType ==
-                            EBHWarPriorityType::Defend
-                        ? TEXT("DEFENSE")
-                        : SelectedOperationType ==
-                                EBHWarPriorityType::Raid
-                            ? TEXT("RAID")
-                            : SelectedOperationType ==
-                                    EBHWarPriorityType::Resupply
-                                ? TEXT("RESUPPLY")
-                            : SelectedOperationType ==
-                                    EBHWarPriorityType::EscortRescue
-                                ? TEXT("ESCORT")
-                            : SelectedOperationType ==
-                                    EBHWarPriorityType::Rescue
-                                ? TEXT("RESCUE")
-                            : SelectedOperationType ==
-                                    EBHWarPriorityType::Recon
-                                ? TEXT("RECON")
-                            : TEXT("ASSAULT"),
-                    *WarSubsystem
-                        ->GetSectorState(SelectedSectorID)
-                        .DisplayName.ToString().ToUpper(),
-                    SelectedOperationType ==
-                            EBHWarPriorityType::Resupply
-                        ? TEXT("CARGO")
-                        : TEXT("COST"),
-                    OperationCost,
-                    *Source.DisplayName.ToString(),
-                    FMath::Max(0, SupplyRoute.Num() - 1)
-                );
-
+                FooterText = NSLOCTEXT("BrokenHorizon", "MapDeploymentKeys",
+                    "[A/D] SELECT OPERATION        [ENTER] DEPLOY        [M / ESC] RETURN").ToString();
+                DeploymentSupply = FText::Format(
+                    NSLOCTEXT("BrokenHorizon", "MapDeploymentStaging",
+                        "{0} {1} SUPPLY   /   STAGING {2}   /   {3} {3}|plural(one=HOP,other=HOPS)"),
+                    SelectedOperationType == EBHWarPriorityType::Resupply
+                        ? NSLOCTEXT("BrokenHorizon", "MapCargo", "CARGO")
+                        : NSLOCTEXT("BrokenHorizon", "MapCost", "COST"),
+                    FMath::RoundToInt(OperationCost), Source.DisplayName.ToUpper(),
+                    FMath::Max(0, SupplyRoute.Num() - 1)).ToString();
                 const FName MobilizationSectorID =
                     BHWarOperationRules::GetMobilizationSectorID(
                         WarSubsystem,
@@ -3213,9 +3233,9 @@ int32 UBHWarMapWidget::NativePaint(
                             MobilizationSectorID
                         ))
                     {
-                        FooterText += FString::Printf(
+                        DeploymentActions = FString::Printf(
                             TEXT(
-                                " // [R] RALLY %s +%d MILITIA (%.0f SUPPLY)"
+                                "[R] RALLY %s +%d MILITIA (%.0f SUPPLY)"
                             ),
                             SelectedOperationType ==
                                 EBHWarPriorityType::Defend
@@ -3227,8 +3247,7 @@ int32 UBHWarMapWidget::NativePaint(
                     }
                     else
                     {
-                        FooterText +=
-                            TEXT(" // MILITIA UNAVAILABLE");
+                        DeploymentActions = TEXT("MILITIA UNAVAILABLE");
                     }
 
                     const FName RedeploymentSourceID =
@@ -3265,9 +3284,9 @@ int32 UBHWarMapWidget::NativePaint(
                                 .DisplayName.ToString()
                                 .ToUpper()
                                 .Left(18);
-                        FooterText += FString::Printf(
+                        DeploymentActions += FString::Printf(
                             TEXT(
-                                " // [T] MOVE %d FROM %s "
+                                "        [T] MOVE %d FROM %s "
                                 "(%.0f SUP // %dT)"
                             ),
                             RedeploymentCount,
@@ -3282,7 +3301,7 @@ int32 UBHWarMapWidget::NativePaint(
                         SelectedSectorID,
                         SelectedOperationType))
                 {
-                    FooterText += TEXT(" // [H] AID NETWORK");
+                    DeploymentActions += TEXT("        [H] AID NETWORK");
                 }
             }
             else if (SourceID.IsNone())
@@ -3330,13 +3349,18 @@ int32 UBHWarMapWidget::NativePaint(
     const FString WarMapPrompt = IsValid(UserSettings)
         ? UserSettings->GetInputBindingPrompt(FName(TEXT("WarMap")))
         : FString();
+    const FString PausePrompt = bDeploymentMode && IsValid(UserSettings)
+        ? UserSettings->GetInputBindingPrompt(FName(TEXT("Pause")))
+        : FString();
+    FooterText.ReplaceInline(
+        TEXT("[M / ESC]"),
+        *FString::Printf(TEXT("[%s / %s]"),
+            WarMapPrompt.IsEmpty() ? TEXT("M") : *WarMapPrompt,
+            PausePrompt.IsEmpty() ? TEXT("ESC") : *PausePrompt),
+        ESearchCase::CaseSensitive
+    );
     if (!WarMapPrompt.IsEmpty())
     {
-        FooterText.ReplaceInline(
-            TEXT("[M / ESC]"),
-            *FString::Printf(TEXT("[%s / ESC]"), *WarMapPrompt),
-            ESearchCase::CaseSensitive
-        );
         FooterText.ReplaceInline(
             TEXT("[M]"),
             *FString::Printf(TEXT("[%s]"), *WarMapPrompt),
@@ -3344,81 +3368,59 @@ int32 UBHWarMapWidget::NativePaint(
         );
     }
 
-    if (!DeploymentPreviewText.IsEmpty())
+    if (bDeploymentMode)
     {
-        DrawLabel(
-            OutDrawElements,
-            BaseLayer + 6,
-            AllottedGeometry,
-            FVector2D(50.0f, ViewSize.Y - 100.0f),
-            DeploymentPreviewText,
-            SmallFont,
-            Gold
-        );
-    }
+        const float PanelY = ViewSize.Y - FooterHeight + 22.0f;
+        const float PanelWidth = ViewSize.X - OuterMargin * 2.0f;
+        const float Left = OuterMargin + 22.0f;
+        const float Split = OuterMargin + PanelWidth * 0.50f;
+        const float Right = Split + 22.0f;
+        const float ColumnWidth = PanelWidth * 0.50f - 44.0f;
+        const float FullWidth = PanelWidth - 44.0f;
 
-    if (!DeploymentTravelText.IsEmpty())
+        DrawPanel(OutDrawElements, BaseLayer + 3, AllottedGeometry,
+            FVector2D(OuterMargin, PanelY), FVector2D(PanelWidth, 252.0f),
+            FLinearColor(0.018f, 0.029f, 0.031f, 1.0f));
+        DrawPanel(OutDrawElements, BaseLayer + 4, AllottedGeometry,
+            FVector2D(OuterMargin, PanelY), FVector2D(6.0f, 182.0f), Gold);
+        DrawPanel(OutDrawElements, BaseLayer + 4, AllottedGeometry,
+            FVector2D(Split, PanelY + 18.0f), FVector2D(2.0f, 146.0f),
+            Muted.CopyWithNewOpacity(0.25f));
+        DrawPanel(OutDrawElements, BaseLayer + 4, AllottedGeometry,
+            FVector2D(OuterMargin, PanelY + 182.0f), FVector2D(PanelWidth, 70.0f),
+            FLinearColor(0.039f, 0.055f, 0.057f, 1.0f));
+
+        const auto Row = [&](float X, float Y, const FString& Text,
+            const FSlateFontInfo& Font, const FLinearColor& Color, float Width)
+        {
+            if (!Text.IsEmpty())
+            {
+                DrawLabel(OutDrawElements, BaseLayer + 6, AllottedGeometry,
+                    FVector2D(X, PanelY + Y), Text, Font, Color, Width);
+            }
+        };
+        if (bHasSelectedOperation && IsValid(WarSubsystem))
+        {
+            Row(Left, 16, DeploymentTitle, HeaderFont, Gold, ColumnWidth);
+            Row(Left, 54, DeploymentRoute, BodyFont, White, ColumnWidth);
+            Row(Left, 86, DeploymentTravelText, SmallFont, DeploymentTravelColor, ColumnWidth);
+            Row(Left, 114, DeploymentSupply, SmallFont, Muted, ColumnWidth);
+            Row(Left, 142, DeploymentPreviewText, SmallFont, Gold, ColumnWidth);
+
+            Row(Right, 16, NSLOCTEXT("BrokenHorizon", "MapReadinessHeader", "FIELD READINESS").ToString(),
+                HeaderFont, White, ColumnWidth);
+            Row(Right, 54, DeploymentReadinessText, SmallFont, DeploymentReadinessColor, ColumnWidth);
+            Row(Right, 86, DeploymentLoadoutText, SmallFont, DeploymentLoadoutColor, ColumnWidth);
+            Row(Right, 114, DeploymentFieldSquadText, SmallFont, DeploymentFieldSquadColor, ColumnWidth);
+        }
+        Row(Left, 190, FooterText, SmallFont, Gold, FullWidth);
+        Row(Left, 218, DeploymentActions, SmallFont, White, FullWidth);
+    }
+    else
     {
-        DrawLabel(
-            OutDrawElements,
-            BaseLayer + 6,
-            AllottedGeometry,
-            FVector2D(50.0f, ViewSize.Y - 124.0f),
-            DeploymentTravelText,
-            SmallFont,
-            DeploymentTravelColor
-        );
+        DrawLabel(OutDrawElements, BaseLayer + 6, AllottedGeometry,
+            FVector2D(50.0f, ViewSize.Y - 48.0f), FooterText, SmallFont, Muted);
     }
-
-    if (!DeploymentLoadoutText.IsEmpty())
-    {
-        DrawLabel(
-            OutDrawElements,
-            BaseLayer + 6,
-            AllottedGeometry,
-            FVector2D(50.0f, ViewSize.Y - 148.0f),
-            DeploymentLoadoutText,
-            SmallFont,
-            DeploymentLoadoutColor
-        );
-    }
-
-    if (!DeploymentFieldSquadText.IsEmpty())
-    {
-        DrawLabel(
-            OutDrawElements,
-            BaseLayer + 6,
-            AllottedGeometry,
-            FVector2D(50.0f, ViewSize.Y - 172.0f),
-            DeploymentFieldSquadText,
-            SmallFont,
-            DeploymentFieldSquadColor
-        );
-    }
-
-    if (!DeploymentReadinessText.IsEmpty())
-    {
-        DrawLabel(
-            OutDrawElements,
-            BaseLayer + 6,
-            AllottedGeometry,
-            FVector2D(50.0f, ViewSize.Y - 76.0f),
-            DeploymentReadinessText,
-            SmallFont,
-            DeploymentReadinessColor
-        );
-    }
-
-    DrawLabel(
-        OutDrawElements,
-        BaseLayer + 6,
-        AllottedGeometry,
-        FVector2D(50.0f, ViewSize.Y - 48.0f),
-        FooterText,
-        SmallFont,
-        Muted
-    );
-
     return BaseLayer + 6;
 }
 

@@ -1,0 +1,42 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "BHWarTypes.h"
+
+class ABHSectorAnchor;
+struct FBHWarOperationForcePackage;
+
+// A point-in-time lookup for deployment planning and initial activation only.
+// Restored operations use their saved variation and center.
+struct FBHOperationDestination
+{
+    ABHSectorAnchor* Anchor = nullptr;
+    FVector Center = FVector::ZeroVector;
+    FName Family;
+    FName Variation;
+    bool bAuthored = false;
+
+    bool IsWithinActivationRange(float DistanceCentimeters) const;
+};
+
+namespace BHOperationRoute
+{
+    FBHOperationDestination Resolve(
+        const UWorld* World,
+        FName SectorID,
+        EBHWarPriorityType Type,
+        int32 VariationIndex,
+        const FVector& PlayerLocation,
+        const FVector& PlayerForward);
+
+    FBHOperationDestination ResolveDeployment(
+        const UWorld* World,
+        FName SectorID,
+        EBHWarPriorityType Type,
+        int32 VariationIndex,
+        const FVector& PlayerLocation,
+        const FVector& PlayerForward);
+
+    void ApplyForceModifiers(FBHWarOperationForcePackage& Forces, int32 VariationIndex);
+    FText Label(EBHWarPriorityType Type, int32 VariationIndex);
+}
