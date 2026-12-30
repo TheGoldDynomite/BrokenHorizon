@@ -3,6 +3,22 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Windows playtest v0.0.2 on 2026-12-29
+
+The Win64 Development package built with UE 5.9.0 via
+`Tools/PackageDevelopment.ps1 -EngineRoot <UE_5.9> -ArchiveDirectory Packaged/Win64-Playtest-002`.
+The game target uses the installed UnrealGame build defaults so the shared
+test-folder setting matches. The project association and include order remain 5.8.
+
+The distribution ZIP contains the packaged Windows runtime, prerequisites and
+notices. Debug files and build manifests are excluded. All 41 extracted files
+matched their packaged hashes. In that extracted copy, the main menu rendered
+at 1280x720, the campaign world loaded, and Attack A retained operation identity
+after death and a grounded 50 m redeployment. The First Light packaged listen
+test completed four objectives for two local processes. A fresh client inherited
+completion and the consumed loot stayed absent. These are automated checks,
+with no separate-machine or human gameplay acceptance implied.
+
 ## GitHub release launcher on 2026-12-29
 
 The Windows GUI in `Scripts/BrokenHorizonLauncher/GuiLauncher` uses GitHub
