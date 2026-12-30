@@ -61,6 +61,34 @@ WBP_Objective, WBP_ObjectiveNotification, WBP_AmmoHud, WBP_CombatStatus,
 WBP_PauseMenu, WBP_Settings, and Content/BHAmmoHUDWidget. Blueprint property
 assignments and visual layout remain pending Editor/PIE evidence.
 
+### Title screen and solo travel
+
+`ABHMainMenuGameMode::BeginPlay` restores the hosted context before
+creating `UBHMainMenuWidget`. `BHFirstLightMenu.cpp` keeps the Blueprint
+button instances, puts them and the new solo action on a scaled canvas,
+and renders `SBHFirstLightBackdrop` behind them. The backdrop does not
+accept input. The saved turn, completed operations, merit and backup
+notice come from `UBHSaveSubsystem::GetSoloCampaignSummary`. An unavailable
+solo action puts initial focus on Settings. `UBHWarSubsystem::Tick`
+skips this game mode, including time against a convoy deadline.
+
+`UBHSessionSubsystem::PlaySoloCampaign` rechecks the action before
+switching saves. `SelectSoloCampaign` accepts only the standalone main
+menu, resolves First Light from the configured gameplay maps and resets
+runtime state with war autosave suppressed. A new campaign opens the
+map directly. Continue prepares the checkpoint and waits for its request
+to finish applying in the expected world. Neither path creates an
+online session. Controls stay disabled during travel.
+
+The game instance keeps the solo selection through map travel, saving
+and death. `CampaignSlot` resolves both primary and backup from that
+selection. `IsCompatibleCampaignSlot` applies the same map checks
+when selecting a checkpoint, writing it or moving the previous primary
+to the backup. A world-map file cannot replace a good solo backup
+during recovery. `ABHCharacter::ReturnToMainMenu` requires a successful save
+before leaving. `EnterMainMenu` clears runtime state and bootstraps the
+original hosted campaign. It never deletes either profile.
+
 ### Interaction, doors, and keycards
 
 UBHInteractable/IBHInteractable is the polymorphic contract. The prompt path

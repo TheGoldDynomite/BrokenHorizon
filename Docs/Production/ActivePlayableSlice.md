@@ -9,6 +9,24 @@ package the game unless the user explicitly asks. Compile the Editor target
 only when changes require it. Existing release-only packaging gates remain
 unproven and deferred; Editor evidence does not satisfy those gates.
 
+## Launch First Light from the title screen
+
+Open `/Game/BrokenHorizon/Maps/L_MainMenu` and choose **Play > Standalone
+Game** in the Unreal Editor. In the game this is the default map. No
+Blueprint, asset or input changes are required.
+
+1. Choose **Start Solo** or press **Enter**. In the field, press **M**
+   to open Strategic Command. With **Attack Korona Crossroads** and
+   **Route A** selected, press **Enter** to deploy with two followers.
+2. Press **Esc** and select **Return to Command**. The game must save
+   before leaving. Check the turn, operations and merit on the title.
+3. Reopen the game and choose **Continue Solo**. Check the order,
+   ammunition, squad, keycard and location. The multiplayer controls
+   use separate saves. Do not select **Host New Campaign** to continue.
+4. A backup notice means the primary could not be loaded. If neither
+   file can be used, the solo action is disabled and both files stay
+   in place. Hosting a game cannot clear them.
+
 ## Player outcome and scope
 
 Complete the first loop in Broken_Horizon_1.0_Roadmap.md: resistance-base

@@ -43,6 +43,9 @@ protected:
     virtual void NativeDestruct() override;
 
     UFUNCTION()
+    void HandleSoloClicked();
+
+    UFUNCTION()
     void HandleNewGameClicked();
 
     UFUNCTION()
@@ -68,6 +71,9 @@ protected:
 
     UFUNCTION(BlueprintImplementableEvent, Category = "Main Menu")
     void OnMenuActionFailed(const FText& ErrorMessage);
+
+    UPROPERTY(Transient)
+    TObjectPtr<UButton> SoloCampaignButton;
 
     UPROPERTY(meta = (BindWidgetOptional))
     TObjectPtr<UButton> NewGameButton;
@@ -98,6 +104,20 @@ private:
     void FocusControl(UWidget* Control, const TCHAR* ControlName);
 
     void EnsureMultiplayerMenuControls();
+    void BuildCampaignMenu();
+    void RefreshSoloEntry();
+
+    bool bSoloContinue = false;
+    bool bMenuBusy = false;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UTextBlock> SoloCaption;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UTextBlock> SoloHeading;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UTextBlock> SoloDetails;
 
     void ReportSessionActionStartFailure(
         UBHSessionSubsystem* SessionSubsystem,

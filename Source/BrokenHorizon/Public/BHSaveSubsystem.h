@@ -17,6 +17,17 @@ class FSubsystemCollectionBase;
 enum class EBHLoadProgressResult : uint8 { Applied, Failed, TimedOut, Cancelled };
 DECLARE_DELEGATE_FourParams(FBHLoadProgressCompletion, FGuid, EBHLoadProgressResult, FName, UWorld*);
 
+struct FBHSoloCampaignSummary
+{
+    bool bExists = false;
+    bool bAvailable = false;
+    bool bFromBackup = false;
+    bool bVictory = false;
+    int32 Turn = 0;
+    int32 Operations = 0;
+    int32 Merit = 0;
+};
+
 struct FBHPendingSurrenderEnemyState
 {
     FName SectorID = NAME_None;
@@ -55,10 +66,15 @@ public:
 
     bool SaveProgressForCharacter(ABHCharacter* Character);
 
+    FBHSoloCampaignSummary GetSoloCampaignSummary() const;
+    bool IsSoloCampaign() const { return bSoloCampaign; }
+    void EnterMainMenu();
+
 #if WITH_DEV_AUTOMATION_TESTS
     // Inspect the isolated primary checkpoint with its normal integrity
     // checks. Never silently recover from the backup during a disk assertion.
-    static UBHSaveGame* ReadPrimaryForTest();
+    static UBHSaveGame* ReadPrimaryForTest(bool bSolo = false);
+    static UBHSaveGame* ReadSoloBackupForTest();
 #endif
 
     bool SavePlayerResources();
@@ -111,17 +127,25 @@ public:
 private:
     static const FString SaveSlotName;
     static const FString BackupSaveSlotName;
-    static FString GetActiveSaveSlotName();
-    static FString GetActiveBackupSaveSlotName();
+    friend class UBHSessionSubsystem;
+    bool SelectSoloCampaign(bool bContinue, FString& OutPackage);
+    void RestoreCampaignBootstrap();
+    void ResetCampaignState(UWorld* World);
+    bool bSoloCampaign = false;
+    static FString CampaignSlot(bool bSolo, bool bBackup);
+    FString GetActiveSaveSlotName() const { return CampaignSlot(bSoloCampaign, false); }
+    FString GetActiveBackupSaveSlotName() const { return CampaignSlot(bSoloCampaign, true); }
     static constexpr int32 SaveUserIndex = 0;
 
     bool IsClientCampaignWorld(const UWorld* World) const;
 
     ABHCharacter* FindPlayerCharacter(UWorld* World) const;
 
-    UBHSaveGame* LoadBestSaveGame(
-        bool* bOutUsedBackup = nullptr
-    ) const;
+    UBHSaveGame* LoadBestSaveGame(bool* bOutUsedBackup = nullptr) const
+    {
+        return LoadCampaignSlots(bSoloCampaign, bOutUsedBackup);
+    }
+    UBHSaveGame* LoadCampaignSlots(bool bSolo, bool* bOutUsedBackup) const;
 
     bool SavePrimaryWithBackup(UBHSaveGame* SaveData) const;
 

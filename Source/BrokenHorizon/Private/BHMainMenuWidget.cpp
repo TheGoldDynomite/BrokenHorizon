@@ -219,6 +219,7 @@ void UBHMainMenuWidget::NativeConstruct()
     }
 
     BHUIStyle::Apply(*this, EBHUIStyleContext::Menu);
+    BuildCampaignMenu();
 
     if (IsValid(NewGameButton))
     {
@@ -272,8 +273,11 @@ void UBHMainMenuWidget::NativeConstruct()
             SessionSubsystem->GetSessionStatusMessage()
         );
     }
-
-    RefreshContinueState();
+    else
+    {
+        RefreshSoloEntry();
+        RefreshContinueState();
+    }
 }
 
 void UBHMainMenuWidget::NativeDestruct()
@@ -314,6 +318,12 @@ void UBHMainMenuWidget::FocusControl(
 
 void UBHMainMenuWidget::FocusInitialControl()
 {
+    if (IsValid(SoloCampaignButton))
+    {
+        if (SoloCampaignButton->GetIsEnabled()) { FocusControl(SoloCampaignButton, TEXT("solo")); }
+        else { FocusControl(SettingsButton, TEXT("settings")); }
+        return;
+    }
     const TPair<UButton*, const TCHAR*> Candidates[] = {
         {NewGameButton, TEXT("new_campaign")},
         {ContinueButton, TEXT("continue")},
@@ -346,21 +356,39 @@ void UBHMainMenuWidget::RefreshContinueState()
     {
         ContinueButton->SetIsEnabled(
             IsValid(SaveSubsystem) &&
-            SaveSubsystem->HasValidSaveGame() &&
+            !bMenuBusy && !SaveSubsystem->IsSoloCampaign() && SaveSubsystem->HasValidSaveGame() &&
             (!IsValid(SessionSubsystem) ||
                 !SessionSubsystem->IsSessionActionPending())
         );
     }
 }
 
+void UBHMainMenuWidget::HandleSoloClicked()
+{
+    auto* Session = GetSessionSubsystem();
+    if (bMenuBusy || !IsValid(Session) || !IsValid(SoloCampaignButton) ||
+        !SoloCampaignButton->GetIsEnabled() || Session->IsSessionActionPending()) { return; }
+    if (!Session->PlaySoloCampaign(bSoloContinue))
+    {
+        RefreshSoloEntry();
+        if (IsValid(SoloDetails))
+        {
+            SoloDetails->SetText(NSLOCTEXT("BrokenHorizon", "SoloOpenRejected",
+                "Solo campaign could not open. Your checkpoint was left intact."));
+        }
+        FocusInitialControl();
+    }
+}
+
 void UBHMainMenuWidget::HandleNewGameClicked()
 {
+    if (bMenuBusy) { return; }
     UGameInstance* GameInstance = GetGameInstance();
     UBHSaveSubsystem* SaveSubsystem = GameInstance
         ? GameInstance->GetSubsystem<UBHSaveSubsystem>()
         : nullptr;
 
-    if (IsValid(SaveSubsystem) &&
+    if (!IsValid(SaveSubsystem) || SaveSubsystem->IsSoloCampaign() ||
         !SaveSubsystem->DeleteSaveGame())
     {
         OnMenuActionFailed(
@@ -392,6 +420,7 @@ void UBHMainMenuWidget::HandleNewGameClicked()
 
 void UBHMainMenuWidget::HandleContinueClicked()
 {
+    if (bMenuBusy) { return; }
     UGameInstance* GameInstance = GetGameInstance();
     UBHSaveSubsystem* SaveSubsystem = GameInstance
         ? GameInstance->GetSubsystem<UBHSaveSubsystem>()
@@ -400,7 +429,7 @@ void UBHMainMenuWidget::HandleContinueClicked()
     UBHSessionSubsystem* SessionSubsystem =
         GetSessionSubsystem();
 
-    if (!IsValid(SaveSubsystem) ||
+    if (!IsValid(SaveSubsystem) || SaveSubsystem->IsSoloCampaign() ||
         !SaveSubsystem->HasValidSaveGame() ||
         !IsValid(SessionSubsystem) ||
         !SessionSubsystem->HostCampaign(true))
@@ -419,6 +448,7 @@ void UBHMainMenuWidget::HandleContinueClicked()
 
 void UBHMainMenuWidget::HandleJoinCampaignClicked()
 {
+    if (bMenuBusy) { return; }
     UBHSessionSubsystem* SessionSubsystem =
         GetSessionSubsystem();
 
@@ -486,6 +516,7 @@ void UBHMainMenuWidget::HandleSettingsClosed()
 {
     SettingsWidget = nullptr;
     SetVisibility(ESlateVisibility::Visible);
+    RefreshSoloEntry();
     RefreshContinueState();
     FocusControl(SettingsButton, TEXT("settings"));
 }
@@ -501,6 +532,13 @@ void UBHMainMenuWidget::HandleSessionStateChanged(
         State == EBHSessionState::Joining ||
         State == EBHSessionState::Traveling ||
         State == EBHSessionState::Leaving;
+
+    bMenuBusy = bActionPending;
+    if (IsValid(SoloCampaignButton))
+    {
+        if (bActionPending) { SoloCampaignButton->SetIsEnabled(false); }
+        else { RefreshSoloEntry(); }
+    }
 
     if (IsValid(NewGameButton))
     {
@@ -519,9 +557,25 @@ void UBHMainMenuWidget::HandleSessionStateChanged(
 
     if (IsValid(SessionStatusText))
     {
-        SessionStatusText->SetText(
-            BuildSessionStatusText(State, Message)
-        );
+        const auto* Session = GetSessionSubsystem();
+        const bool bSolo = IsValid(Session) && Session->IsSoloCampaignStatus();
+        const bool bShowStatus = !IsValid(SoloDetails) || State != EBHSessionState::Idle;
+        if (IsValid(SoloDetails))
+        {
+            SoloDetails->SetVisibility(bShowStatus ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+        }
+        if (IsValid(SoloCaption))
+        {
+            SoloCaption->SetText(bShowStatus && !bSolo
+                ? NSLOCTEXT("BrokenHorizon", "SessionCaption", "SESSION STATUS")
+                : NSLOCTEXT("BrokenHorizon", "CampaignCaption", "SOLO CAMPAIGN"));
+        }
+        if (IsValid(SoloHeading))
+        {
+            SoloHeading->SetVisibility(bShowStatus ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+        }
+        SessionStatusText->SetVisibility(bShowStatus ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+        SessionStatusText->SetText(bSolo ? Message : BuildSessionStatusText(State, Message));
         SessionStatusText->SetColorAndOpacity(
             GetSessionStatusColor(State)
         );

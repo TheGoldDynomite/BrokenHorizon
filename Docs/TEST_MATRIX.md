@@ -1,5 +1,41 @@
 # Broken Horizon - Test Matrix
 
+## Solo campaign from the main menu
+
+Run `Tools/TestSoloCampaign.ps1` with the installed engine override.
+The default New case starts on `L_MainMenu`, exercises the actual focused
+button with Enter, opens Strategic Command with M, deploys the squad at
+Korona, saves via Return to Command and continues in the same process.
+The first menu and the return each receive a full simulation interval
+plus one second. Neither the turn nor the accumulated time may change.
+
+    .\Tools\TestSoloCampaign.ps1 -Case New
+    .\Tools\TestSoloCampaign.ps1 -Case Resume -SoloSource Solo_<new>
+    .\Tools\TestSoloCampaign.ps1 -Case Backup -SoloSource Solo_<new>
+    .\Tools\TestSoloCampaign.ps1 -Case WrongMap -SoloSource Solo_<new>
+    .\Tools\TestSoloCampaign.ps1 -Case Invalid
+    .\Tools\TestSoloCampaign.ps1 -Case Debrief -SoloSource Deployment_<first-report>
+    .\Tools\TestSoloCampaign.ps1 -Case Victory -SoloSource Defense_<final-report>
+
+Replace each placeholder with the profile's 32 hexadecimal digits.
+Use the primary produced by `TestAttackDeployment.ps1 -ThroughDebrief`
+for the first report and the North Pass profile containing `Victory.png`
+for the final report. Add `-HostedSource Defense_<guid>` to supply a
+different existing campaign or adjust `-Width` and `-Height` to check
+another display. Add `-EngineRoot` if the associated engine is absent.
+
+Every launch uses a fresh `Saved/TestUsers/Solo_<guid>` directory and a
+matching slot suffix. Supply only test profile IDs. The script copies
+a primary, never changes a source profile and checks both hosted files
+by hash or by continued absence. Backup and WrongMap must repair the
+primary without changing the valid backup bytes. Each menu checks
+the center of every enabled button against the Slate hit-test grid.
+Invalid must preserve both bad files and focus Settings. The native
+probe compares checkpoint and live squad IDs, health, loadout, operation,
+sector supply and progression. Resuming an order must never purchase it
+a second time. See the PNGs in the profile and
+`Saved/Logs/Codex/Solo_<guid>.log` for travel and checkpoint events.
+
 ## Deployment briefing and operation routes
 
     .\Tools\RunTests.ps1 -TestFilter BrokenHorizon.Missions.OperationVariation

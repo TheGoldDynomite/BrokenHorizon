@@ -59,6 +59,21 @@
   `-FromRadio` to test death at the held post and a fresh restart
   at the insertion before walking back to the radio.
   See `Docs/TEST_MATRIX.md` for engine selection, isolation and pass criteria.
+- `Tools/TestSoloCampaign.ps1` drives the real title screen, deploys at
+  Korona, returns to command and continues from the checkpoint. Use
+  `-Case Resume -SoloSource Solo_<guid>` to reopen in a new process.
+  `-Case Backup` takes the same source and tests backup recovery.
+  `-Case WrongMap` checks that a world-map primary cannot replace
+  the only valid solo backup during that recovery.
+  `-Case Invalid` tests two unreadable files. Supply `-HostedSource`
+  with any case to protect an existing hosted campaign during the run.
+  Use `-Case Debrief -SoloSource Deployment_<guid>` to open the first
+  Korona report and pay for its defense. Use `-Case Victory -SoloSource
+  Defense_<guid>` to acknowledge the final unreviewed North Pass report.
+  Sources must be isolated `Solo_<guid>`, `Deployment_<guid>` or
+  `Defense_<guid>` profiles. Each launch gets its own user and save slots.
+  Optional `-Width` and `-Height` default to 1280 by 720. The standard
+  `-EngineRoot` and `-ProjectRoot` overrides apply.
 - Git change review with whitespace/conflict-marker checks, generated-output protection, and JSON summaries.
 - Full validation gate and JSON summaries.
 - Development packaging command.

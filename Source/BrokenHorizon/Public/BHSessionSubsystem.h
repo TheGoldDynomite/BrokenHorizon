@@ -48,6 +48,13 @@ public:
 
     virtual void Deinitialize() override;
 
+    bool PlaySoloCampaign(bool bContinue);
+    bool IsOpeningSoloCampaign() const;
+    bool IsSoloCampaignStatus() const
+    {
+        return IsOpeningSoloCampaign() || (SessionState == EBHSessionState::Error && bSoloLaunchFailed);
+    }
+
     UFUNCTION(
         BlueprintCallable,
         Category = "Broken Horizon|Multiplayer"
@@ -132,6 +139,7 @@ private:
     );
     void HandlePostLoadMap(UWorld* LoadedWorld);
     void HandleContinueLoadComplete(FGuid RequestID, EBHLoadProgressResult Result, FName Reason, UWorld* AppliedWorld);
+    void HandleSoloLoadComplete(FGuid RequestID, EBHLoadProgressResult Result, FName Reason, UWorld* AppliedWorld);
     void CancelPendingContinue();
     void ReturnToMenuAfterContinueFailure();
     FGuid PendingContinueRequestID;
@@ -184,6 +192,7 @@ private:
 #endif
 
     TWeakObjectPtr<UEngine> BoundTravelEngine;
+    bool bSoloLaunchFailed = false;
     TWeakObjectPtr<UWorld> PendingTravelOrigin;
     FString PendingTravelPackage;
     ENetMode PendingTravelMode = NM_Standalone;

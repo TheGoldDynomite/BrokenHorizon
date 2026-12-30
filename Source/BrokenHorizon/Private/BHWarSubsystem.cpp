@@ -1,6 +1,7 @@
 #include "BHWarSubsystem.h"
 
 #include "Algo/Unique.h"
+#include "BHMainMenuGameMode.h"
 #include "BHMissionData.h"
 #include "BHFieldFortification.h"
 #include "BHWarGameState.h"
@@ -263,8 +264,11 @@ void UBHWarSubsystem::Tick(float DeltaTime)
 {
     const UWorld* World = GetWorld();
 
+    // A hosted campaign can be present in memory while the player is
+    // choosing a save. Neither its turns nor its convoy clock run here.
     if (!IsValid(World) ||
         !World->IsGameWorld() ||
+        World->GetAuthGameMode<ABHMainMenuGameMode>() ||
         UGameplayStatics::IsGamePaused(World))
     {
         return;

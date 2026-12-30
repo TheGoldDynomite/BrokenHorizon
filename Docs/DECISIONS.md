@@ -237,3 +237,20 @@ medical stock, ammunition, squad state and the paid order. Save after
 a successful insertion and tell the player if the write fails. Keep
 the original compound, campaign restart and network paths unchanged.
 No save schema change is required.
+
+## D-021 - Enter First Light from the main menu
+
+Accepted on 2026-12-30. A title-screen campaign action previously
+hosted a network game on the world map. Give solo players one action
+that starts First Light or continues the existing solo checkpoint.
+
+Keep `BrokenHorizon_Checkpoint` and its backup for existing hosted
+and direct-map games. Use `BrokenHorizon_Solo` and
+`BrokenHorizon_Solo_Backup` for title-launched standalone play.
+Never infer that an old direct-map save belongs to a solo player.
+Missing or invalid data after a Continue selection must never fall
+through to a new game. A valid backup is offered for recovery and
+two unreadable files disable the action. There is no destructive
+restart on this button. Pause campaign time on the title screen
+and only report a successful resume once the save has been applied.
+Keep the existing schema and the hosted session flow.

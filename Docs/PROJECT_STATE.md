@@ -3,6 +3,88 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Solo entry and restart on 2026-12-30
+
+The default `L_MainMenu` now offers **Start Solo** or **Continue
+Solo** for First Light. Enter activates it. Press M in the field
+to open Strategic Command. Use Return to Command on the pause
+menu to save and return. See `Docs/Production/ActivePlayableSlice.md`
+for the manual route. The existing five menu buttons are preserved
+in a scaled native layout. No asset or engine association changed.
+
+Solo uses its own primary and backup. There is no automatic conversion
+of hosted or direct-map slots. A valid backup is identified before
+Continue. If both files fail validation, solo is disabled, focus goes
+to Settings and neither file is replaced. The main menu previously
+advanced a turn while idle in `Solo_38a502ce849543d4b6b296674cb18335`.
+The title game mode now freezes simulation and convoy time.
+
+In `Deployment_29a32ba25f25483c99aa42cd3d04791f` the squad breached the
+security door, cleared three waves with nine hostile casualties and
+returned both soldiers to the shelter. In a new process, the solo
+title action reloaded the report in `Solo_3e49d1a4ae304879b25e5fd2c0a9eb57`.
+Enter opened Strategic Command and deployed Korona defense with
+100 merit, both original soldiers, 82.88 health, 21/42 rounds and
+the red keycard. Western FOB went from 70 to 60 supply once.
+
+In `Solo_c3faa948870943cfa7dd4dfbb0becf98`, a new campaign started
+at zero while the hosted campaign was on turn eight. The squad
+deployed at Korona and continued on the same order after returning
+to the menu. Hosted turn eight and accumulator 64.329 were restored.
+Neither hosted file changed. `Solo_34c914d8ee644bd1b00d49a4d4573a30`
+reopened the 600-merit North Pass insertion with both allies, the
+red keycard and 20/121 rounds. `Solo_1316f25d4149496490ae6d111276fcfa`
+restored the completed shelter with 700 merit.
+
+`Solo_3bb221c8f15e46ccbe5c47d1c2e031ee` loaded the 692-merit campaign
+from its backup. `Solo_7b06533081be43c39181c641ca088d55` then resumed
+from the repaired primary alone. `Solo_5ea6f3bd88154a5d82fd713498e3b350`
+preserved both invalid files. Rendered checks included 1024x768,
+1280x720, 1920x1080 and 1680x720. Profiles, screenshots and logs
+are local evidence under `Saved/TestUsers` and `Saved/Logs/Codex`.
+
+A fresh process in `Solo_09facc397fac4f778fb525a1d336a9a0`
+loaded the defense from the solo primary with the same operation,
+supplies, squad and loadout. `Solo_4edcf783b3304a7cb3d0b2138d2957fc`
+opened the seventh report through Continue Solo and acknowledged it
+on the final map. North Pass remained in the after-action record and
+there was no further assignment. An earlier check had incorrectly
+required the completed assignment to remain active.
+
+`Tools/TestSoloCampaign.ps1 -Case WrongMap` reproduced a rotation bug
+in `Solo_8895ee3125b0458ea8ad19e4e5548ad0`. Reading a valid First
+Light backup correctly skipped a hosted-map primary. Healing then
+copied that incompatible primary over the backup. With the same
+compatibility check for reads and rotation,
+`Solo_a26ea8b3665641acb0cec49e85b74d46` healed the primary,
+retained the 29,275 original backup bytes and reopened the paid
+Korona defense without buying it again.
+
+Two local recovery fixtures passed under `Saved/Automation`. The
+scripts use the UE 5.8 installation from `Config/ProjectManifest.json`.
+For this run their in-memory copies used the verified checkout root
+and installed UE 5.9 instead. No manifest or script change was made.
+`Scripts/Test-BrokenHorizonContinueRecovery.ps1` run
+`20261230-115119-187eee95` injected a real validation failure,
+preserved both hosted files and retried into turn 37 at
+`UnlockSecurityDoor` with 73 health and 17/91 rounds.
+`Scripts/Test-BrokenHorizonSessionRecovery.ps1` run
+`20261230-114038-c655e238` checked empty search, rejected host
+travel, host retry, LAN join, disconnect and rejoin to a replacement
+host in the same client process. The two fixtures used NullRHI.
+
+On UE 5.9.0, `BuildEditor.ps1`, `TestSoloCampaign.ps1` (all seven
+cases) and `Validate.ps1 -RequireTests` passed. The automation report
+`AutomationReport-20261230-115135` has 176 passes including nine with
+the existing warnings, no failures and no skips. Attack/defense,
+assignment, ballistics, tactical AI and UI polish validators passed.
+Menu testing used rendered standalone sessions. Slate delivered
+keyboard input and checked each enabled button's hit area. Hardware
+mouse clicks, manual PIE and network combat remain unverified.
+The early Korona route still has a black sky, engine grid materials
+and bright ground. The next step is to reuse the existing First Light
+scene treatment on that route.
+
 ## Saved solo recovery on 2026-12-30
 
 `ABHCharacter::RespawnAfterDeath` now keeps worn armor and remaining
@@ -45,9 +127,8 @@ PIE and network play remain unverified.
 5.9.0. `AutomationReport-20261230-111349` recorded 176 passes,
 the same nine warnings by test case and no failures or skips.
 Attack/defense, assignment, ballistics and tactical AI checks passed.
-The remaining access gap is the title screen. Its campaign buttons
-currently host a network game on the world map. These solo checks
-opened First Light directly.
+These recovery checks opened First Light directly. The title screen
+entry is verified in the later work above.
 
 ## Returning the squad to Korona on 2026-12-30
 

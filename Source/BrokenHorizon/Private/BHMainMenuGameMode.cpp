@@ -1,6 +1,7 @@
 #include "BHMainMenuGameMode.h"
 
 #include "BHMainMenuWidget.h"
+#include "BHSaveSubsystem.h"
 #include "BHUserSettingsSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "GameFramework/PlayerController.h"
@@ -27,6 +28,10 @@ void ABHMainMenuGameMode::BeginPlay()
 
     if (UGameInstance* GameInstance = GetGameInstance())
     {
+        if (auto* Save = GameInstance->GetSubsystem<UBHSaveSubsystem>())
+        {
+            Save->EnterMainMenu();
+        }
         if (UBHUserSettingsSubsystem* SettingsSubsystem =
             GameInstance->GetSubsystem<UBHUserSettingsSubsystem>())
         {

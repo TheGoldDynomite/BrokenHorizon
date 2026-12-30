@@ -167,6 +167,72 @@ void UBHSessionSubsystem::HandleNetworkFailure(UWorld* World, UNetDriver* NetDri
     FailSessionAction(NSLOCTEXT("BrokenHorizon", "SessionNetworkFailure", "Campaign connection failed. Please try again."));
 }
 
+bool UBHSessionSubsystem::IsOpeningSoloCampaign() const
+{
+    return SessionState == EBHSessionState::Traveling && PendingTravelMode == NM_Standalone &&
+        !PendingTravelPackage.IsEmpty();
+}
+
+bool UBHSessionSubsystem::PlaySoloCampaign(bool bContinue)
+{
+    auto* Game = GetGameInstance();
+    auto* Save = IsValid(Game) ? Game->GetSubsystem<UBHSaveSubsystem>() : nullptr;
+    UWorld* World = IsValid(Game) ? Game->GetWorld() : nullptr;
+    if (!IsValid(Save) || !IsCurrentSessionWorld(World) || IsSessionActionPending() ||
+        SessionState == EBHSessionState::InSession || PendingContinueRequestID.IsValid()) { return false; }
+
+    FString Package;
+    if (!Save->SelectSoloCampaign(bContinue, Package)) { return false; }
+
+    // A standalone launch never creates, advertises or joins a session.
+    if (bContinue)
+    {
+        const FGuid Request = FGuid::NewGuid();
+        if (!Save->PrepareLoadProgress(Request,
+            FBHLoadProgressCompletion::CreateUObject(this, &UBHSessionSubsystem::HandleSoloLoadComplete)))
+        {
+            Save->EnterMainMenu();
+            return false;
+        }
+        PendingContinueRequestID = Request;
+    }
+    TrackPendingTravel(World, NM_Standalone, Package);
+    SetSessionState(EBHSessionState::Traveling, bContinue
+        ? NSLOCTEXT("BrokenHorizon", "SoloLoading", "Restoring your solo checkpoint...")
+        : NSLOCTEXT("BrokenHorizon", "SoloStarting", "Starting First Light..."));
+    UE_LOG(LogTemp, Display, TEXT("BH_SOLO_TRAVEL continue=%d map=%s"), bContinue, *Package);
+    if (!bContinue)
+    {
+        UGameplayStatics::OpenLevel(World, FName(*Package));
+        return true;
+    }
+    if (Save->StartPreparedLoad(PendingContinueRequestID)) { return true; }
+    if (PendingContinueRequestID.IsValid())
+    {
+        FailSessionAction(NSLOCTEXT("BrokenHorizon", "SoloStartFailed", "Could not open the solo checkpoint."));
+    }
+    return false;
+}
+
+void UBHSessionSubsystem::HandleSoloLoadComplete(
+    FGuid RequestID, EBHLoadProgressResult Result, FName Reason, UWorld* AppliedWorld)
+{
+    if (!RequestID.IsValid() || PendingContinueRequestID != RequestID) { return; }
+    PendingContinueRequestID.Invalidate();
+    if (Result == EBHLoadProgressResult::Applied && IsOpeningSoloCampaign() &&
+        IsCurrentSessionWorld(AppliedWorld) && AppliedWorld->GetNetMode() == NM_Standalone &&
+        UWorld::RemovePIEPrefix(AppliedWorld->GetOutermost()->GetName()) == PendingTravelPackage)
+    {
+        ClearPendingTravel();
+        SetSessionState(EBHSessionState::Idle, FText::GetEmpty());
+        UE_LOG(LogTemp, Display, TEXT("BH_SOLO_READY continue=1 world=%s"), *GetNameSafe(AppliedWorld));
+        return;
+    }
+    UE_LOG(LogTemp, Warning, TEXT("BH_SOLO_LOAD_FAILED reason=%s"), *Reason.ToString());
+    FailSessionAction(NSLOCTEXT("BrokenHorizon", "SoloLoadFailed", "Solo checkpoint could not be restored. Your save is protected."));
+    ReturnToMenuAfterContinueFailure();
+}
+
 bool UBHSessionSubsystem::HostCampaign(
     bool bContinueCampaign,
     int32 MaximumPlayers,
@@ -626,13 +692,19 @@ void UBHSessionSubsystem::SetSessionState(
 void UBHSessionSubsystem::FailSessionAction(const FText& Message)
 {
     const bool bFailedContinue = PendingContinueRequestID.IsValid();
+    const bool bSolo = IsOpeningSoloCampaign();
     CancelPendingContinue();
+    if (bSolo && IsValid(GetGameInstance()))
+    {
+        if (auto* Save = GetGameInstance()->GetSubsystem<UBHSaveSubsystem>()) { Save->EnterMainMenu(); }
+    }
     ClearSessionDelegates();
     SessionSearch.Reset();
     PendingAction = EPendingAction::None;
     bPendingContinueCampaign = false;
     bLoadContinueAfterListenTravel = false;
     ClearPendingTravel();
+    bSoloLaunchFailed = bSolo;
     SetSessionState(EBHSessionState::Error, Message);
     UE_LOG(
         LogTemp,
@@ -1029,6 +1101,17 @@ void UBHSessionSubsystem::HandleContinueLoadComplete(FGuid RequestID, EBHLoadPro
 void UBHSessionSubsystem::HandlePostLoadMap(UWorld* LoadedWorld)
 {
     if (IsCurrentSessionWorld(LoadedWorld)) { bContinueFailureMenuTravelPending = false; }
+    if (IsOpeningSoloCampaign() && IsCurrentSessionWorld(LoadedWorld) &&
+        LoadedWorld->GetNetMode() == NM_Standalone && LoadedWorld != PendingTravelOrigin.Get() &&
+        UWorld::RemovePIEPrefix(LoadedWorld->GetOutermost()->GetName()) == PendingTravelPackage)
+    {
+        // Continuing finishes only after ApplySaveData has restored the player.
+        if (PendingContinueRequestID.IsValid()) { return; }
+        ClearPendingTravel();
+        SetSessionState(EBHSessionState::Idle, FText::GetEmpty());
+        UE_LOG(LogTemp, Display, TEXT("BH_SOLO_READY continue=0 world=%s"), *GetNameSafe(LoadedWorld));
+        return;
+    }
     if (SessionState != EBHSessionState::Traveling || !IsCurrentSessionWorld(LoadedWorld) ||
         PendingTravelMode == NM_Standalone || LoadedWorld->GetNetMode() != PendingTravelMode ||
         PendingTravelOrigin.Get() == LoadedWorld ||
