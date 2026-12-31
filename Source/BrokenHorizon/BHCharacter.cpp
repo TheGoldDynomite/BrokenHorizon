@@ -109,7 +109,7 @@ void AttachInteractionPrompt(UBHInteractionPromptWidget& Prompt)
     Prompt.SetAlignmentInViewport(FVector2D(0.5f, 0.5f));
     Prompt.SetPositionInViewport(FVector2D::ZeroVector, false);
     Prompt.SetDesiredSizeInViewport(FVector2D(760.0f, 96.0f));
-    Prompt.SetAnchorsInViewport(FAnchors(0.5f, bFirstLight ? 0.60f : 0.42f));
+    Prompt.SetAnchorsInViewport(FAnchors(0.5f, bFirstLight ? 0.655f : 0.42f));
     Prompt.AddToViewport(60);
     Prompt.SetVisibility(ESlateVisibility::Collapsed);
 }
@@ -7428,10 +7428,13 @@ void ABHCharacter::UpdateInteractionPrompt()
         ))
     {
         const ABHDoor* Door = Cast<ABHDoor>(HitActor);
-        // Defer routine hints between shots without changing the target or blocking interaction.
-        if (((Door && Door->IsOpen()) || HitActor->IsA<ABHFieldTransport>() || HitActor->IsA<ABHCheckpoint>()) &&
-            IsValid(WeaponComponent) && WeaponComponent->HasFiredWithin(0.4f) &&
-            IsFirstLightPromptWorld(GetWorld()))
+        // Preserve casualty and breach warnings. Routine supply hints can
+        // wait until the player lowers their sights or stops firing.
+        const auto* Supply = Cast<ABHSupplyBase>(HitActor);
+        const bool bRoutine = (Door && Door->IsOpen()) || Supply ||
+            HitActor->IsA<ABHFieldTransport>() || HitActor->IsA<ABHCheckpoint>();
+        if (bRoutine && IsValid(WeaponComponent) && IsFirstLightPromptWorld(GetWorld()) &&
+            (WeaponComponent->HasFiredWithin(0.4f) || (Supply && WeaponComponent->IsAiming())))
         {
             InteractionPromptWidget->ClearInteractionText();
             return;
@@ -7449,6 +7452,15 @@ void ABHCharacter::UpdateInteractionPrompt()
             ? NSLOCTEXT("BrokenHorizon", "KeycardOpenDoorPrompt",
                 "Press [F] to use keycard")
             : IBHInteractable::Execute_GetInteractionText(HitActor);
+
+        if (Supply && Supply->ActorHasTag(TEXT("BH_FL_DropTarget")) && !PromptText.IsEmpty())
+        {
+            const bool bHold = IsValid(UserSettings) && UserSettings->IsHoldInteractionEnabled();
+            ApplyInteractionPrompt(ResolveInputPrompts(FText::Format(bHold
+                ? NSLOCTEXT("BrokenHorizon", "HoldForFieldDrop", "Hold [F]  {0}")
+                : NSLOCTEXT("BrokenHorizon", "TakeFieldDrop", "[F]  {0}"), PromptText)));
+            return;
+        }
 
         ApplyInteractionPrompt(
             ResolveInputPrompts(PromptText)
@@ -8178,9 +8190,21 @@ bool ABHCharacter::ResolveInteractionTarget(
 
     const FVector TraceStart =
         FirstPersonCamera->GetComponentLocation();
-    const FVector TraceEnd =
-        TraceStart +
-        (FirstPersonCamera->GetForwardVector() * InteractionDistance);
+    // UpdateLean resets the camera's pitch before the prompt tick. Use
+    // control rotation on both peers so a downward glance matches a pickup.
+    const FVector TraceDirection = IsPlayerControlled() && IsFirstLightPromptWorld(GetWorld())
+        ? GetControlRotation().Vector()
+        : FirstPersonCamera->GetForwardVector();
+    const FVector TraceEnd = TraceStart + TraceDirection * InteractionDistance;
+
+    // Keep the broad door and aid fallback. A small drop at the player's
+    // feet should only attract focus when they actually look towards it.
+    const auto InFocus = [&TraceStart, &TraceDirection](const AActor* Candidate)
+    {
+        if (!Candidate->ActorHasTag(TEXT("BH_FL_DropTarget"))) { return true; }
+        const FVector Center = Candidate->GetActorLocation() + FVector(0, 0, 6.5);
+        return FVector::DotProduct(TraceDirection, (Center - TraceStart).GetSafeNormal()) >= 0.99;
+    };
 
     const auto IsInteractable = [](const AActor* Candidate)
     {
@@ -8236,7 +8260,7 @@ bool ABHCharacter::ResolveInteractionTarget(
     if (IsValid(State) && GetNetMode() != NM_Standalone && !bIsHandlingDeath &&
         !bIsHandlingMissionComplete && !bIsTraversing && !bPlayerIncapacitated)
     {
-        const FVector Aim = IsLocallyControlled() ? FirstPersonCamera->GetForwardVector() : GetBaseAimRotation().Vector();
+        const FVector Aim = IsLocallyControlled() ? TraceDirection : GetBaseAimRotation().Vector();
         double BestScore = TNumericLimits<double>::Max();
         for (const APlayerState* Member : State->PlayerArray)
         {
@@ -8281,7 +8305,7 @@ bool ABHCharacter::ResolveInteractionTarget(
             for (const FHitResult& SweepHit : SweepHits)
             {
                 AActor* Candidate = SweepHit.GetActor();
-                if (!IsInteractable(Candidate))
+                if (!IsInteractable(Candidate) || !InFocus(Candidate))
                 {
                     continue;
                 }
@@ -8299,7 +8323,7 @@ bool ABHCharacter::ResolveInteractionTarget(
 
     if (!IsValid(ResolvedTarget))
     {
-        const FVector CameraForward = FirstPersonCamera->GetForwardVector();
+        const FVector CameraForward = TraceDirection;
         const float MaxInteractionDistance =
             FMath::Max(100.0f, InteractionDistance);
         const float MinimumViewDot = 0.45f;
@@ -8314,7 +8338,8 @@ bool ABHCharacter::ResolveInteractionTarget(
             }
             // Used field supplies retain their bounds while hidden. They
             // must not steal focus from a second item beside them.
-            if (const auto* Supply = Cast<ABHSupplyBase>(Candidate); Supply && Supply->IsConsumed())
+            if (const auto* Supply = Cast<ABHSupplyBase>(Candidate);
+                Supply && (Supply->IsConsumed() || !InFocus(Supply)))
             {
                 continue;
             }

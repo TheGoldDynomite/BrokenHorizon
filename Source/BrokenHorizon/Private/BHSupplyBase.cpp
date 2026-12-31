@@ -1,6 +1,7 @@
 #include "BHSupplyBase.h"
 
 #include "BHCharacter.h"
+#include "BHFirstLightSite.h"
 #include "BHSaveSubsystem.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -46,6 +47,11 @@ void ABHSupplyBase::GetLifetimeReplicatedProps(
 void ABHSupplyBase::BeginPlay()
 {
     Super::BeginPlay();
+
+    if (bRuntimeSupply && IsValid(SupplyMesh))
+    {
+        ABHFirstLightSite::FitCorridorDrop(*this, *SupplyMesh);
+    }
 
     if (PersistenceID.IsNone())
     {
@@ -202,6 +208,12 @@ void ABHSupplyBase::OnRep_Consumed()
 
 void ABHSupplyBase::OnRep_RuntimeSupply()
 {
+    // Usually included in the initial bunch, but also handle a late update.
+    if (bRuntimeSupply && HasActorBegunPlay() && IsValid(SupplyMesh))
+    {
+        ABHFirstLightSite::FitCorridorDrop(*this, *SupplyMesh);
+    }
+
 #if !UE_BUILD_SHIPPING
     if (!HasAuthority() &&
         bRuntimeSupply &&

@@ -1,5 +1,34 @@
 # Alpha progress
 
+## Recovering a limited kit at Comms on 2026-12-31
+
+In dedicated and listen PIE, each opening guard left two separate objects
+on the raised concrete. Both players used the same tin at once. One reserve
+rose from 90 to 120. The other stayed at 90. Only the second player took
+the pouch, going from three dressings and two medkits to five and three.
+Consumed items stopped responding. The server and both views agreed on
+every remaining item.
+
+The dedicated pair also tried a [remapped key](FirstLight/49-Ammunition-Remap.png),
+[aiming](FirstLight/50-Clear-Sight.png), a shot and [holding the button](FirstLight/52-Hold-Controller.png).
+The hint cleared within 61 ms of the scripted shot and returned by 469 ms.
+A tap in hold mode gave nothing. A sustained action added another 30 rounds.
+The controller label was forced for inspection. A physical controller and
+the [medical readout at 150%](FirstLight/51-Pouch-150.png) still need review.
+
+These were controlled checks. The script positioned players, applied
+damage to the three opening guards and disabled the armored threat.
+For the dedicated run it also placed the pair at Rally. A connected
+defense restart kept the order and both kits at 29/150 and 30/90.
+No opening drops remained. Four attackers left eight fresh items.
+Both players returned on foot. The two identical reports showed two
+players and two support fighters home, four enemy losses and 191 merit.
+Both maps showed turn three with no active order.
+
+Evidence is local in `Saved/AlphaPlan-20261231/SupplyDedicatedProof.json`
+and `SupplyListenProof.json`. The [replay steps](../EDITOR_HANDOFF.md#inspect-the-comms-pickups)
+cover the human check.
+
 ## Losing North Pass while holding Korona on 2026-12-31
 
 A listen host and one guest started at the shelter. Scripted movement,

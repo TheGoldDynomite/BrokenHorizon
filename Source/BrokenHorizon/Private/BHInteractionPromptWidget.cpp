@@ -6,6 +6,7 @@
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/TextBlock.h"
+#include "Engine/World.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/SWidget.h"
 
@@ -112,7 +113,12 @@ void UBHInteractionPromptWidget::BuildNativeLayout()
         return;
     }
 
-    NativeBorder->SetPadding(FMargin(24.0f, 14.0f));
+    const bool bField = IsValid(GetWorld()) && GetWorld()->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox"));
+    NativeBorder->SetPadding(bField ? FMargin(15.0f, 6.0f) : FMargin(24.0f, 14.0f));
+    if (bField)
+    {
+        NativeBorder->SetBrushColor(FLinearColor(0.24f, 0.26f, 0.25f, 0.96f));
+    }
     NativeBorder->SetHorizontalAlignment(HAlign_Fill);
     NativeBorder->SetVerticalAlignment(VAlign_Center);
 
@@ -128,11 +134,11 @@ void UBHInteractionPromptWidget::BuildNativeLayout()
 
     FSlateFontInfo Font = NativeText->GetFont();
     Font.TypefaceFontName = TEXT("Bold");
-    Font.Size = 20;
+    Font.Size = bField ? 18 : 20;
     NativeText->SetFont(Font);
     NativeText->SetJustification(ETextJustify::Center);
-    NativeText->SetWrapTextAt(712.0f);
-    NativeText->SetAutoWrapText(true);
+    NativeText->SetWrapTextAt(bField ? 600.0f : 712.0f);
+    NativeText->SetAutoWrapText(!bField);
     NativeText->SetColorAndOpacity(FSlateColor(BHUIStyle::Gold));
     NativeText->SetShadowOffset(FVector2D(2.0f, 2.0f));
     NativeText->SetShadowColorAndOpacity(
@@ -153,10 +159,11 @@ void UBHInteractionPromptWidget::BuildNativeLayout()
         return;
     }
 
-    PromptSlot->SetAnchors(FAnchors(0.5f, 0.42f, 0.5f, 0.42f));
+    PromptSlot->SetAnchors(FAnchors(0.5f, bField ? 0.5f : 0.42f));
     PromptSlot->SetAlignment(FVector2D(0.5f, 0.5f));
     PromptSlot->SetPosition(FVector2D::ZeroVector);
-    PromptSlot->SetSize(FVector2D(760.0f, 96.0f));
+    if (bField) { PromptSlot->SetAutoSize(true); }
+    else { PromptSlot->SetSize(FVector2D(760.0f, 96.0f)); }
 
     WidgetTree->RootWidget = NativeRoot;
     InteractionText = NativeText;

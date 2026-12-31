@@ -26,6 +26,12 @@ public:
     TObjectPtr<UStaticMesh> Optic;
 
     UPROPERTY(EditInstanceOnly, Category = "Equipment")
+    TObjectPtr<UStaticMesh> AmmunitionTin;
+
+    UPROPERTY(EditInstanceOnly, Category = "Equipment")
+    TObjectPtr<UStaticMesh> MedicalPouch;
+
+    UPROPERTY(EditInstanceOnly, Category = "Equipment")
     TObjectPtr<UAnimSequence> FireMotion;
 
     UPROPERTY(EditInstanceOnly, Category = "Equipment")

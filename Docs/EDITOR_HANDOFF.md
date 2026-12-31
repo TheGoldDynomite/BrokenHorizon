@@ -4,6 +4,33 @@ These items remain pending because C++ build and NullRHI automation cannot
 prove Blueprint assignments, binary asset wiring, rendered layout, navigation,
 interaction feel, or client/server presentation.
 
+## Inspect the Comms pickups
+
+1. Open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`. On
+   `FL_PlayerStart`, select the squadmate appearance component. In Details
+   confirm **Ammunition Tin** is `SM_vlqjdga_tier_2` and **Medical Pouch**
+   is `SM_ycgfdenh_tier_2`. The [local map](Production/FirstLight_Fab.md)
+   already has both. No Blueprint compile or save is due.
+2. Choose **Play > Advanced Settings**, two players, **Play As Client**,
+   **Run Under One Process** and **New Editor Window (PIE)**. Use clean
+   test saves. Set one HUD to 100% and the other to 150%. Compare
+   [Admin](Production/FirstLight/48-Admin-Prompt.png) and open Security.
+3. Clear Comms and leave one of each item. In **Output Log > Python**,
+   run `import first_light_drops as drops`, then `print(drops.validate_play())`.
+   Expect a server and two views with matching available items. The local
+   server has one query target per drop. Only the views need the scans.
+4. Both look at the same tin. Press the displayed interaction key together.
+   One reserve should gain 30. Have the other player take the pouch.
+   Only that player's kit should gain two dressings and one medkit.
+   Repeat the check in the log. Consumed targets cannot be used again.
+5. Try a remapped key and hold mode. A tap must leave the supply in place.
+   Aim or shoot while facing a fresh tin. The prompt should clear, then
+   return after lowering the rifle and pausing fire. Check the separate
+   [pouch hint](Production/FirstLight/51-Pouch-150.png).
+6. Repeat in **Play As Listen Server** with roles reversed. Stop Play
+   and restore the original settings. Use the [supply results](Production/Alpha_Progress.md)
+   to compare a connected defense restart.
+
 ## Inspect the counterattack in Play mode
 
 1. Open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox` in the dressed local

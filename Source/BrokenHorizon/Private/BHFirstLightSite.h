@@ -14,6 +14,7 @@ class UExponentialHeightFogComponent;
 class USkyAtmosphereComponent;
 class UPostProcessComponent;
 class UStaticMesh;
+class UStaticMeshComponent;
 class UBHWarSubsystem;
 namespace BHFirstLight { struct FLayout; }
 
@@ -26,6 +27,8 @@ class ABHFirstLightSite : public AActor
 
 public:
     ABHFirstLightSite();
+    static FVector SupplyDropLocation(const AActor& Soldier, bool bAmmo);
+    static void FitCorridorDrop(ABHSupplyBase& Drop, UStaticMeshComponent& Target);
     static constexpr float PreparationSeconds = 20.0f;
     ABHSectorResupplyStation* CreatePreparationStation(ABHOpenWorldOperationDirector& Director,
         FName SourceSector, const FVector& LocalPosition, FRotator Facing);

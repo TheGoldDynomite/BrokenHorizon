@@ -1,5 +1,24 @@
 # Broken Horizon - Architecture
 
+## First Light runtime supplies
+
+`ABHEnemySoldier` asks `ABHFirstLightSite::SupplyDropLocation` for the
+server spawn point before it finishes the deferred spawn. Inside the
+First Light corridor the function traces to a static floor on each side
+of the casualty. Other sites retain their offsets.
+
+`ABHSupplyBase` calls `FitCorridorDrop` on startup and when its runtime
+flag arrives. Each world keeps one query target. A rendering world can
+add one noncolliding scan from `UBHSquadmateAppearanceComponent` on the
+tagged start. Without it the target remains visible. Neither mesh affects
+navigation. The supply actor still owns authoritative use and consumption.
+
+`ABHCharacter::ResolveInteractionTarget` uses the player's control direction
+during First Light so the downward trace agrees with the view during lean
+updates. The fallback search requires a close look at a tagged drop.
+`UBHInteractionPromptWidget` displays the local action below the sight.
+Aiming and the recent-shot window suppress routine supply hints.
+
 ## Korona reinforcement appearance
 
 `UBHSquadmateAppearanceComponent` on the tagged First Light start caches the

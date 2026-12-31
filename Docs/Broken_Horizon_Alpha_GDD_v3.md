@@ -33,13 +33,13 @@ The end wall is solid. Take an outside lane. Rally waits for a downed partner to
 
 Use **Enter** as host and **M** as guest at the report. The host selects Route A for **Defend Korona Crossroads**. Restart the checkpoint with the guest connected. Check for a single 10-supply charge and compare health, ammunition and medical stock.
 
-Let the guest enter the perimeter first. Repel two waves totaling four attackers, hold for eight seconds, then lead surviving support through Security. Let one player reach the shelter alone. Both screens should show **1/2** until the partner arrives. Regroup with the survivors and compare the turn-two report, merit and next priority.
+Have the guest enter Comms first. Repel two waves of two attackers. Hold for eight seconds and escort survivors through Security. Both screens must show **1/2** until the second player reaches the shelter. Compare merit and the next order on turn two. If a deadline passed in the field, account for the extra turn.
 
 ![The lit doorway back toward Admin on the return from Comms.](Production/FirstLight/26-Final-Return.png)
 
 ## Combat, recovery and limited equipment
 
-Check the assault kit at spawn and after Continue. Each player starts with 30 rounds loaded, 90 in reserve, three dressings, two medkits, two fragmentation grenades and one smoke grenade.
+Check the assault kit at spawn and after Continue. Start with 30 rounds loaded, 90 in reserve, three dressings, two medkits, two fragmentation grenades and one smoke grenade. Look down at a tin for ammunition or a pouch for medicine. Only the player who takes it gets the supplies.
 
 | Situation | Decision and feedback |
 | --- | --- |
@@ -134,7 +134,7 @@ At a cold mountain dawn, the pair should recognize the occupation’s wired comp
 
 ![Weathered pavement, covered freight and sandbags frame the entrance to Admin.](Production/FirstLight/25-Final-Approach.png)
 
-**Realism standard.** Use documented scans, artist-made models and recorded or authored sound. Exclude AI-generated assets. The [30 free Fab listings](Production/FirstLight_Fab.md) supply surfaces, terrain, details, clothing, rifle and sight. Compare hand placement, sight alignment, footing and apparent cover against the actual collision. Flag any prop a player trusts that lets fire through.
+**Realism standard.** Use documented scans, artist-made models and recorded or authored sound. Exclude AI-generated assets. The [32 free Fab listings](Production/FirstLight_Fab.md) supply terrain, clothing, rifle, sight and field equipment. Check hand placement, aim and footing. Test apparent cover with actual fire.
 
 **Readability.** Test at 1280 × 720 with the HUD at 100% and 150%. Check that the unlock notice clears the objective list, the vehicle label leaves space for Rally and the final report line stays reachable with the wheel or Page Up and Page Down. Keep Continue visible. Repeat with the supported controller layout.
 

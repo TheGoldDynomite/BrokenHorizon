@@ -3,6 +3,26 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Recovering supplies at Comms on 2026-12-31
+
+**Verified in UE 5.9.** At First Light, look down at a fallen soldier's
+ammunition tin or medical pouch. The prompt shows the local key and
+whether to hold it. Aiming hides the supply prompt. Both local network
+modes awarded a contested tin once and applied medical supplies to the
+guest alone. A [connected restart](Production/Alpha_Progress.md#recovering-a-limited-kit-at-comms-on-2026-12-31)
+kept each kit and left the opening drops behind.
+
+The local map uses two more Quixel scans. All [32 Fab listings](Production/FirstLight_Fab.md)
+showed free Standard tiers and a negative AI generation declaration.
+The editor reopened the map with 644 matching actors. Only the level's
+two equipment references changed. A checkout without the scans retains
+usable substitutes. The license records, binaries and dressed map stay local.
+
+`Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed.
+`AutomationReport-20261231-034938` recorded 181 clean, six with warnings
+and zero failures. The lower-left medical readout still needs to follow
+HUD scale. Check fixed caches and repeat with two people.
+
 ## Reinforcements and a connected return on 2026-12-31
 
 **Verified in the dressed UE 5.9 level.** Both screens showed distinct
@@ -15,7 +35,7 @@ A scripted listen pair played from spawn through the paid restart, both
 waves, a field replacement and the return. Both saw 175 merit, turn three
 and no active order on the [same campaign map](Production/Alpha_Progress.md).
 North Pass fell during the defense. Timing and identification by two human
-players remain open. Dropped supplies and the focus prompt still need work.
+players remain open. The supply check above covers the next pass.
 
 `Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed.
 `AutomationReport-20261231-030954` recorded 180 clean, six with warnings
@@ -185,7 +205,7 @@ supersedes the 13-actor pass below. The level now reloads with 644 actors.
 `Content/Python/dress_first_light_fab.py` matched the 125 originals against the
 pre-pass backup and inspected 519 additions, 43 finishes, ten cover treatments,
 two signs, eight guard outfits and one player kit reference. The route validator
-passed. Keep the 30 Fab imports and the dependent map local. The original map
+passed. Keep all 32 Fab imports and the dependent map local. The original map
 remains on the public branch. [D-027](DECISIONS.md) records the source policy.
 
 `Source/BrokenHorizon/Private/BHSquadmatePresentation.cpp` and

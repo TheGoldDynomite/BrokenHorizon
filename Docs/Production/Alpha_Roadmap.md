@@ -57,7 +57,7 @@ people and stock, then reload and have each player explain what changed.
 Try a supply delivery and an aid order with limited stock. A report must
 account for the actual debit, route and availability of the next order.
 
-[The art register](FirstLight_Fab.md) covers 30 local listings, the fitted
+[The art register](FirstLight_Fab.md) covers 32 local listings, the fitted
 player weapon, uniforms and both staged rescue checks. Use scanned or
 artist-made assets with documented sources. Exclude generated media.
 Recheck the sight, moving limbs and apparent cover at play distance.

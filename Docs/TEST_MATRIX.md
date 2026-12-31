@@ -1,5 +1,19 @@
 # Broken Horizon - Test Matrix
 
+## First Light field supplies
+
+Run `Tools/Validate.ps1 -RequireTests`. The editor test
+`BrokenHorizon.FirstLight.Supplies.CorridorDrops` checks the raised floor,
+separate visibility traces, consumption, fallback art, repeated setup and
+unchanged placement outside the route. It leaves authored supplies alone.
+
+In the dressed map, [compare both screens](EDITOR_HANDOFF.md#inspect-the-comms-pickups)
+in dedicated and listen PIE. The controlled pair passed one grant per tin
+and recipient-only medical stock. Dedicated PIE also passed tap versus
+hold, aim suppression, a connected restart with distinct supplies, fresh
+wave drops and the return report. Repeat with physical devices. Include a
+full reserve, the fixed cache nearby, a late join and a remote machine.
+
 ## Korona uniforms and weapons
 
 Run `Tools/Validate.ps1 -RequireTests` and the [two-view inspection](EDITOR_HANDOFF.md#inspect-the-counterattack-in-play-mode).

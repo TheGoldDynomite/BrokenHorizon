@@ -4,6 +4,7 @@
 
 #include "BHCharacter.h"
 #include "BHAmmoSupply.h"
+#include "BHFirstLightSite.h"
 #include "BHMedicalSupply.h"
 #include "BHMissionData.h"
 #include "BHEnemyAIController.h"
@@ -2707,7 +2708,7 @@ void ABHEnemySoldier::DropMedicalSupplies()
 
     const FTransform DropTransform(
         FRotator::ZeroRotator,
-        GetActorLocation() + FVector(18.0f, 0.0f, 12.0f)
+        ABHFirstLightSite::SupplyDropLocation(*this, false)
     );
     ABHMedicalSupply* MedicalDrop =
         World->SpawnActorDeferred<ABHMedicalSupply>(
@@ -2781,7 +2782,7 @@ ABHAmmoSupply* ABHEnemySoldier::DropRemainingAmmunition()
 
     const FTransform DropTransform(
         FRotator::ZeroRotator,
-        GetActorLocation() + FVector(0.0f, 0.0f, 12.0f)
+        ABHFirstLightSite::SupplyDropLocation(*this, true)
     );
     ABHAmmoSupply* AmmoDrop =
         World->SpawnActorDeferred<ABHAmmoSupply>(

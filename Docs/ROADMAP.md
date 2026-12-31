@@ -7,11 +7,11 @@ describes the experience. The [timeline](Production/outputs/01a2c9e4-a366-75c1-b
 holds the editable estimates and the [production roadmap](Production/Alpha_Roadmap.md)
 defines the gates after this run.
 
-**Immediate engineering work.** Ground ammunition and medical drops on
-the First Light route and move the focus prompt clear of the sights.
-A [scripted pair](Production/Alpha_Progress.md) completed the connected
-restart and shelter return. Check recognition of friendly reinforcements
-and time to regroup with two people.
+**Immediate engineering work.** Scale the medical and equipment readout
+with the rest of the HUD. Check the prompt on fixed stores and make the
+rejoin instructions clear. A [scripted pair](Production/Alpha_Progress.md)
+kept the supplies they recovered at Comms through the connected restart.
+Check recognition of friendly reinforcements and time to regroup with two people.
 
 ## 1. Fix the starting HUD and agree on the test setup
 
