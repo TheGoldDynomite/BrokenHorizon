@@ -1,6 +1,8 @@
 #include "BHInteractionPromptWidget.h"
 
+#include "BHFieldKitLayout.h"
 #include "BHUIStyle.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/CanvasPanel.h"
@@ -114,6 +116,7 @@ void UBHInteractionPromptWidget::BuildNativeLayout()
     }
 
     const bool bField = IsValid(GetWorld()) && GetWorld()->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox"));
+    bFitFieldPrompt = bField;
     NativeBorder->SetPadding(bField ? FMargin(15.0f, 6.0f) : FMargin(24.0f, 14.0f));
     if (bField)
     {
@@ -177,6 +180,19 @@ void UBHInteractionPromptWidget::SetInteractionText(
     {
         ClearInteractionText();
         return;
+    }
+
+    // Size the active prompt in viewport units. Its own canvas has a fixed
+    // width, and the parent scales the border when the HUD setting changes.
+    if (bFitFieldPrompt && IsValid(InteractionText))
+    {
+        const float DPI = FMath::Max(0.01f, UWidgetLayoutLibrary::GetViewportScale(this));
+        const float ViewWidth = UWidgetLayoutLibrary::GetViewportSize(this).X / DPI;
+        const float Wrap = FBHFieldKitLayout::PromptWidth(ViewWidth, BHUIStyle::GetHUDScale(*this));
+        if (ViewWidth > 0.f && !FMath::IsNearlyEqual(InteractionText->GetWrapTextAt(), Wrap))
+        {
+            InteractionText->SetWrapTextAt(Wrap);
+        }
     }
 
     // The trace runs every frame. Formatted prompts can have different

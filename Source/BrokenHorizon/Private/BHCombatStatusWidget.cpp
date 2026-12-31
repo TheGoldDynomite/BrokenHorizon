@@ -1,5 +1,6 @@
 #include "BHCombatStatusWidget.h"
 #include "BHDefenseAMultiplayerTest.h"
+#include "BHFieldKitLayout.h"
 #include "BHTransportWaypointLayout.h"
 #include "BHOperationDestination.h"
 
@@ -141,7 +142,7 @@ struct FWrappedHUDText
 };
 
 FWrappedHUDText WrapHUDText(const FString& Text, const FSlateFontInfo& Font, float MaxWidth,
-    float MeasurementScale = 1.0f, float WrapScale = 1.0f)
+    float MeasurementScale = 1.0f, float WrapScale = 1.0f, bool bPairItems = false)
 {
     FWrappedHUDText Result;
     const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
@@ -158,7 +159,9 @@ FWrappedHUDText WrapHUDText(const FString& Text, const FSlateFontInfo& Font, flo
                 FStringView(Remaining), Font, FMath::FloorToInt(Result.Width * SafeWrapScale), SafeWrapScale) + 1, 1, Remaining.Len());
             int32 WordEnd = End;
             while (WordEnd > 0 && !FChar::IsWhitespace(Remaining[WordEnd - 1])) { --WordEnd; }
-            if (WordEnd > 0) { End = WordEnd; }
+            const int32 PairEnd = bPairItems ? FBHFieldKitLayout::PairBreak(Remaining, End) : INDEX_NONE;
+            if (PairEnd > 0) { End = PairEnd; }
+            else if (WordEnd > 0) { End = WordEnd; }
             Result.Lines.Add(Remaining.Left(End).TrimEnd());
             Remaining = Remaining.Mid(End).TrimStart();
         }
@@ -2068,6 +2071,12 @@ int32 UBHCombatStatusWidget::NativePaint(
         const FString Prompt = IsValid(UserSettings)
             ? UserSettings->GetInputBindingPrompt(BindingID)
             : FString();
+        // Some actions have only a keyboard binding in the default layout.
+        if (!Prompt.IsEmpty() && IsValid(UserSettings) && UserSettings->IsUsingGamepadPrompts() &&
+            !UserSettings->GetInputBinding(BindingID, true).IsValid())
+        {
+            return FString::Printf(TEXT("KEY %s"), *Prompt);
+        }
         return Prompt.IsEmpty() ? FString(Fallback) : Prompt;
     };
     const FString SquadOrderPrompt = GetBindingPrompt(
@@ -3152,161 +3161,141 @@ int32 UBHCombatStatusWidget::NativePaint(
             FName(TEXT("Engineering")),
             TEXT("V")
         );
-        FString InjuryStatus = FString::Printf(
-            TEXT(
-                "ARMOR  H:%d%%  V:%d%%\n"
-                "DRESSINGS: %d  [%s]  MEDKITS: %d [%s]\n"
-                "FRAGS: %d  [%s]  SMOKES: %d  [%s]  CHARGES: %d [%s]  ARMED: %d\n"
-                "BREATH: %s\n"
-                "LOAD: %.1f KG  %s  SPEED:%d%%  ENDURANCE:%d%%"
-            ),
-            FMath::RoundToInt(
-                HelmetDurabilityPercentage * 100.0f
-            ),
-            FMath::RoundToInt(
-                BodyArmorDurabilityPercentage * 100.0f
-            ),
-            FieldDressingCount,
-            *FieldDressingPrompt,
-            MedkitCount,
-            *MedkitPrompt,
-            FragGrenadeCount,
-            *GrenadePrompt,
-            SmokeGrenadeCount,
-            *SmokeGrenadePrompt,
-            EngineeringChargeCount,
-            *EngineeringPrompt,
-            ActiveEngineeringChargeCount,
-            bControlledBreathing ? TEXT("HELD") : TEXT("READY"),
+        FSlateRect OrdersRect(0, 0, 0, 0);
+        if (ObjectivePanel.IsValid() && ObjectivePanel->IsVisible() &&
+            !LocalRenderedBounds(ObjectiveBackdrop.Get(), OrdersRect))
+        {
+            LocalRenderedBounds(ObjectivePanel.Get(), OrdersRect);
+        }
+        const FBHFieldKitLayout Kit = FBHFieldKitLayout::Resolve(StatusSafeRect, OrdersRect, HUDScale);
+        const FSlateFontInfo KitFont = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), Kit.FontSize);
+        const FString BoundItems = FString::Printf(
+            TEXT("DRESSINGS: %d  [%s]  MEDKITS: %d [%s]\n"
+                 "FRAGS: %d  [%s]  SMOKES: %d  [%s]\n"
+                 "CHARGES: %d [%s]  ARMED: %d"),
+            FieldDressingCount, *FieldDressingPrompt,
+            MedkitCount, *MedkitPrompt,
+            FragGrenadeCount, *GrenadePrompt,
+            SmokeGrenadeCount, *SmokeGrenadePrompt,
+            EngineeringChargeCount, *EngineeringPrompt, ActiveEngineeringChargeCount);
+        const bool bArmorLow = HelmetDurabilityPercentage <= 0.25f || BodyArmorDurabilityPercentage <= 0.25f;
+        const FString Protection = FString::Printf(
+            TEXT("ARMOR  H:%d%%  V:%d%%    BREATH %s"),
+            FMath::RoundToInt(HelmetDurabilityPercentage * 100.0f),
+            FMath::RoundToInt(BodyArmorDurabilityPercentage * 100.0f),
+            bControlledBreathing ? TEXT("HELD") : TEXT("READY"));
+        const FString Load = FString::Printf(
+            TEXT("%.1f KG  %s    SPEED %d%%  ENDURANCE %d%%"),
             CarryLoadKilograms,
-            CarryLoadState == EBHCarryLoadState::Overloaded
-                ? TEXT("OVERLOADED")
-                : CarryLoadState == EBHCarryLoadState::Heavy
-                    ? TEXT("HEAVY") : TEXT("FIGHTING"),
+            CarryLoadState == EBHCarryLoadState::Overloaded ? TEXT("OVERLOADED") :
+                CarryLoadState == EBHCarryLoadState::Heavy ? TEXT("HEAVY") : TEXT("FIGHTING"),
             FMath::RoundToInt(CarryMovementSpeedMultiplier * 100.0f),
-            FMath::RoundToInt(100.0f / CarryStaminaDrainMultiplier)
-        );
-        FLinearColor InjuryColor(
-            0.82f,
-            0.86f,
-            0.90f,
-            0.92f
-        );
+            FMath::RoundToInt(100.0f / CarryStaminaDrainMultiplier));
 
-        if (bLegInjured)
+        // Paint urgent text separately. A bleeding warning must never make
+        // every item pulse or suggest spending a dressing the player lacks.
+        FString InjuryStatus;
+        FLinearColor InjuryColor = BHUIStyle::Warning;
+        if (bLegInjured && bArmInjured)
         {
-            InjuryStatus =
-                FString(TEXT("LEG WOUND - MOVEMENT REDUCED\n")) +
-                InjuryStatus;
-            InjuryColor = FLinearColor(
-                1.0f,
-                0.58f,
-                0.10f,
-                0.96f
-            );
+            InjuryStatus += TEXT("ARM AND LEG WOUNDS\nAIM AND MOVEMENT REDUCED\n");
         }
-
-        if (bArmInjured)
-        {
-            InjuryStatus =
-                FString(TEXT("ARM WOUND - ACCURACY REDUCED\n")) +
-                InjuryStatus;
-            InjuryColor = FLinearColor(
-                1.0f,
-                0.58f,
-                0.10f,
-                0.96f
-            );
-        }
-
-        if ((HelmetDurabilityPercentage <= 0.25f ||
-            BodyArmorDurabilityPercentage <= 0.25f) &&
-            !bArmInjured &&
-            !bLegInjured)
-        {
-            InjuryColor = FLinearColor(
-                1.0f,
-                0.58f,
-                0.10f,
-                0.96f
-            );
-        }
-
-        if (bMedicalTreatmentActive)
-        {
-            InjuryStatus = FString::Printf(
-                TEXT("USING MEDKIT  %d%%\n%s"),
-                FMath::RoundToInt(
-                    MedicalTreatmentProgress * 100.0f
-                ),
-                *InjuryStatus
-            );
-            InjuryColor = FLinearColor(
-                0.18f,
-                0.85f,
-                1.0f,
-                0.98f
-            );
-        }
-
+        else if (bLegInjured) { InjuryStatus += TEXT("LEG WOUND - MOVEMENT REDUCED\n"); }
+        else if (bArmInjured) { InjuryStatus += TEXT("ARM WOUND - ACCURACY REDUCED\n"); }
         if (CurrentSuppressionPercentage > 0.05f)
         {
-            InjuryStatus = FString::Printf(
-                TEXT("SUPPRESSED - ACCURACY %d%%\n%s"),
-                FMath::RoundToInt(
-                    CurrentSuppressionPercentage * 100.0f
-                ),
-                *InjuryStatus
-            );
-            InjuryColor = FLinearColor(
-                1.0f,
-                0.58f,
-                0.10f,
-                0.96f
-            );
+            InjuryStatus += FString::Printf(TEXT("SUPPRESSION  %d%%\n"),
+                FMath::RoundToInt(CurrentSuppressionPercentage * 100.0f));
         }
-
+        if (bMedicalTreatmentActive)
+        {
+            InjuryStatus = FString::Printf(TEXT("USING MEDKIT  %d%%\n%s"),
+                FMath::RoundToInt(MedicalTreatmentProgress * 100.0f), *InjuryStatus);
+            InjuryColor = FLinearColor(0.35f, 0.9f, 1.f);
+        }
         if (bIsBleeding)
         {
-            InjuryStatus = FString::Printf(
-                TEXT("BLEEDING  %.1f HP/S - PRESS [%s]\n%s"),
-                CurrentBleedRate,
-                *FieldDressingPrompt,
-                *InjuryStatus
-            );
-            const float Pulse =
-                0.5f +
-                (0.5f * FMath::Sin(InjuryPulseTime * 7.0f));
-            InjuryColor = FLinearColor(
-                1.0f,
-                0.04f,
-                0.02f,
-                FMath::Lerp(0.62f, 1.0f, Pulse)
-            );
+            if (FieldDressingCount <= 0)
+            {
+                InjuryStatus = FString::Printf(TEXT("BLEEDING  %.1f HP/S\nNO DRESSINGS - FIND A POUCH\n%s"),
+                    CurrentBleedRate, *InjuryStatus);
+            }
+            else if (FieldDressingPrompt.Contains(TEXT(" ")))
+            {
+                InjuryStatus = FString::Printf(TEXT("BLEEDING  %.1f HP/S\nPRESS [%s]\n%s"),
+                    CurrentBleedRate, *FieldDressingPrompt, *InjuryStatus);
+            }
+            else
+            {
+                InjuryStatus = FString::Printf(TEXT("BLEEDING  %.1f HP/S - PRESS [%s]\n%s"),
+                    CurrentBleedRate, *FieldDressingPrompt, *InjuryStatus);
+            }
+            InjuryColor = IsValid(UserSettings)
+                ? BHUIStyle::ResolveDangerColor(UserSettings->GetColorVisionMode())
+                : BHUIStyle::Danger;
+        }
+        InjuryStatus.TrimEndInline();
+
+        const FWrappedHUDText Alert = InjuryStatus.IsEmpty() ? FWrappedHUDText() :
+            WrapHUDText(InjuryStatus, KitFont, Kit.TextWidth, PaintScale, PaintScale);
+        const FWrappedHUDText Supplies = WrapHUDText(BoundItems, KitFont, Kit.TextWidth, PaintScale, PaintScale, true);
+        const FWrappedHUDText Armor = WrapHUDText(Protection, KitFont, Kit.TextWidth, PaintScale, PaintScale, true);
+        const FWrappedHUDText Weight = WrapHUDText(Load, KitFont, Kit.TextWidth, PaintScale, PaintScale, true);
+
+        const bool bHighContrast = IsValid(UserSettings) && UserSettings->IsHighContrastHUDEnabled();
+        FLinearColor Backdrop = BHUIStyle::Charcoal;
+        if (bHighContrast) { Backdrop.A = 1.f; }
+        const float Gap = 8.f;
+        const float AlertHeight = Alert.Lines.IsEmpty() ? 0.f : Alert.Height() + Gap;
+        float Height = AlertHeight + Supplies.Height();
+        float Width = FMath::Max(Alert.MeasuredWidth, Supplies.MeasuredWidth);
+        const bool bShowArmor = Kit.Fits(Height, Gap + Armor.Height());
+        if (bShowArmor)
+        {
+            Height += Gap + Armor.Height();
+            Width = FMath::Max(Width, Armor.MeasuredWidth);
+        }
+        const bool bShowLoad = bShowArmor && Kit.Fits(Height, Weight.Height());
+        if (bShowLoad)
+        {
+            Height += Weight.Height();
+            Width = FMath::Max(Width, Weight.MeasuredWidth);
         }
 
-        const FSlateFontInfo InjuryFont = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 16);
-        const float InjuryWidth = FMath::Max(1.0f, FMath::Min(680.0f,
-            (WidgetSize.X - 2.0f * NativeSafeInset.X) * 0.58f));
-        const FWrappedHUDText WrappedInjury = WrapHUDText(InjuryStatus, InjuryFont, InjuryWidth,
-            AllottedGeometry.GetAccumulatedLayoutTransform().GetScale());
-        // Added wound/treatment lines grow upward; the final load line stays inside the safe bottom edge.
-        const FVector2D TextPosition(NativeSafeInset.X + 18.0f,
-            FMath::Max(NativeSafeInset.Y + 18.0f,
-                WidgetSize.Y - NativeSafeInset.Y - 18.0f - WrappedInjury.Height()));
-        const FVector2D BackdropPadding(12.0f, 10.0f);
-        FLinearColor BackdropColor = BHUIStyle::Charcoal;
-        if (IsValid(UserSettings) && UserSettings->IsHighContrastHUDEnabled())
+        const FVector2D Start(Kit.Left, Kit.Bottom - Height);
+        const auto Box = [&](FVector2D Origin, FVector2D Size, FLinearColor Tint)
         {
-            BackdropColor.A = 1.0f;
+            FSlateDrawElement::MakeBox(OutDrawElements, MaxLayer + 1,
+                AllottedGeometry.ToPaintGeometry(Size, FSlateLayoutTransform(Origin)),
+                FCoreStyle::Get().GetBrush(TEXT("WhiteBrush")), ESlateDrawEffect::None, Tint);
+        };
+        Box(Start - FVector2D(12, 10), FVector2D(Width + 24, Height + 20), Backdrop);
+        if (!Alert.Lines.IsEmpty())
+        {
+            FLinearColor Stripe = InjuryColor;
+            if (bIsBleeding && !bHighContrast && !(IsValid(UserSettings) && UserSettings->IsReducedMotionEnabled()))
+            {
+                Stripe.A = 0.8f + 0.2f * FMath::Sin(InjuryPulseTime * 7.f);
+            }
+            Box(Start - FVector2D(12, 0), FVector2D(5.f, Alert.Height()), Stripe);
+            DrawWrappedHUDText(AllottedGeometry, OutDrawElements, MaxLayer + 2,
+                Alert, Start, KitFont, bHighContrast ? FLinearColor::White : InjuryColor);
         }
-        FSlateDrawElement::MakeBox(OutDrawElements, MaxLayer + 1,
-            AllottedGeometry.ToPaintGeometry(
-                FVector2D(WrappedInjury.MeasuredWidth, WrappedInjury.Height()) + BackdropPadding * 2.0f,
-                FSlateLayoutTransform(TextPosition - BackdropPadding)),
-            FCoreStyle::Get().GetBrush(TEXT("WhiteBrush")), ESlateDrawEffect::None, BackdropColor);
+        const FLinearColor Primary = bHighContrast ? FLinearColor::White : BHUIStyle::White;
+        const FLinearColor Secondary = bHighContrast ? FLinearColor::White : BHUIStyle::Muted;
         DrawWrappedHUDText(AllottedGeometry, OutDrawElements, MaxLayer + 2,
-            WrappedInjury, TextPosition, InjuryFont, InjuryColor);
+            Supplies, Start + FVector2D(0, AlertHeight), KitFont, Primary);
+        if (bShowArmor)
+        {
+            const FVector2D Line = Start + FVector2D(0, AlertHeight + Supplies.Height() + Gap);
+            DrawWrappedHUDText(AllottedGeometry, OutDrawElements, MaxLayer + 2,
+                Armor, Line, KitFont, bArmorLow && !bHighContrast ? BHUIStyle::Warning : Secondary);
+            if (bShowLoad)
+            {
+                DrawWrappedHUDText(AllottedGeometry, OutDrawElements, MaxLayer + 2,
+                    Weight, Line + FVector2D(0, Armor.Height()), KitFont, Secondary);
+            }
+        }
         MaxLayer += 2;
     }
 

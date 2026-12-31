@@ -3,6 +3,29 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## A readable field kit on 2026-12-31
+
+**Verified in UE 5.9 PIE.** `UBHCombatStatusWidget` scales the lower-left
+kit with the user's HUD. The injury line shows the dressing action when
+one is available. An empty kit asks the player to find a pouch. The
+[720p checks](Production/Alpha_Progress.md#using-the-kit-under-pressure-on-2026-12-31)
+include high contrast, reduced motion and a narrow safe area. Controller
+labels were selected in settings. Physical device checks remain open.
+
+In a dedicated pair, a full rifle reserve left the tin for the other
+player. A fixed store showed the local key and gave 30 rounds. The
+[editor check](EDITOR_HANDOFF.md#compare-kit-and-action-labels) compares
+the same action in two worlds. No gameplay costs or save fields changed.
+
+`Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed.
+`AutomationReport-20261231-042537` recorded 182 clean, six with warnings
+and zero failures. Next, make host loss and the return path clear on the title screen.
+
+A returning guest used to see a spent cache and a stale action.
+`ABHSupplyBase::IsNetRelevantFor` now lets the late connection receive
+the store's spent state. Both local hosting modes preserved the first player's kit,
+the objective and the spent cache. The new connection got a starting kit.
+
 ## Recovering supplies at Comms on 2026-12-31
 
 **Verified in UE 5.9.** At First Light, look down at a fallen soldier's
@@ -20,8 +43,8 @@ usable substitutes. The license records, binaries and dressed map stay local.
 
 `Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed.
 `AutomationReport-20261231-034938` recorded 181 clean, six with warnings
-and zero failures. The lower-left medical readout still needs to follow
-HUD scale. Check fixed caches and repeat with two people.
+and zero failures. The next pass above covers HUD scale and fixed
+stores. Repeat with two human players.
 
 ## Reinforcements and a connected return on 2026-12-31
 

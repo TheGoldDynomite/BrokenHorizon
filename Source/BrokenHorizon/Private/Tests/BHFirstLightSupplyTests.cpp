@@ -90,6 +90,23 @@ bool FBHFirstLightSupplyTest::RunTest(const FString& Parameters)
     Tin->RestoreConsumedState(true);
     TestTrue(TEXT("Only the remaining pouch responds"), Tin->IsHidden() && LookAt(Ammo) != Tin && LookAt(Aid) == Pouch);
 
+    // A new viewer already has the map's store, but no copy of an old
+    // runtime drop. Only the former needs a hidden actor channel nearby.
+    const FVector Nearby(6100, 120, 160);
+    const FVector Distant(1000000, 0, 0);
+    Origin->RestoreConsumedState(true);
+    TestTrue(TEXT("Nearby late join learns a placed store was spent"),
+        Origin->IsNetRelevantFor(Ground, Ground, Nearby) && Origin->IsHidden() &&
+        Placed->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
+    TestFalse(TEXT("A spent store still respects its cull distance"),
+        Origin->IsNetRelevantFor(Ground, Ground, Distant));
+    TestFalse(TEXT("A spent runtime drop needs no late-join channel"),
+        Tin->IsNetRelevantFor(Ground, Ground, Nearby));
+    Origin->RestoreConsumedState(false);
+    TestTrue(TEXT("An available store returns to its normal query state"),
+        !Origin->IsHidden() && !Origin->IsConsumed() &&
+        Placed->GetCollisionEnabled() == ECollisionEnabled::QueryOnly);
+
     Origin->SetActorLocation(FVector(15000, 29000, 260));
     TestTrue(TEXT("A remote site keeps its existing offsets"),
         ABHFirstLightSite::SupplyDropLocation(*Origin, true).Equals(FVector(15000, 29000, 272)) &&

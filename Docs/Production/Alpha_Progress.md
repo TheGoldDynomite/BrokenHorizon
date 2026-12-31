@@ -1,5 +1,49 @@
 # Alpha progress
 
+## Using the kit under pressure on 2026-12-31
+
+The same client is looking at the Admin card in the first five views.
+The [100% view](FirstLight/53-Kit-100.png) and [150% view](FirstLight/54-Kit-150.png)
+show how the kit scales. When [out of dressings](FirstLight/55-No-Dressings.png),
+the first instruction points to a pouch. With two left, the
+[80% safe area](FirstLight/56-Kit-Safe-Area.png) keeps the left shoulder
+button on one line. The warning clears the card prompt. [Treatment](FirstLight/57-Medkit-Progress.png)
+shows 57% without recoloring the inventory.
+
+These are staged status-widget values on one of two connected clients.
+The controller setting tests labels. The first player's health remained at 100 HP.
+Actual controller input and timed treatment still need a human run.
+
+For a separate gameplay check the server filled one player's reserve.
+At [30/180](FirstLight/58-Reserve-Full.png) the player tried the tin.
+No stock changed. The partner gained 30 from that tin and another 30
+from the fixed store, reaching 150. The first player stayed at 180.
+The players were positioned by script and used their normal interactions.
+
+One diagnostic misread a Y coordinate of 187.4808 cm on the server and
+187.5 cm on the peers as a one-centimetre discrepancy. The revised check
+compares coordinates within 0.051 cm per axis. It passed on the live
+items and rejected missing, duplicated, shifted and altered samples.
+
+During the ammo check, the guest had 1.5 HP left. The script injected
+the guest's medkit action. It spent one medkit and restored 45 HP. The server and guest
+both showed treatment in progress. The guest then used Return to Menu
+and rejoined the same local server. The new pawn had starting supplies
+and could see the spent fixed cache. Trying it gave nothing, yet the
+client still showed the pickup action.
+
+After the fix, both a dedicated server and a listen host kept the spent
+store hidden, with collision off, through a fresh connection. The first
+player kept 180 rounds in reserve. The guest left with 120 and started
+again at 90, with a new identity. Security remained open, the card
+remained gone and Rally was current. Four fixed stores and six drops
+matched. The checkpoint and backup hashes did not change.
+
+These runs used the local PIE address to rejoin. They do not establish
+LAN discovery, automatic reconnect or personal equipment recovery.
+Local evidence is in `Saved/AlphaPlan-20261231/KitValidated.json`,
+`CacheReturnDedicatedCheck.json` and `CacheReturnListenCheck.json`.
+
 ## Recovering a limited kit at Comms on 2026-12-31
 
 In dedicated and listen PIE, each opening guard left two separate objects

@@ -55,6 +55,8 @@
 #include "BHFieldTransport.h"
 #include "BHSectorResupplyStation.h"
 #include "BHSectorAnchor.h"
+#include "BHAmmoSupply.h"
+#include "BHMedicalSupply.h"
 #include "BHSupplyBase.h"
 #include "BHSupplyConvoyTarget.h"
 #include "BHSaveSubsystem.h"
@@ -7453,12 +7455,24 @@ void ABHCharacter::UpdateInteractionPrompt()
                 "Press [F] to use keycard")
             : IBHInteractable::Execute_GetInteractionText(HitActor);
 
-        if (Supply && Supply->ActorHasTag(TEXT("BH_FL_DropTarget")) && !PromptText.IsEmpty())
+        // Fixed stores and dropped supplies use the same input. A full
+        // reserve leaves this tin available for the other player.
+        if (Supply && !PromptText.IsEmpty() && IsFirstLightPromptWorld(GetWorld()) &&
+            (Supply->ActorHasTag(TEXT("BH_FL_DropTarget")) || Supply->ActorHasTag(TEXT("BH_Auto_FirstLight"))) &&
+            (Supply->IsA<ABHAmmoSupply>() || Supply->IsA<ABHMedicalSupply>()))
         {
+            if (Supply->IsA<ABHAmmoSupply>() && IsValid(WeaponComponent) &&
+                WeaponComponent->GetReserveAmmo() >= WeaponComponent->GetMaxReserveAmmo())
+            {
+                ApplyInteractionPrompt(NSLOCTEXT("BrokenHorizon", "FirstLightReserveFull", "Ammo reserve full"));
+                return;
+            }
             const bool bHold = IsValid(UserSettings) && UserSettings->IsHoldInteractionEnabled();
-            ApplyInteractionPrompt(ResolveInputPrompts(FText::Format(bHold
-                ? NSLOCTEXT("BrokenHorizon", "HoldForFieldDrop", "Hold [F]  {0}")
-                : NSLOCTEXT("BrokenHorizon", "TakeFieldDrop", "[F]  {0}"), PromptText)));
+            const FString Key = IsValid(UserSettings) ? UserSettings->GetInputBindingPrompt(TEXT("Interact")) : FString();
+            ApplyInteractionPrompt(FText::Format(bHold
+                ? NSLOCTEXT("BrokenHorizon", "HoldForFieldSupply", "Hold [{0}]  {1}")
+                : NSLOCTEXT("BrokenHorizon", "TakeFieldSupply", "[{0}]  {1}"),
+                FText::FromString(Key.IsEmpty() ? TEXT("F") : Key), PromptText));
             return;
         }
 

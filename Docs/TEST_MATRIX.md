@@ -1,5 +1,20 @@
 # Broken Horizon - Test Matrix
 
+## Kit size and full reserves
+
+Run `Tools/Validate.ps1 -RequireTests`. The editor test
+`BrokenHorizon.UI.FieldKit.ScaleAndBindings` checks type size, safe
+insets, objective clearance, prompt width and controller line breaks.
+The [PIE checks](EDITOR_HANDOFF.md#compare-kit-and-action-labels) cover
+a depleted dressing supply, treatment, a full ammunition reserve and
+a fixed cache. Repeat with remapped keys, a controller and a live wound.
+
+`BrokenHorizon.FirstLight.Supplies.CorridorDrops` also verifies a spent
+store stays relevant to a nearby new viewer. Distant stores and consumed
+drops keep their ordinary culling. In both PIE modes use
+`first_light_drops.validate_stores()` before and after rejoining the
+same world. Compare the guest and server directly.
+
 ## First Light field supplies
 
 Run `Tools/Validate.ps1 -RequireTests`. The editor test

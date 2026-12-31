@@ -4,6 +4,35 @@ These items remain pending because C++ build and NullRHI automation cannot
 prove Blueprint assignments, binary asset wiring, rendered layout, navigation,
 interaction feel, or client/server presentation.
 
+## Compare kit and action labels
+
+1. In the First Light map, choose two players and **Play As Client**
+   in **New Editor Window (PIE)**. Use 1280 × 720. Stand at the red
+   card with the HUD at 100%, then 150%. The kit must grow along with
+   the ammunition display. Keep the sight, card and objective readable.
+2. In **Settings**, try controller prompts, **High Contrast**, **Reduced Motion** and the 80% safe area. With a bleeding wound and a dressing,
+   check that the whole button name stays together. With no dressings,
+   look for the pouch instruction. The stripe should stay steady. After
+   stopping the bleed, try the medkit. Watch progress and stock.
+3. At Comms, fill one player's reserve to the current weapon limit.
+   Have both players look down at one remaining tin. The full player
+   sees **Ammo reserve full**. The other sees their interaction key.
+   The full player cannot spend the tin. Have the other player take it
+   and check the separate fixed store as well.
+4. See the [test views](Production/Alpha_Progress.md#using-the-kit-under-pressure-on-2026-12-31).
+   No Blueprint edit or map save is required.
+
+To check a fresh connection, use the guest’s return-to-menu action after
+taking the fixed ammo cache. Keep the other player in the world. For
+this local PIE check, read the active loopback port from **Output Log**.
+In the guest window only, open the console and enter
+`open 127.0.0.1:17777` if 17777 is that server's port. Substitute the
+logged port otherwise. Run `import first_light_drops as drops` in
+**Output Log > Python**, then `print(drops.validate_stores())`. Expect
+four results, with the ammo store marked spent. Look at its old position.
+No ammo action should appear. Confirm both players still have Rally and
+the new guest has a starting kit. Stop PIE and restore settings.
+
 ## Inspect the Comms pickups
 
 1. Open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`. On

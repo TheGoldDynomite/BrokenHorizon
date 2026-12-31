@@ -1,5 +1,28 @@
 # Broken Horizon - Architecture
 
+## Field kit and action prompts
+
+`FBHFieldKitLayout` allocates the lower-left kit column in the local
+paint space of `UBHCombatStatusWidget`. The widget measures at the
+actual Slate scale. Injury and treatment lead, followed by bound items.
+It adds protection and load details when complete groups fit below the
+objective. Only the bleeding stripe pulses. High contrast and reduced
+motion keep the stripe steady.
+
+`UBHInteractionPromptWidget` uses the same column limits for native
+First Light prompts. It rechecks viewport width and HUD scale even
+when the action string is unchanged. `ABHCharacter` looks up the local
+binding once for each supply prompt and uses the current weapon's
+reserve limit. `ABHAmmoSupply` and the weapon still decide the transfer
+on the server.
+
+A spent map store is hidden and has no collision. Unreal's usual
+relevancy rule would leave the visible level copy on a fresh client.
+`ABHSupplyBase::IsNetRelevantFor` keeps a spent non-runtime store in
+range eligible for replication. It preserves distance and owner
+restrictions and leaves attached actors to the normal rule. Runtime drops
+have no placed copy. They still leave relevancy after use.
+
 ## First Light runtime supplies
 
 `ABHEnemySoldier` asks `ABHFirstLightSite::SupplyDropLocation` for the

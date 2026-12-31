@@ -31,4 +31,5 @@ protected:
 
     FText ActiveText;
     bool bHasActiveText = false;
+    bool bFitFieldPrompt = false;
 };

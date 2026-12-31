@@ -44,6 +44,18 @@ void ABHSupplyBase::GetLifetimeReplicatedProps(
     DOREPLIFETIME(ABHSupplyBase, bRuntimeSupply);
 }
 
+bool ABHSupplyBase::IsNetRelevantFor(const AActor* RealViewer, const AActor* ViewTarget,
+    const FVector& SrcLocation) const
+{
+    if (Super::IsNetRelevantFor(RealViewer, ViewTarget, SrcLocation)) { return true; }
+
+    // A new client loads the visible level copy. Hidden, noncolliding actors
+    // normally get no channel, so it would never receive bConsumed. Runtime
+    // drops have no level copy and must still disappear from relevancy.
+    return bConsumed && !bRuntimeSupply && !bOnlyRelevantToOwner && !bNetUseOwnerRelevancy &&
+        !GetAttachParentActor() && IsWithinNetRelevancyDistance(SrcLocation);
+}
+
 void ABHSupplyBase::BeginPlay()
 {
     Super::BeginPlay();

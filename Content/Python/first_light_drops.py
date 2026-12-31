@@ -139,6 +139,53 @@ def save_preview(directory):
     return report
 
 
+def _compare_drops(server, peer):
+    # A replicated spawn uses tenths of a centimetre. Comparing rounded
+    # whole centimetres can disagree on opposite sides of a half centimetre.
+    remaining = list(server)
+    for item in peer:
+        def delta(other):
+            return max(abs(a - b) for a, b in zip(item[1:4], other[1:4]))
+
+        choices = [other for other in remaining if item[0] == other[0] and item[-1] == other[-1]]
+        best = min(choices, key=delta, default=None)
+        level.check(best is not None and delta(best) <= .051, "Unexpected pickup on peer " + str(item))
+        remaining.remove(best)
+    # Hidden, consumed pickups can fall out of network relevancy. Every
+    # available item must still have exactly one matching peer instance.
+    level.check(all(i[-1] for i in remaining), "Missing live pickup on peer " + str(remaining))
+
+
+def validate_stores():
+    """Compare First Light's four fixed stores, including after a guest returns."""
+    rows = []
+    for world in unreal.EditorLevelLibrary.get_pie_worlds(True):
+        players = unreal.GameplayStatics.get_all_actors_of_class(world, unreal.BHCharacter)
+        if not players:
+            continue
+        level.check(world.get_name().endswith("L_FirstLight_Graybox"), "Expected First Light")
+        stores = []
+        for item in unreal.GameplayStatics.get_all_actors_of_class(world, unreal.BHSupplyBase):
+            if item.is_runtime_supply() or not any(item.actor_has_tag(t) for t in
+                    ("BH_Auto_FirstLight", "BH_Auto_FieldResupply")):
+                continue
+            spent = item.is_consumed()
+            mesh = item.get_component_by_class(unreal.StaticMeshComponent)
+            collision = unreal.CollisionEnabled.NO_COLLISION if spent else unreal.CollisionEnabled.QUERY_ONLY
+            level.check(mesh and mesh.get_collision_enabled() == collision and
+                        bool(item.get_editor_property("hidden")) == spent, "Bad store " + item.get_name())
+            stores.append((item.get_name(), spent))
+        level.check(len(stores) == 4, "Wait for all four fixed stores")
+        rows.append((any(p.has_authority() for p in players),
+                     any(p.is_locally_controlled() for p in players), sorted(stores)))
+    level.check(sum(int(a) for a, _, _ in rows) == 1 and sum(int(v) for _, v, _ in rows) == 2,
+                "Expected one server and two players")
+    expected = next(data for authority, _, data in rows if authority)
+    for _, _, data in rows:
+        level.check(data == expected, "Fixed stores differ from the server " + str(data))
+    return expected
+
+
 def validate_play():
     """After combat and replication, compare visible drops and consumed state."""
     results = []
@@ -162,7 +209,7 @@ def validate_play():
             target = next((p for p in parts if p.get_name() == "SupplyMesh"), None)
             level.check(target and item.is_consumed() == bool(item.get_editor_property("hidden")),
                         "Check target or actor visibility on " + name)
-            items.append((kind, *(round(x, 0) for x in point.to_tuple()), item.is_consumed()))
+            items.append((kind, *(round(x, 4) for x in point.to_tuple()), item.is_consumed()))
             if item.is_consumed():
                 level.check(target.get_collision_enabled() == unreal.CollisionEnabled.NO_COLLISION,
                             "Consumed supply still interactive " + name)
@@ -198,11 +245,7 @@ def validate_play():
     level.check(sum(role == "view" for role, _, _ in results) == 2, "Expected two PIE players")
     server = [items for _, items, authority in results if authority]
     level.check(len(server) == 1 and {i[0] for i in server[0]} == set(ITEMS), "Wait for both kinds of pickup")
-    # A hidden, noncolliding pickup can leave network relevancy entirely.
-    # Every available item must match. Any remaining hidden item on a client
-    # must also be consumed on the server.
-    available = [i for i in server[0] if not i[-1]]
-    for _, items, _ in results:
-        level.check([i for i in items if not i[-1]] == available and
-                    all(i in server[0] for i in items if i[-1]), "Location or use differs between worlds")
+    for _, items, authority in results:
+        if not authority:
+            _compare_drops(server[0], items)
     return [role for role, _, _ in results], server[0]
