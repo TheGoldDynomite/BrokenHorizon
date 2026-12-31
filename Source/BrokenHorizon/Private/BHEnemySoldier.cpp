@@ -16,6 +16,7 @@
 #include "BHPatrolPoint.h"
 #include "BHPlayerResolver.h"
 #include "BHSaveSubsystem.h"
+#include "BHSquadmateAppearanceComponent.h"
 #include "BHSupplyConvoyTarget.h"
 #include "BHWarOperationRules.h"
 #include "BHWarSubsystem.h"
@@ -1290,6 +1291,23 @@ void ABHEnemySoldier::UpdateCombatFactionTags()
         Tags.Remove(TEXT("BH_Friendly"));
     }
     RefreshArchetypePresentation();
+    RefreshReinforcementAppearance();
+}
+
+void ABHEnemySoldier::RefreshReinforcementAppearance()
+{
+    // A deferred spawn may receive its faction before the Blueprint mesh exists.
+    if ((!HasActorBegunPlay() && !IsActorBeginningPlay()) ||
+        (bIsOperationGarrison && (!bOperationGarrisonActive || IsActorBeginningPlay())) ||
+        IsFirstLightCompoundGuard() || !IsValid(GetMesh()) ||
+        !UBHSquadmateAppearanceComponent::FitReinforcement(*GetMesh(), CombatFaction == EBHCombatFaction::Friendly))
+    {
+        return;
+    }
+    for (UStaticMeshComponent* Part : {EnemyPlateMesh.Get(), EnemyRadioMesh.Get(), EnemyHelmetMesh.Get()})
+    {
+        if (IsValid(Part)) { Part->SetHiddenInGame(true); }
+    }
 }
 
 void ABHEnemySoldier::OnRep_CombatantArchetype()
@@ -1319,6 +1337,7 @@ void ABHEnemySoldier::ApplyOperationGarrisonState()
     SetActorHiddenInGame(!bShouldBeActive);
     SetActorEnableCollision(bShouldBeActive);
     SetCanBeDamaged(bShouldBeActive);
+    if (bShouldBeActive) { RefreshReinforcementAppearance(); }
 
     if (UCharacterMovementComponent* Movement = GetCharacterMovement())
     {

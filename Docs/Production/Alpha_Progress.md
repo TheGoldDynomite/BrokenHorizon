@@ -1,5 +1,46 @@
 # Alpha progress
 
+## Losing North Pass while holding Korona on 2026-12-31
+
+A listen host and one guest started at the shelter. Scripted movement,
+aiming and actions took them through the opening without moving pawns
+by hand or supplying damage. A premature use of Security spent no charge.
+The partner took the card. Both reached Rally at 82 HP. The host spent
+ten supply at Western FOB and requested Restart Checkpoint once. The
+same order returned with reserve ammunition of 63 and 90 respectively.
+
+A grenade downed the host. The replacement entered 50 metres from Comms.
+The partner held the point and came back through Security. The server and
+guest both counted one player home before the second entered. Both reports
+showed **2/2 players, zero support home, two lost**, four enemy losses and
++81 merit for a total of 175. The guest used M and the host used Enter on
+both reports through virtual Slate input. Each screen returned to command.
+
+The war advanced during the trip back. North Pass fell on turn two. On
+turn three Korona stayed friendly, local support rose from 46% to 54%
+and the resistance recovered five supply. [The resulting map](FirstLight/47-Korona-Turn-Three.png)
+shows three friendly sectors and three enemy sectors. Both windows had
+the same turn and no active order. Use a real pair to measure play time.
+
+### Telling support apart from the attackers
+
+The first wave on both screens in both network modes had two support
+fighters and two attackers with one rifle and one uniform each. A separate
+dedicated run used staged positions and damage for [the attackers](FirstLight/45-Comms-Reinforcements.png)
+and [the scout](FirstLight/46-Support-Scout.png). The server had no extra
+parts. Temporarily removing the start tag on just one client left the
+next two opponents visible in their original gear there. The second client
+still fitted them. The test restored the tag and normal speed. Slowed
+PIE produced saved-move warnings, and an editor-only diagnostic queried
+the editor world during play. Neither repeated in the full listen run.
+
+Local evidence under `Saved/AlphaPlan-20261231` includes
+`DedicatedFieldOutfits.json`, `ListenFieldOutfits.json`,
+`ListenFieldProof.json` and `FieldOutfitLogs.json`. The listen host was
+3434 × 1402 after travel, the guest 1280 × 720. Both used 55% scene
+resolution for the playthrough. The captures verify appearance and game
+state. They cannot establish identification speed or a frame-rate budget.
+
 ## Who reached the shelter on 2026-12-31
 
 The listen run below exposed a misleading zero on the report. Two

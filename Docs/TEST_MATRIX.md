@@ -1,5 +1,19 @@
 # Broken Horizon - Test Matrix
 
+## Korona uniforms and weapons
+
+Run `Tools/Validate.ps1 -RequireTests` and the [two-view inspection](EDITOR_HANDOFF.md#inspect-the-counterattack-in-play-mode).
+The rendered inspection needs a dressed local level. It checks both factions,
+one pose follower and one rifle per visible reinforcement, fitted socket and
+transform, visibility, disabled collision, overlaps, navigation and replication.
+It also checks that the dedicated world keeps the base mesh alone.
+
+For a separate fallback check, temporarily remove the equipment tag on one
+client's copy of the start before wave two. Newly spawned fighters on that
+screen must retain visible original bodies. The other screen must keep its
+uniforms. Restore the tag and end PIE without editing the level. Repeat with
+human players and record any misidentification under fire.
+
 ## Return counts and text size
 
 `BrokenHorizon.Save.OperationDebriefRoundTrip` covers the stored text.

@@ -25,6 +25,16 @@ The [placement list](../../Content/Python/first_light_scenery.py) uses the origi
 
 [Equipment setup](../../Content/Python/first_light_rifle.py) connects EmKay's and Karnaval's supplied textures to Unreal materials. [Rifle presentation](../../Source/BrokenHorizon/Private/BHFirstLightRifleView.cpp) samples the existing magazine, bolt and trigger tracks during an action. The original sockets still determine gameplay. [Partner presentation](../../Source/BrokenHorizon/Private/BHSquadmatePresentation.cpp) follows the existing body pose and hides the wearer's own coat. The dedicated server skips the extra player models.
 
+## The return to Comms
+
+After taking Korona, the pair can face a counterattack. [The attackers](FirstLight/45-Comms-Reinforcements.png)
+wear Skin2. [The scout and other support](FirstLight/46-Support-Scout.png)
+wear Skin3, as the partner does. The red head covering is a friendly cue.
+The game reuses the Infima Games rifle and grip from the level's guards.
+No new download or change to the map is needed for reinforcements on an
+already dressed level. [Check both player views](../EDITOR_HANDOFF.md#inspect-the-counterattack-in-play-mode)
+after restarting a paid defense.
+
 ## Source register
 
 The linked Fab listings showed **Free** and **Generated with AI** set to **No** at review. These are publisher declarations. Retain the acquisition record for each download. Use the approved [Fab Standard License](https://www.fab.com/eula) and only a zero-cost offer. Stop if the license, provenance or price differs. No generated concept images, meshes, texture maps, animations or audio are part of this pass. Earlier assets elsewhere in the project still require their own audit.

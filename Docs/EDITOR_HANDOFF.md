@@ -4,6 +4,26 @@ These items remain pending because C++ build and NullRHI automation cannot
 prove Blueprint assignments, binary asset wiring, rendered layout, navigation,
 interaction feel, or client/server presentation.
 
+## Inspect the counterattack in Play mode
+
+1. Open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox` in the dressed local
+   project. In **Play > Advanced Settings**, use two players, one process and
+   **Play As Listen Server**. Start in **New Editor Window (PIE)**.
+2. Take the card at Admin, open Security, clear Comms and take both players
+   to Rally. Continue through the report, select the Korona defense and have
+   the host confirm deployment. Move into Comms to trigger the first wave.
+3. In **Output Log > Python**, while both sides are present, run
+   `import validate_first_light_uniforms as kit; print(kit.validate())`.
+   Expect two `view` rows, each with two friendly and two hostile soldiers.
+   For **Play As Client** with the dedicated server in process, also expect a
+   `server` row with the same counts. Two bodies from the first wave may
+   remain when the next pair arrives.
+4. Compare the [dark headgear](Production/FirstLight/45-Comms-Reinforcements.png)
+   and [red head covering](Production/FirstLight/46-Support-Scout.png) from both
+   directions. Check running, aiming, turning and falling from a second screen.
+   No Blueprint wiring, Compile or map save is needed. Stop PIE and restore
+   the previous Play settings.
+
 ## Check the shelter report on each screen
 
 In two-player First Light, use **Settings > Audio, Display + Accessibility** to try

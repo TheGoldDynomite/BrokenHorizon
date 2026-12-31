@@ -1322,6 +1322,7 @@ private:
     void OnRep_OperationGarrisonActive();
 
     void UpdateCombatFactionTags();
+    void RefreshReinforcementAppearance();
     void ApplyOperationGarrisonState();
     void CaptureArchetypeBaseline();
     void ApplyCombatantArchetype(bool bResetResources);

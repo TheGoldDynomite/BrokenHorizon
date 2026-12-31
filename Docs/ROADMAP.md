@@ -7,10 +7,11 @@ describes the experience. The [timeline](Production/outputs/01a2c9e4-a366-75c1-b
 holds the editable estimates and the [production roadmap](Production/Alpha_Roadmap.md)
 defines the gates after this run.
 
-**Immediate engineering work.** Check whether two players can tell
-reinforcements from attackers during the Korona return. The connected
-restart now keeps separate kits and a single paid order in both PIE
-network modes. Measure a full paired run and the time to regroup.
+**Immediate engineering work.** Ground ammunition and medical drops on
+the First Light route and move the focus prompt clear of the sights.
+A [scripted pair](Production/Alpha_Progress.md) completed the connected
+restart and shelter return. Check recognition of friendly reinforcements
+and time to regroup with two people.
 
 ## 1. Fix the starting HUD and agree on the test setup
 

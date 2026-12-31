@@ -3,6 +3,24 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Reinforcements and a connected return on 2026-12-31
+
+**Verified in the dressed UE 5.9 level.** Both screens showed distinct
+friendly and hostile equipment in the first counterattack wave in both
+PIE network modes. `UBHSquadmateAppearanceComponent` reuses level references.
+The dedicated server retained the original bodies. The [visual check](EDITOR_HANDOFF.md#inspect-the-counterattack-in-play-mode)
+uses `Content/Python/validate_first_light_uniforms.py`.
+
+A scripted listen pair played from spawn through the paid restart, both
+waves, a field replacement and the return. Both saw 175 merit, turn three
+and no active order on the [same campaign map](Production/Alpha_Progress.md).
+North Pass fell during the defense. Timing and identification by two human
+players remain open. Dropped supplies and the focus prompt still need work.
+
+`Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed.
+`AutomationReport-20261231-030954` recorded 180 clean, six with warnings
+and zero failures. Neither test required packaging or a map change.
+
 ## Player and support counts on 2026-12-31
 
 **Verified in UE 5.9 PIE.** A successful shelter return now distinguishes

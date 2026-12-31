@@ -1,5 +1,20 @@
 # Broken Horizon - Architecture
 
+## Korona reinforcement appearance
+
+`UBHSquadmateAppearanceComponent` on the tagged First Light start caches the
+level's guard outfit, body, rifle and grip transform. It retains equipment
+references across guard removal. `ABHEnemySoldier::RefreshReinforcementAppearance`
+runs on faction refresh and garrison activation. The fitted uniform follows
+the original body. The weapon uses its existing hand socket. Faction updates
+can switch the uniform without adding another pair of components.
+
+These components are transient and local to a rendering world. The original
+body still owns the pose, capsule, hit tests and gameplay sockets. Without
+a matching rig and a complete set of references the original appearance stays
+visible. Placed guards keep their authored components. The dedicated server
+does no fitting.
+
 ## Shelter report
 
 `ABHCharacter::ApplyMissionVictory` uses the director's

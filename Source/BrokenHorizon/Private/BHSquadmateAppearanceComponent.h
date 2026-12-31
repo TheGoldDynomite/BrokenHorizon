@@ -5,6 +5,7 @@
 
 class UAnimSequence;
 class USkeletalMesh;
+class USkeletalMeshComponent;
 class UStaticMesh;
 
 // Optional level-owned reference. The player class has no dependency on a
@@ -29,4 +30,23 @@ public:
 
     UPROPERTY(EditInstanceOnly, Category = "Equipment")
     TObjectPtr<UAnimSequence> ReloadMotion;
+
+    static bool FitReinforcement(USkeletalMeshComponent& Body, bool bFriendly);
+
+private:
+    virtual void BeginPlay() override;
+    void CacheGuardEquipment();
+
+    // The placed guard may be gone by the time the counterattack starts.
+    UPROPERTY(Transient)
+    TObjectPtr<USkeletalMesh> GuardBody;
+
+    UPROPERTY(Transient)
+    TObjectPtr<USkeletalMesh> GuardUniform;
+
+    UPROPERTY(Transient)
+    TObjectPtr<USkeletalMesh> GuardRifle;
+
+    FName GripSocket;
+    FTransform GripTransform = FTransform::Identity;
 };
