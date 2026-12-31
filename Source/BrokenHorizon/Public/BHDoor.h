@@ -36,6 +36,7 @@ public:
     bool IsUnlocked() const;
     bool IsOpen() const { return bIsOpen; }
     bool CanUnlockWithKeycard(const ABHCharacter& Character) const;
+    bool RequiresAdminCard(const ABHCharacter& Character) const;
     bool IsAcrossDoorway(const FVector& From, const FVector& Destination) const;
     bool GetOpenPassage(FTransform& OutPassage) const;
     bool TryReservePassage(APawn* Follower);

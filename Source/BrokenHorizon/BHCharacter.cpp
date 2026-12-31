@@ -1,6 +1,7 @@
 #include "BHCharacter.h"
 #include "Private/BHOperationPlacement.h"
 #include "Private/BHFirstLightBridge.h"
+#include "Private/BHFirstLightGuidance.h"
 #include "Private/BHFirstLightSite.h"
 #include "Private/BHFirstLightShelter.h"
 #include "Private/BHOperationDestination.h"
@@ -7433,6 +7434,13 @@ void ABHCharacter::UpdateInteractionPrompt()
             IsFirstLightPromptWorld(GetWorld()))
         {
             InteractionPromptWidget->ClearInteractionText();
+            return;
+        }
+
+        if (Door && Door->RequiresAdminCard(*this) && !Door->CanUnlockWithKeycard(*this))
+        {
+            ApplyInteractionPrompt(ResolveInputPrompts(NSLOCTEXT("BrokenHorizon",
+                "FirstLightLockedSecurity", "Locked. Find the red keycard inside 01 Admin")));
             return;
         }
 
@@ -15831,6 +15839,11 @@ void ABHCharacter::ConfigureStrategicMissionPresentation()
 
     ObjectiveComponent->ClearObjectiveDisplayOverrides();
 
+    // A guest can receive objective IDs before it has a strategic priority.
+    // Resolve the authored route on both sides before consulting the local war.
+    const bool bOpening = !bRuntimeWarOperation && IsFirstLightPromptWorld(GetWorld()) &&
+        BHFirstLight::ApplyOpeningGuidance(*ObjectiveComponent);
+
     UGameInstance* GameInstance = GetGameInstance();
     UBHWarSubsystem* WarSubsystem = GameInstance
         ? GameInstance->GetSubsystem<UBHWarSubsystem>()
@@ -15881,6 +15894,12 @@ void ABHCharacter::ConfigureStrategicMissionPresentation()
         DefenseMissionDirector = nullptr;
     }
 
+    if (bOpening)
+    {
+        RefreshStrategicBriefing();
+        return;
+    }
+
     const TArray<FName> ObjectiveIDs =
     {
         BHObjectiveIds::FindRedKeycard,
@@ -15923,7 +15942,11 @@ void ABHCharacter::RefreshStrategicBriefing()
     const FBHActiveOperationSnapshot Snapshot = IsValid(State) ? State->GetActiveOperationSnapshot() : FBHActiveOperationSnapshot();
     const bool bTacticalActivated = (Snapshot.Phase != EBHActiveOperationPhase::None && Snapshot.Phase != EBHActiveOperationPhase::Approach) ||
         (IsValid(OpenWorldOperationDirector) && OpenWorldOperationDirector->IsOperationActivated());
-    if (bIsHandlingDeath || bIsHandlingMissionComplete || bTacticalActivated ||
+    // The generic campaign briefing obscures the card prompt and is absent
+    // on joining clients. Both players already have the same landmark cue.
+    const bool bOpening = !bRuntimeWarOperation && IsFirstLightPromptWorld(GetWorld()) &&
+        IsValid(ObjectiveComponent) && BHFirstLight::IsOpeningRoute(*ObjectiveComponent);
+    if (bIsHandlingDeath || bIsHandlingMissionComplete || bTacticalActivated || bOpening ||
         AssignedWarSectorID.IsNone() || AssignedWarPriorityType == EBHWarPriorityType::None ||
         !IsValid(ObjectiveComponent) || ObjectiveComponent->GetCurrentObjectiveID().IsNone())
     {

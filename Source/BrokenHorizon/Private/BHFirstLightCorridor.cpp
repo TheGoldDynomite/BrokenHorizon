@@ -9,6 +9,7 @@
 #include "BHOperationSiteMarker.h"
 #include "BHSupplyBase.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -85,6 +86,26 @@ void ABHFirstLightShelter::AddCaseTrim(USceneComponent* Parent, int32 Finish, FV
 void ABHFirstLightShelter::FinishAccessCard()
 {
     using namespace BHFirstLight;
+    // Reuse the office's scanned crate only when that mesh is already in
+    // this map. The crate belongs to the room and stays after collection.
+    bool bOnCrate = false;
+    for (TActorIterator<AStaticMeshActor> It(GetWorld()); It; ++It)
+    {
+        UStaticMeshComponent* Source = It->GetStaticMeshComponent();
+        UStaticMesh* Mesh = IsValid(Source) ? Source->GetStaticMesh() : nullptr;
+        if (!IsValid(Mesh) || Mesh->GetFName() != TEXT("SM_ucooedgfa_tier_2")) { continue; }
+        auto* Crate = NewObject<UStaticMeshComponent>(this);
+        Crate->SetupAttachment(GetRootComponent());
+        Crate->SetStaticMesh(Mesh);
+        Crate->SetRelativeLocationAndRotation({2482, -6, 7.4}, FRotator(0, -4, 0));
+        Crate->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Crate->SetCanEverAffectNavigation(false);
+        Crate->ComponentTags.Add(TEXT("BHAccessCrate"));
+        Crate->RegisterComponent();
+        bOnCrate = true;
+        break;
+    }
+
     for (TActorIterator<ABHKeycard> It(GetWorld()); It; ++It)
     {
         if (It->GetPersistenceID() != TEXT("FirstLightRedKeycard")) { continue; }
@@ -93,12 +114,33 @@ void ABHFirstLightShelter::FinishAccessCard()
         if (!IsValid(Body) || !IsValid(Root) || !IsValid(Body->GetStaticMesh()) ||
             Body->GetStaticMesh()->GetFName() != TEXT("SM_Cube") ||
             Body->ComponentHasTag(TEXT("BHAccessCardStyled"))) { continue; }
-        // The prototype slab has a corner pivot. Fit the reader stripe,
-        // contacts and lettering to its top while preserving both traces.
+        // Keep the original two query shapes identical on server and clients.
+        // Fit the existing card and its trim as one 10.5 x 6.5 cm presentation.
+        // The scan's flat lid lies 21.6 cm above its pivot, between raised rails.
+        const FVector Center = bOnCrate ? FVector(27, -4, 9.28) : FVector(0, 0, -12.70);
+        const FRotator Yaw(0, -19, 0);
+        const FVector Scale(.13, .105, .022);
+        auto* Face = NewObject<USceneComponent>(*It);
+        Face->SetupAttachment(Root);
+        Face->SetRelativeLocationAndRotation(Center - Yaw.RotateVector(Scale * FVector(25, 50, 0)), Yaw);
+        Face->SetRelativeScale3D(Scale);
+        Face->RegisterComponent();
+
+        auto* Card = NewObject<UStaticMeshComponent>(*It);
+        Card->SetupAttachment(Face);
+        Card->SetStaticMesh(Body->GetStaticMesh());
+        Card->SetForceDisableNanite(true);
+        Card->SetMaterial(0, Body->GetMaterial(0));
+        Card->SetRelativeScale3D(Body->GetRelativeScale3D());
+        Card->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Card->SetCanEverAffectNavigation(false);
+        Card->ComponentTags.Add(TEXT("BHAccessCardFace"));
+        Card->RegisterComponent();
+        Body->SetHiddenInGame(true);
         Body->ComponentTags.Add(TEXT("BHAccessCardStyled"));
-        const auto Trim = [this, Root](ESurface Finish, FVector Center, FVector Size)
+        const auto Trim = [this, Face](ESurface Finish, FVector PartCenter, FVector Size)
         {
-            AddCaseTrim(Root, Finish, Center, Size);
+            AddCaseTrim(Face, Finish, PartCenter, Size);
         };
         Trim(Steel, {25, 50, -6.5}, {48, 98, 13});
         Trim(Steel, {40, 50, 5.25}, {8, 100, 0.5});
@@ -114,7 +156,7 @@ void ABHFirstLightShelter::FinishAccessCard()
         Trim(Plaster, {9, 54, 5.25}, {1.5, 43, 0.5});
         Trim(Plaster, {6, 46, 5.25}, {1.5, 27, 0.5});
         auto* Label = NewObject<UTextRenderComponent>(*It);
-        Label->SetupAttachment(Root);
+        Label->SetupAttachment(Face);
         Label->SetRelativeLocation({21, 62, 5.8});
         Label->SetRelativeRotation(FRotator(90, 180, 0));
         Label->SetHorizontalAlignment(EHTA_Center);

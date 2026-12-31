@@ -1,6 +1,7 @@
 #include "BHDoor.h"
 
 #include "BHCharacter.h"
+#include "BHFirstLightGuidance.h"
 #include "BHMissionData.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -46,6 +47,18 @@ bool ABHDoor::HasRequiredKeycard(
 bool ABHDoor::CanUnlockWithKeycard(const ABHCharacter& Character) const
 {
     return bLocked && HasRequiredKeycard(RequiredKeycard, Character.GetOwnedKeycardIDs());
+}
+
+bool ABHDoor::RequiresAdminCard(const ABHCharacter& Character) const
+{
+    if (!CanBeBreached() || RequiredKeycard != TEXT("RedKeycard") ||
+        Character.IsRuntimeWarOperation() || !IsValid(GetWorld()) ||
+        !GetWorld()->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox")))
+    {
+        return false;
+    }
+    const auto* Objectives = Character.FindComponentByClass<UBHObjectiveComponent>();
+    return IsValid(Objectives) && BHFirstLight::RequireAdminCard(PersistenceID, *Objectives);
 }
 
 bool ABHDoor::IsAcrossDoorway(const FVector& From, const FVector& Destination) const
@@ -115,7 +128,7 @@ void ABHDoor::Interact_Implementation(AActor* InteractingActor)
     {
         if (!CanUnlockWithKeycard(*Character))
         {
-            if (!bBreachChargePlanted &&
+            if (!bBreachChargePlanted && !RequiresAdminCard(*Character) &&
                 Character->TryPlaceBreachingCharge(this))
             {
                 bBreachChargePlanted = true;

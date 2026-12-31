@@ -7,7 +7,9 @@ context actions.
 ## Breaching
 
 - Interacting with a locked `BHDoor` without its keycard offers a breaching
-  charge when one is carried.
+  charge when one is carried. During the opening Admin objective, F at
+  First Light Security points both players back to the red card. The lock
+  stays closed and the player keeps both charges.
 - The charge visibly arms for two seconds. Its owner then uses the Engineering
   control (default `V`) to command detonate.
 - A focused breach deals up to 180 damage in a 4.5-meter danger-close radius,

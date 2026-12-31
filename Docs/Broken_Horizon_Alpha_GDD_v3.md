@@ -22,7 +22,7 @@ Give the pair one shared objective and two useful jobs. The closest player can i
 
 | Landmark | Player taking the lead | Partner and shared result |
 | --- | --- | --- |
-| 01 Admin | Follow the road to the desk. Face the red card and use F. | Cover the entrance. Both players see Security become the next objective. |
+| 01 Admin | Look down by the divider. Take the red card from the wooden crate with F. | Cover the entrance. Both players see Security become the next objective. |
 | 02 Security | The other player opens the door with F. Step aside so the pair can pass. | Try the lock early on a repeat run. Refusal leaves the card available and the route recoverable. |
 | 03 Comms | Clear three opening guards. Call a reload before breaking cover. | Watch the second angle, treat a wound and account for each threat. Rally becomes active once. |
 | 04 Rally | Turn toward Security. Take either outside lane around the wall. | Watch the vehicle and regroup in the marked zone. Compare the first report before continuing. |
@@ -31,7 +31,7 @@ The end wall is solid. If both players follow the marker into the wall, improve 
 
 ### The second trip changes the stakes
 
-Use **Enter** as host and **M** as guest at the report. The host selects Route A for **Defend Korona Crossroads**. Restart the checkpoint with the guest connected. Check for one deployment charge and compare health, ammunition and medical stock.
+Use **Enter** as host and **M** as guest at the report. The host selects Route A for **Defend Korona Crossroads**. Restart the checkpoint with the guest connected. Check for a single 10-supply charge and compare health, ammunition and medical stock.
 
 Let the guest enter the perimeter first. Repel two waves totaling four attackers, hold for eight seconds, then lead surviving support through Security. Let one player reach the shelter alone. Both screens should show **1/2** until the partner arrives. Regroup with the survivors and compare the turn-two report, merit and next priority.
 

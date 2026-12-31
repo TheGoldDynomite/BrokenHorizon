@@ -1,5 +1,21 @@
 # Broken Horizon - Architecture
 
+## First Light access and guidance
+
+`BHFirstLightGuidance.h` recognizes the four authored objective IDs in
+order. `ABHCharacter::ConfigureStrategicMissionPresentation` applies their
+local display overrides before looking up a strategic priority. The
+opening does not need a war snapshot to name the next sign. Runtime orders
+keep their own briefing even when they use the same guard objective.
+
+`ABHDoor::RequiresAdminCard` gates the Security prompt and the interaction
+on the server. In the authored opening, F cannot plant a breach charge
+before Admin. Shared pickup, the unlock and subsequent objective changes
+still use the existing authority paths. `ABHFirstLightShelter::FinishAccessCard`
+places the original face and trim on an optional, nonblocking crate and
+preserves the pickup actor's interaction geometry. The fallback places the
+face at floor level when the scan is absent.
+
 ## Evidence key
 
 - **Verified:** confirmed in the current descriptor, source, configuration,

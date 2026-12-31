@@ -3,6 +3,28 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Shared First Light access on 2026-12-31
+
+**Verified in UE 5.9 PIE with two dedicated clients.** The opening HUD now
+names 01 Admin, 02 Security, 03 Comms and 04 Rally on both screens.
+[The card](Production/FirstLight/33-Admin-Card.png) fits on the crate beside the
+divider. Early F at Security left the door locked, both charges available
+and the card in place. The partner collected it. The other player opened
+the door to 90 degrees. Both walked through. The first attempt included
+a field respawn after a test driver interruption. A fresh run with swapped
+roles passed without that interruption.
+
+Both players then cleared the three guards, treated bleeding, reloaded to
+30/77 and took opposite lanes. They reached the shelter at 46 and 98 HP
+with one and zero medkits. The reports agreed on turn one and 94 merit.
+The [run record](Production/Alpha_Progress.md) separates this from a
+casualty at Rally, client medical save warnings and a blocked support route.
+Human controls, a listen role swap and the full timed run are still open.
+
+`Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed.
+`AutomationReport-20261231-011808` recorded 182 passes including nine
+with warnings and the new `FirstLight.Guidance.AuthoredRouteOnly` case.
+
 ## Two-player grenade handling on 2026-12-31
 
 **Verified in UE 5.9 PIE.** Previously a guest could spend a grenade

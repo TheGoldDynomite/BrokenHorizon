@@ -20,7 +20,10 @@ Use 100% and 150% HUD scale at 1280 × 720. Record both views, each player's
 kit, test saves, device and settings. Identify who will join the hosted run and
 which server setup can be packaged. Keep existing player saves separate.
 
-## 2. Prove both players can share access
+## 2. Repeat shared access with human controls
+
+Two dedicated PIE clients passed the [role swap](PROJECT_STATE.md) using
+scripted movement and interaction. Repeat on a listen host and a guest.
 
 On `L_FirstLight_Graybox`, compare the objective text on both screens at spawn.
 Check that the pair recognizes each other at dawn without a marker. Refuse
@@ -30,6 +33,10 @@ reversed. Both players must pass the leaf and agree on each transition once.
 Check the [saved presentation](Production/FirstLight_Fab.md) in Play mode.
 
 ## 3. Finish the opening under fire
+
+Prioritize a casualty during extraction and a medkit on the guest. The first
+can block the next order. The second produced a rejected client save as well
+as the server checkpoint. See [observations](Production/Alpha_Progress.md).
 
 Fight the three Comms guards, reload, treat a partner and test replacement.
 Check the sight, hand contact, bolt, magazine and return to aim after a reload

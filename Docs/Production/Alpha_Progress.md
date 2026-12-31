@@ -1,5 +1,21 @@
 # Alpha progress
 
+## From Admin to the counterattack on 2026-12-31
+
+These were two rendered clients on one editor server. The test drove
+movement, use, fire, treatment, reload and sprint with Enhanced Input.
+The report and map used their bound widget actions. A human keyboard,
+controller and a second machine remain untested in these runs.
+
+| Check | Result |
+| --- | --- |
+| Early use and role swap | The [refusal](FirstLight/34-Security-Locked.png) spent no charge. Either player could collect the [card](FirstLight/33-Admin-Card.png). The other could [open Security](FirstLight/35-Security-Open.png) even after a replacement arrived. |
+| Comms and Rally | Both loaded 30/77 after the firefight in the reversed run. One used two medkits. Both paths led to [the same report](FirstLight/36-Korona-Captured.png) with 94 merit, three enemy losses and 4.5 recovered supply. |
+| Dead partner at Rally | In a separate run an armored hit downed a player. Victory left one at zero HP outside the shelter. Both opened the map but deployment rolled back. Retest with a casualty and a replacement. |
+| Medical authority | Self-treatment healed and spent stock on the server. A client also attempted to save and logged a rejection. Check that only the server completes treatment and saves. |
+| Return under observation | Defend spent 10 supply once. The guest triggered combat. Two waves lost four attackers and the eight-second hold completed. Both clients read 1/2 and then 2/2 at staging. Support remained at 0/2. |
+| Navigation experiment | The server path crossed solid south cover. Enabling navigation on just the two cover blocks in that PIE world freed both survivors. They walked home. Both reports showed 191 merit on turn three because an active-order turn had elapsed. Repeat without intervention before accepting turn two. |
+
 ## Resistance kit and compound on 2026-12-31
 
 The [30-listing register and inspection](FirstLight_Fab.md) cover the saved

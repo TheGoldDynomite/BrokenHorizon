@@ -4,6 +4,26 @@ These items remain pending because C++ build and NullRHI automation cannot
 prove Blueprint assignments, binary asset wiring, rendered layout, navigation,
 interaction feel, or client/server presentation.
 
+## Check shared access on the dressed level
+
+1. Use **Content > BrokenHorizon > Maps > L_FirstLight_Graybox** with isolated
+   campaign saves. In **Play > Multiplayer Options**, choose **2 players**,
+   **Play As Listen Server** and **New Editor Window (PIE)**. Repeat with
+   **Play As Client** for the dedicated pair.
+2. Confirm both screens say **Take the red keycard inside 01 Admin**. Send one
+   player to the locked leaf at **02 Security**. Press **F**. Expect
+   [a refusal](Production/FirstLight/34-Security-Locked.png), two charges and
+   no armed device. Check that the other player still sees the card.
+3. Beside the divider inside Admin, face the [card on the crate](Production/FirstLight/33-Admin-Card.png)
+   and press **F**. In a checkout without the scan, check the floor at the same
+   pickup. Both screens should name Security. Use **F** there with the other
+   player and move aside. Pass the [open door](Production/FirstLight/35-Security-Open.png).
+4. Check **Clear the guards at 03 Comms** on both screens. After all three
+   fall, follow either outside lane to **04 Rally** and compare the
+   [report](Production/FirstLight/36-Korona-Captured.png). Swap roles in a
+   fresh session. Restore the previous Play settings. No Blueprint compile
+   or asset save is required.
+
 ## First Light visuals on UE 5.9
 
 Open **Content > BrokenHorizon > Maps > L_FirstLight_Graybox** and press
