@@ -5360,11 +5360,11 @@ void ABHCharacter::UpdateOperationWaypointHUD()
         switch (OperationSnapshot.Phase)
         {
         case EBHActiveOperationPhase::Approach:
-            OperationStatusText = NSLOCTEXT(
-                "BrokenHorizon",
-                "ReplicatedOperationApproach",
-                "Travel to the operation area"
-            );
+            OperationStatusText = ReplicatedOperationState.bDefendingCapturedCompound
+                ? NSLOCTEXT("BrokenHorizon", "SquadDefenseApproach",
+                    "DEFEND KORONA // MOVE WITHIN 6 M TO START WAVE 1")
+                : NSLOCTEXT("BrokenHorizon", "ReplicatedOperationApproach",
+                    "Travel to the operation area");
             break;
         case EBHActiveOperationPhase::AwaitingWave:
             OperationStatusText = FText::Format(
@@ -11679,6 +11679,20 @@ bool ABHCharacter::ExecuteDeployOperationRequest(
     EBHWarPriorityType OperationType
 )
 {
+    // A teammate can call the squad forward. Keep the host as the campaign
+    // save owner regardless of which player's deployment input arrived first.
+    if (GetNetMode() == NM_ListenServer && !IsLocallyControlled() &&
+        SectorID == TEXT("KoronaCrossroads") && OperationType == EBHWarPriorityType::Defend &&
+        BHOperationRoute::HasFirstLightVictory(GetWorld()))
+    {
+        ABHCharacter* Host = BHPlayerResolver::Find(this);
+        if (!IsValid(Host) || !Host->IsLocallyControlled() || Host->bIsHandlingMissionComplete ||
+            bIsHandlingMissionComplete || bIsHandlingDeath || bRuntimeWarOperation)
+        {
+            return false;
+        }
+        return Host->ExecuteDeployOperationRequest(SectorID, OperationType);
+    }
     if (!HasAuthority() ||
         SectorID.IsNone() ||
         OperationType == EBHWarPriorityType::None ||
@@ -12706,6 +12720,15 @@ bool ABHCharacter::BeginOperationInWorld(
         return false;
     }
 
+    TMap<ABHCharacter*, FTransform> SquadPositions;
+    if (!PlanSquadDefense(SquadPositions))
+    {
+        RollBackDeployment();
+        ClientShowStatusNotification(NSLOCTEXT("BrokenHorizon", "DefenseSquadNotReady",
+            "REGROUP AT STAGING\n\nFinish the debrief and get the squad ready before deploying."));
+        return false;
+    }
+
     const bool bOperationCommitted =
         AssignedWarPriorityType == EBHWarPriorityType::Rescue
             ? WarSubsystem->SetCommittedRescueOperation(
@@ -12732,6 +12755,14 @@ bool ABHCharacter::BeginOperationInWorld(
         return false;
     }
     bCommittedThisDeployment = false;
+
+    for (const auto& Slot : SquadPositions)
+    {
+        if (!IsValid(Slot.Key) || !Slot.Key->JoinSquadDefense(*this, Slot.Value, false))
+        {
+            UE_LOG(LogTemp, Error, TEXT("BH_SQUAD_DEFENSE_JOIN_FAILED player=%s"), *GetNameSafe(Slot.Key));
+        }
+    }
 
     const bool bSupportsTacticalPreparation =
         OperationType == EBHWarPriorityType::Attack ||

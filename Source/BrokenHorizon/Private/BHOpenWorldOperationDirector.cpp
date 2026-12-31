@@ -179,6 +179,7 @@ bool ABHOpenWorldOperationDirector::StartOperation(
 
     // Fresh operations use a bounded tactical insertion; the final approach
     // remains physical while avoiding an unnecessary quarter-hour drive.
+    const bool bSquadApproach = bDefendingCapturedCompound && GetNetMode() != NM_Standalone;
     const bool bSiteInsertion = bDefendingCapturedCompound || UsesFirstLightSite();
     // Older paid South Bridge orders left the player on the disconnected
     // compound floor. A valid saved position on either bank or deck wins.
@@ -190,9 +191,10 @@ bool ABHOpenWorldOperationDirector::StartOperation(
         FRotator InsertionRotation;
         const FVector Approach = GetFirstLightInsertionOffset();
         const float Distance = UsesFirstLightSite() ? static_cast<float>(Approach.Size()) :
-            (bDefendingCapturedCompound ? 1000.0f : 40000.0f);
+            (bDefendingCapturedCompound ? BHOperationRoute::SquadInsertionDistance : 40000.0f);
         if (BHOperationPlacement::TryFindGroundedInsertion(*PlayerCharacter,
                 OperationCenter, Distance, InsertionLocation, InsertionRotation, Approach) &&
+            (!bSquadApproach || FVector::Dist2D(OperationCenter, InsertionLocation) > BHOperationRoute::SquadDefenseRadius) &&
             PlayerCharacter->SetActorLocationAndRotation(InsertionLocation, InsertionRotation,
                 false, nullptr, ETeleportType::TeleportPhysics))
         {
@@ -226,7 +228,9 @@ bool ABHOpenWorldOperationDirector::StartOperation(
         return true;
     }
 
-    if (bRapidInsertionApplied)
+    // In co-op each operator arrives outside the defense ring. The first
+    // player to enter starts the counterattack, even after server travel.
+    if (bRapidInsertionApplied && !bSquadApproach)
     {
         ActivateOperation();
         return true;
@@ -237,7 +241,7 @@ bool ABHOpenWorldOperationDirector::StartOperation(
         OperationCenter
     );
 
-    if (Destination.IsWithinActivationRange(PlayerDistance))
+    if (!bSquadApproach && Destination.IsWithinActivationRange(PlayerDistance))
     {
         ActivateOperation();
         return true;
@@ -251,7 +255,10 @@ bool ABHOpenWorldOperationDirector::StartOperation(
         : ApproachWindowSeconds;
 
     PlayerCharacter->ShowStatusNotification(
-        FText::Format(
+        bSquadApproach
+        ? NSLOCTEXT("BrokenHorizon", "KoronaDefenseAssigned",
+            "DEFEND KORONA\n\nRegroup at the compound. Enter the 6 m perimeter to start the defense.")
+        : FText::Format(
             NSLOCTEXT(
                 "BrokenHorizon",
                 "OpenWorldOperationAssigned",
@@ -1624,12 +1631,12 @@ void ABHOpenWorldOperationDirector::Tick(float DeltaSeconds)
 
     if (!bOperationActivated)
     {
-        if (!IsValid(SectorAnchor) ||
-            FMath::Square(
-                GetClosestParticipantDistanceToOperation()
-            ) <= FMath::Square(
-                SectorAnchor->GetOperationActivationRadius()
-            ))
+        const bool bSquadApproach = bDefendingCapturedCompound && GetNetMode() != NM_Standalone;
+        const bool bAtObjective = bSquadApproach
+            ? GetClosestParticipantDistanceToOperation() <= BHOperationRoute::SquadDefenseRadius
+            : !IsValid(SectorAnchor) ||
+                GetClosestParticipantDistanceToOperation() <= SectorAnchor->GetOperationActivationRadius();
+        if (bAtObjective)
         {
             ActivateOperation();
         }

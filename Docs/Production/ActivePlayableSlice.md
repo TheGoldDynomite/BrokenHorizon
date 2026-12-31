@@ -27,6 +27,13 @@ Window (PIE). Keep the map closed until the opening mission is complete.
    move the text if it overflows. The Continue hint stays visible.
 4. Have one player press **Enter** and the other **M**. Both should see
    **Defend Korona Crossroads** on turn 1. Repeat as a listen server.
+5. On the listen host, take that defense order on Route A with **Enter**.
+   Confirm again if your kit triggers a warning. Both players arrive
+   near the captured compound. Compare the two loadouts with staging.
+6. Before closing to 6 m, choose **Esc > Restart Checkpoint** on the
+   host. Stay connected. Walk the guest into the ring first and check
+   both players see the counterattack. Leaving and joining again is a
+   separate recovery path.
 
 ## Launch the separate Attack A operation from the title screen
 

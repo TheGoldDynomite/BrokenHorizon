@@ -20,6 +20,7 @@
 #include "BHWarSubsystem.h"
 #include "BHWeaponComponent.h"
 #include "Engine/GameInstance.h"
+#include "Engine/NetConnection.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -345,6 +346,126 @@ void CapturePlayerResourceState(
         Character->GetEngineeringChargeCount();
     SaveData->SavedAntiVehicleRoundCount =
         Character->GetAntiVehicleRoundCount();
+}
+
+void RestorePlayerResourceState(const UBHSaveGame* SaveData, ABHCharacter* Character)
+{
+    const bool bFreshOperation = SaveData->bFreshOperation;
+    if (UBHHealthComponent* HealthComponent =
+        Character->GetHealthComponent())
+    {
+        if (!bFreshOperation &&
+            SaveData->SavedHealth > 0.0f)
+        {
+            HealthComponent->RestorePersistentHealthState(
+                SaveData->SavedHealth
+            );
+        }
+        else
+        {
+            HealthComponent->ResetHealth();
+        }
+    }
+
+    if (!bFreshOperation &&
+        SaveData->SavedMedkitCount >= 0 &&
+        SaveData->SavedFieldDressingCount >= 0 &&
+        SaveData->SavedHelmetDurability >= 0.0f &&
+        SaveData->SavedBodyArmorDurability >= 0.0f)
+    {
+        if (UBHInjuryComponent* InjuryComponent =
+            Character->GetInjuryComponent())
+        {
+            InjuryComponent->RestorePersistentSupplyState(
+                SaveData->SavedMedkitCount,
+                SaveData->SavedFieldDressingCount,
+                SaveData->SavedHelmetDurability,
+                SaveData->SavedBodyArmorDurability
+            );
+        }
+    }
+
+    if (!bFreshOperation &&
+        SaveData->bHasSavedInjuryState)
+    {
+        if (UBHInjuryComponent* InjuryComponent =
+            Character->GetInjuryComponent())
+        {
+            InjuryComponent->RestorePersistentInjuryState(
+                SaveData->bSavedBleeding,
+                SaveData->SavedBleedRate,
+                SaveData->bSavedArmInjured,
+                SaveData->bSavedLegInjured
+            );
+        }
+    }
+
+    if (!bFreshOperation &&
+        SaveData->SavedMagazineAmmo >= 0 &&
+        SaveData->SavedReserveAmmo >= 0)
+    {
+        if (UBHWeaponComponent* WeaponComponent =
+            Character->GetWeaponComponent())
+        {
+            if (SaveData->SchemaVersion >= 47)
+            {
+                WeaponComponent->EquipWeaponRole(
+                    SaveData->SavedWeaponRole,
+                    false
+                );
+            }
+            if (SaveData->bSavedFireModeStateValid)
+            {
+                WeaponComponent->RestoreFireModeState(
+                    SaveData->SavedFireMode
+                );
+            }
+            WeaponComponent->RestoreAmmoState(
+                SaveData->SavedMagazineAmmo,
+                SaveData->SavedReserveAmmo
+            );
+            if (SaveData->bSavedWeaponHeatStateValid)
+            {
+                WeaponComponent->RestoreWeaponHeatState(
+                    SaveData->SavedWeaponHeatNormalized,
+                    SaveData->bSavedWeaponOverheated
+                );
+            }
+        }
+    }
+
+    if (!bFreshOperation &&
+        SaveData->SavedFragGrenadeCount >= 0)
+    {
+        Character->RestoreFragGrenadeCount(
+            SaveData->SavedFragGrenadeCount
+        );
+    }
+
+    if (!bFreshOperation &&
+        SaveData->SavedSmokeGrenadeCount >= 0)
+    {
+        Character->RestoreSmokeGrenadeCount(
+            SaveData->SavedSmokeGrenadeCount
+        );
+    }
+
+    if (!bFreshOperation &&
+        SaveData->SavedTacticalFlashlightBattery >= 0.0f)
+    {
+        Character->RestoreTacticalFlashlightState(
+            SaveData->SavedTacticalFlashlightBattery,
+            SaveData->bSavedTacticalFlashlightOn
+        );
+    }
+
+    if (!bFreshOperation &&
+        SaveData->SavedEngineeringChargeCount >= 0)
+    {
+        Character->RestoreEngineeringChargeCount(
+            SaveData->SavedEngineeringChargeCount
+        );
+    }
 }
 
 void CaptureWarState(
@@ -740,6 +861,82 @@ bool UBHSaveSubsystem::SaveProgress()
 
     ABHCharacter* Character = FindPlayerCharacter(World);
     return SaveProgressForCharacter(Character);
+}
+
+void UBHSaveSubsystem::RememberSquadDefense(UWorld* World, const UBHSaveGame& Saved, bool bUpdatePosition)
+{
+    if (!IsValid(World) || World->GetNetMode() != NM_ListenServer || bSoloCampaign ||
+        !Saved.bRuntimeWarOperation || Saved.bMissionComplete || Saved.bMissionFailed ||
+        Saved.WarCommittedOperationID.IsNone() || !Saved.OpenWorldOperationState.bDefendingCapturedCompound ||
+        Saved.AssignedWarPriorityType != EBHWarPriorityType::Defend || Saved.AssignedWarSectorID != TEXT("KoronaCrossroads"))
+    {
+        SquadCheckpoint.Reset();
+        SquadKits.Reset();
+        return;
+    }
+
+    // Keep a record for each actual connected player. Names, seats and the
+    // order in which clients join are never used to recover equipment.
+    auto Previous = MoveTemp(SquadKits);
+    SquadKits.Reset();
+    SquadCheckpoint.Reset();
+    for (auto It = World->GetPlayerControllerIterator(); It; ++It)
+    {
+        APlayerController* PC = It->Get();
+        UNetConnection* Connection = IsValid(PC) ? PC->GetNetConnection() : nullptr;
+        if (!IsValid(Connection) || Connection->GetConnectionState() != USOCK_Open ||
+            Connection->PlayerController != PC || PC->IsLocalController()) { continue; }
+        const auto* Member = Cast<ABHCharacter>(PC->GetPawn());
+        if (!IsValid(Member) || !Member->IsRuntimeWarOperation() ||
+            Member->GetAssignedWarSectorID() != Saved.AssignedWarSectorID ||
+            Member->GetAssignedWarPriorityType() != EBHWarPriorityType::Defend ||
+            Member->IsPlayerIncapacitated() || !IsValid(Member->GetHealthComponent()) ||
+            Member->GetHealthComponent()->IsDead()) { continue; }
+
+        TStrongObjectPtr<UBHSaveGame> Kit(NewObject<UBHSaveGame>());
+        Kit->SchemaVersion = Saved.SchemaVersion;
+        Kit->WarCommittedOperationID = Saved.WarCommittedOperationID;
+        const auto* Prior = Previous.Find(Connection);
+        Kit->PlayerTransform = !bUpdatePosition && Prior && Prior->IsValid() &&
+            (*Prior)->WarCommittedOperationID == Saved.WarCommittedOperationID
+            ? (*Prior)->PlayerTransform : Member->GetActorTransform();
+        CapturePlayerResourceState(Kit.Get(), Member);
+        SquadKits.Add(Connection, MoveTemp(Kit));
+    }
+
+    if (SquadKits.IsEmpty()) { return; }
+    if (!UGameplayStatics::LoadDataFromSlot(SquadCheckpoint, GetActiveSaveSlotName(), SaveUserIndex))
+    {
+        SquadKits.Reset();
+        UE_LOG(LogTemp, Warning, TEXT("Squad equipment could not be matched to the saved order."));
+        return;
+    }
+    UE_LOG(LogTemp, Display, TEXT("BH_SQUAD_DEFENSE_SAVED order=%s guests=%d"),
+        *Saved.WarCommittedOperationID.ToString(), SquadKits.Num());
+}
+
+bool UBHSaveSubsystem::RestoreSquadDefense(UWorld* World, ABHCharacter& Commander)
+{
+    if (!IsValid(World) || World->GetNetMode() != NM_ListenServer || !Commander.IsLocallyControlled()) { return false; }
+    int32 Restored = 0;
+    for (const auto& Pair : SquadKits)
+    {
+        UNetConnection* Connection = Pair.Key.Get();
+        if (!IsValid(Connection) || Connection->GetConnectionState() != USOCK_Open) { continue; }
+        APlayerController* PC = Connection->PlayerController;
+        if (!IsValid(PC) || PC->GetWorld() != World || PC->GetNetConnection() != Connection ||
+            PC->IsLocalController()) { return false; }
+        ABHCharacter* Member = Cast<ABHCharacter>(PC->GetPawn());
+        const UBHSaveGame* Kit = Pair.Value.Get();
+        if (!IsValid(Member) || Member == &Commander || !IsValid(Kit)) { return false; }
+
+        RestorePlayerResourceState(Kit, Member);
+        if (Kit->SavedAntiVehicleRoundCount >= 0) { Member->RestoreAntiVehicleRoundCount(Kit->SavedAntiVehicleRoundCount); }
+        if (!Member->JoinSquadDefense(Commander, Kit->PlayerTransform, true)) { return false; }
+        ++Restored;
+    }
+    UE_LOG(LogTemp, Display, TEXT("BH_SQUAD_DEFENSE_RESTORED guests=%d"), Restored);
+    return true;
 }
 
 bool UBHSaveSubsystem::SaveProgressForCharacter(
@@ -1288,6 +1485,7 @@ bool UBHSaveSubsystem::SaveProgressForCharacter(
 
     if (bSaved)
     {
+        RememberSquadDefense(World, *SaveData, true);
         PendingSurrenderEnemyStates.Reset();
         PendingDefeatedEnemyStates.Reset();
         PendingSurrenderLevelName = NAME_None;
@@ -1370,6 +1568,7 @@ bool UBHSaveSubsystem::SavePlayerResources()
 
     if (bSaved)
     {
+        RememberSquadDefense(World, *SaveData, false);
         ClearPendingWarAutosave(World);
         UE_LOG(
             LogTemp,
@@ -1422,6 +1621,16 @@ bool UBHSaveSubsystem::BeginPreparedLoad(const FGuid& RequestID, UBHSaveGame* Sa
     LoadDestinationLevel = SaveData->SavedLevelName.IsNone()
         ? FName(*UGameplayStatics::GetCurrentLevelName(World, true)) : SaveData->SavedLevelName;
     PendingSaveData = SaveData;
+    // Travel replaces the controllers. Only the same connection and the
+    // exact primary campaign image can recover the in-memory equipment.
+    bRestoreSquadKits = false;
+    if (!bUsedBackup && World->GetNetMode() == NM_ListenServer && !SquadKits.IsEmpty() &&
+        !SquadCheckpoint.IsEmpty() && SaveData->OpenWorldOperationState.bDefendingCapturedCompound)
+    {
+        TArray<uint8> Primary;
+        bRestoreSquadKits = UGameplayStatics::LoadDataFromSlot(Primary, GetActiveSaveSlotName(), SaveUserIndex) &&
+            Primary == SquadCheckpoint;
+    }
     PendingLoadedSchemaVersion = SaveData->SchemaVersion;
     bPendingLoadedFromBackup = bUsedBackup;
     PendingSaveApplyAttempts = 0;
@@ -1459,6 +1668,7 @@ void UBHSaveSubsystem::FinishLoadProgress(FGuid RequestID, EBHLoadProgressResult
     bPendingLoadedFromBackup = false;
     PendingSaveApplyAttempts = 0;
     PendingPlayerDeathAttritionSectorID = NAME_None;
+    bRestoreSquadKits = false;
     LoadApplyWorld.Reset(); LoadOriginWorld.Reset(); LoadGameInstance.Reset();
     LoadDestinationLevel = NAME_None;
     if (Result == EBHLoadProgressResult::Applied) { bCheckpointWritesProtected = false; }
@@ -1989,6 +2199,7 @@ void UBHSaveSubsystem::RecordDefeatedEnemy(ABHEnemySoldier* Enemy)
         return false;
     }
 
+    RememberSquadDefense(World, *SaveData, false);
     ClearPendingWarAutosave(World);
     UE_LOG(
         LogTemp,
@@ -2575,8 +2786,9 @@ bool UBHSaveSubsystem::ApplySaveData(
         );
 
         // Map actors can finish BeginPlay before a selected checkpoint replaces the campaign.
-        const bool bOpeningCleared = !SaveData->bRuntimeWarOperation &&
-            (SaveData->bMissionComplete || SaveData->bOperationDebriefAcknowledged) &&
+        const bool bOpeningCleared = (SaveData->bRuntimeWarOperation
+            ? SaveData->OpenWorldOperationState.bDefendingCapturedCompound
+            : SaveData->bMissionComplete || SaveData->bOperationDebriefAcknowledged) &&
             BHOperationRoute::HasFirstLightVictory(World);
         if (bOpeningCleared || BHOperationRoute::IsKoronaCompoundHeld(World))
         {
@@ -2795,121 +3007,7 @@ bool UBHSaveSubsystem::ApplySaveData(
         SaveData->bOperationDebriefAcknowledged
     );
 
-    if (UBHHealthComponent* HealthComponent =
-        Character->GetHealthComponent())
-    {
-        if (!bFreshOperation &&
-            SaveData->SavedHealth > 0.0f)
-        {
-            HealthComponent->RestorePersistentHealthState(
-                SaveData->SavedHealth
-            );
-        }
-        else
-        {
-            HealthComponent->ResetHealth();
-        }
-    }
-
-    if (!bFreshOperation &&
-        SaveData->SavedMedkitCount >= 0 &&
-        SaveData->SavedFieldDressingCount >= 0 &&
-        SaveData->SavedHelmetDurability >= 0.0f &&
-        SaveData->SavedBodyArmorDurability >= 0.0f)
-    {
-        if (UBHInjuryComponent* InjuryComponent =
-            Character->GetInjuryComponent())
-        {
-            InjuryComponent->RestorePersistentSupplyState(
-                SaveData->SavedMedkitCount,
-                SaveData->SavedFieldDressingCount,
-                SaveData->SavedHelmetDurability,
-                SaveData->SavedBodyArmorDurability
-            );
-        }
-    }
-
-    if (!bFreshOperation &&
-        SaveData->bHasSavedInjuryState)
-    {
-        if (UBHInjuryComponent* InjuryComponent =
-            Character->GetInjuryComponent())
-        {
-            InjuryComponent->RestorePersistentInjuryState(
-                SaveData->bSavedBleeding,
-                SaveData->SavedBleedRate,
-                SaveData->bSavedArmInjured,
-                SaveData->bSavedLegInjured
-            );
-        }
-    }
-
-    if (!bFreshOperation &&
-        SaveData->SavedMagazineAmmo >= 0 &&
-        SaveData->SavedReserveAmmo >= 0)
-    {
-        if (UBHWeaponComponent* WeaponComponent =
-            Character->GetWeaponComponent())
-        {
-            if (SaveData->SchemaVersion >= 47)
-            {
-                WeaponComponent->EquipWeaponRole(
-                    SaveData->SavedWeaponRole,
-                    false
-                );
-            }
-            if (SaveData->bSavedFireModeStateValid)
-            {
-                WeaponComponent->RestoreFireModeState(
-                    SaveData->SavedFireMode
-                );
-            }
-            WeaponComponent->RestoreAmmoState(
-                SaveData->SavedMagazineAmmo,
-                SaveData->SavedReserveAmmo
-            );
-            if (SaveData->bSavedWeaponHeatStateValid)
-            {
-                WeaponComponent->RestoreWeaponHeatState(
-                    SaveData->SavedWeaponHeatNormalized,
-                    SaveData->bSavedWeaponOverheated
-                );
-            }
-        }
-    }
-
-    if (!bFreshOperation &&
-        SaveData->SavedFragGrenadeCount >= 0)
-    {
-        Character->RestoreFragGrenadeCount(
-            SaveData->SavedFragGrenadeCount
-        );
-    }
-
-    if (!bFreshOperation &&
-        SaveData->SavedSmokeGrenadeCount >= 0)
-    {
-        Character->RestoreSmokeGrenadeCount(
-            SaveData->SavedSmokeGrenadeCount
-        );
-    }
-
-    if (!bFreshOperation &&
-        SaveData->SavedTacticalFlashlightBattery >= 0.0f)
-    {
-        Character->RestoreTacticalFlashlightState(
-            SaveData->SavedTacticalFlashlightBattery,
-            SaveData->bSavedTacticalFlashlightOn
-        );
-    }
-
-    if (!bFreshOperation &&
-        SaveData->SavedEngineeringChargeCount >= 0)
-    {
-        Character->RestoreEngineeringChargeCount(
-            SaveData->SavedEngineeringChargeCount
-        );
-    }
+    RestorePlayerResourceState(SaveData, Character);
 
     const TSet<FName> CollectedKeycards(
         SaveData->CollectedKeycardPersistenceIDs
@@ -3219,6 +3317,8 @@ bool UBHSaveSubsystem::ApplySaveData(
         }
     }
 
+    if (bRestoreSquadKits && !RestoreSquadDefense(World, *Character)) { return false; }
+
     UE_LOG(
         LogTemp,
         Log,
@@ -3373,7 +3473,23 @@ void UBHSaveSubsystem::ApplyPendingSave(FGuid RequestID, TWeakObjectPtr<UWorld> 
     UWorld* LoadedWorld = ExpectedWorld.Get();
     if (ActiveLoadRequestID != RequestID || !RequestID.IsValid() || LoadPhase != ELoadProgressPhase::Applying ||
         LoadApplyWorld != ExpectedWorld || !IsOwnedLoadWorld(LoadedWorld) || !IsValid(PendingSaveData)) { return; }
-    if (!IsValid(FindPlayerCharacter(LoadedWorld)))
+    bool bWaitingForSquad = false;
+    if (bRestoreSquadKits)
+    {
+        for (const auto& Pair : SquadKits)
+        {
+            UNetConnection* Connection = Pair.Key.Get();
+            if (!IsValid(Connection) || Connection->GetConnectionState() != USOCK_Open) { continue; }
+            APlayerController* PC = Connection->PlayerController;
+            if (!IsValid(PC) || PC->GetWorld() != LoadedWorld || PC->GetNetConnection() != Connection ||
+                !PC->HasClientLoadedCurrentWorld() || !IsValid(Cast<ABHCharacter>(PC->GetPawn())))
+            {
+                bWaitingForSquad = true;
+                break;
+            }
+        }
+    }
+    if (bWaitingForSquad || !IsValid(FindPlayerCharacter(LoadedWorld)))
     {
         if (++PendingSaveApplyAttempts > 40)
         {

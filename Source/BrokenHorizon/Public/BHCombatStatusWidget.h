@@ -96,6 +96,13 @@ public:
         float StaminaDrainMultiplier
     );
 
+#if WITH_DEV_AUTOMATION_TESTS
+    bool HasOperationWaypointForTest(bool bActive) const
+    {
+        return bOperationWaypointVisible && bOperationWaypointActive == bActive && !OperationStatusText.IsEmpty();
+    }
+#endif
+
     UFUNCTION(BlueprintCallable, Category = "Combat Status")
     void SetOperationWaypoint(
         bool bVisible,

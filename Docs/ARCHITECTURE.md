@@ -371,6 +371,22 @@ and the attacking force's source from the matching operation snapshot.
 `ABHCharacter::BeginOperationInWorld` pays the deployment cost once.
 Arrival at the objective and checkpoint restoration do not debit supply.
 
+After a shared First Light victory, the Korona A defense returns to
+`FirstLightAttackA`. `ABHCharacter::PlanSquadDefense` in
+`BHSquadDefense.cpp` checks the team and reserves grounded positions
+before payment. `JoinSquadDefense` adopts the existing director and
+order for each teammate. Both players start outside the 6 m perimeter.
+`ABHOpenWorldOperationDirector` starts the first wave when a live
+participant crosses it. The approach timer runs during this phase.
+
+On the listen host, `UBHSaveSubsystem::RememberSquadDefense` holds a
+separate kit per guest connection when a defense save succeeds.
+A resource update preserves the checkpoint position. For a matching
+primary save, `ApplyPendingSave` waits for the current world and pawn
+on each surviving `UNetConnection`. `RestoreSquadDefense` gives each
+replacement character its own equipment and rejoins the commander's
+operation. See D-024 for lifetime limits.
+
 `UBHWarSubsystem::RecalculatePriority` checks the restored war log for
 a `CounterinsurgencyBroken` event at the same sector this turn. That
 event removes the completed sweep from automatic recommendations.

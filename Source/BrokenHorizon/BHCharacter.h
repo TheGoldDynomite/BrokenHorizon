@@ -395,6 +395,9 @@ public:
         EBHWarPriorityType OperationType
     );
 
+    // Rejoin the owner's existing paid order. Does not create another director or spend supply.
+    bool JoinSquadDefense(ABHCharacter& Commander, const FTransform& Position, bool bRestoring);
+
     void PresentSharedOperationDebrief(const FText& Message);
     FText GetMissionCompleteMessage() const;
     bool ApplyRapidOperationRedeployment(bool bAnnounceArrival = true);
@@ -1140,6 +1143,8 @@ protected:
     void CacheObservedWarState(UBHWarSubsystem* WarSubsystem);
 
     void ConfigureStrategicMissionPresentation();
+
+    bool PlanSquadDefense(TMap<ABHCharacter*, FTransform>& Positions) const;
 
     bool StartOpenWorldOperationDirector(
         bool bRestoringSavedState = false

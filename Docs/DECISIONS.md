@@ -286,3 +286,18 @@ A committed operation still runs its existing deadlines and background
 simulation. Other maps retain their previous timing. Full conversion
 of active operations and travel to milestone-driven strategic turns
 needs separate coverage of logistics, supply and reinforcement pacing.
+
+## D-024 - Keep squad equipment with the connected player at Korona
+
+Accepted on 2026-12-30. The listen host owns the paid defense of the
+captured compound even if a teammate requests it. The host checkpoint
+contains one campaign, order and host loadout. During a checkpoint
+restart, Unreal can keep the connection while replacing both player
+controllers and pawns.
+
+For this handoff, keep each guest's equipment in the host game instance
+against the surviving network connection and the exact primary save.
+Apply it only during a matching restart. A new connection, a fallback save
+or a host relaunch cannot claim that equipment. This preserves the
+existing save format. Returning after a disconnect needs separate
+player identity and inventory continuity work.

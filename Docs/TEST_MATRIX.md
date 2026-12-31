@@ -64,6 +64,24 @@ health or complete the route on the server. Retain both profiles in
   Repeat the two restart checks with the same test copy. A packaged
   dedicated server needs separate evidence.
 
+## From First Light to the defense of Korona
+
+Run `Tools/TestFirstLightCoop.ps1 -EngineRoot <engine> -Topology Listen -ContinueDefense`.
+Optionally add `-Casualty`, `-MaxPlayerAHUDScale` or a Development
+`-PackageRoot <test-copy>`. The server must be the playing host.
+
+- After both reports, A uses the focused deployment panel. Check one
+  supply charge, one operation ID, one director and two distinct kits.
+- In `Defense.png` and `DefenseRestored.png`, check both views for the
+  destination, orientation and teammate. There should be no live guards
+  or active waves. Restart goes through the host's `RestartCheckpoint`.
+- The probe in `BHFirstLightCoopDefense.inl` requires the same guest
+  connection, player IDs and supplies with replacement pawns. Each player
+  should walk toward the captured site in `DefenseWalk.png`.
+- B enters the 6 m ring. Check `DefenseContact.png` and the summary's
+  `defense` field. Both players must reach wave one on the same order.
+  A new connection and a fresh host process are separate recovery cases.
+
 ## First Light teammate aid and field respawn
 
 Run `Tools/TestFirstLightCoop.ps1 -EngineRoot <engine> -Casualty` and

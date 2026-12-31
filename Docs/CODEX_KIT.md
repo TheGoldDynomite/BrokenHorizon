@@ -36,6 +36,11 @@
   A passing listen run with
   `scenario=RescueRoute` or `scenario=Route` supplies both checkpoints
   for `-ResumeFrom`.
+- Add `-ContinueDefense` to a `-Topology Listen` run to take both players
+  into the next mission. It also works with `-Casualty`. The host orders
+  the Korona defense in Command, restarts the checkpoint and waits for
+  the teammate to cross the perimeter. The run keeps `BeforeDefense.sav`
+  as the acknowledged checkpoint for a separate `-ResumeFrom` replay.
 - Add `-PackageRoot <test-copy>` to run both views from a local Win64
   Development build. Use a disposable copy of the folder containing
   `BrokenHorizon.exe` and `BrokenHorizon/Binaries/Win64`. Test profiles,

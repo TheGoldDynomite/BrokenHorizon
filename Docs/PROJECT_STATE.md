@@ -3,6 +3,34 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## A squad order after First Light on 2026-12-30
+
+`Tools/TestFirstLightCoop.ps1 -Topology Listen -ContinueDefense` passed
+in `Coop_65383f0753ac4faaaa189eb95e416fa5`. Both players finished the
+opening, cleared the reports and deployed to defend the same Korona
+compound. The host paid 10 at Western FOB, leaving 70. The checkpoint
+restart preserved turn 1, 94 merit, one order and the original connection.
+Both characters reappeared on the ground 10 m from the objective.
+
+| Player | HP | Magazine / reserve | Dressings | Medkits |
+| --- | ---: | ---: | ---: | ---: |
+| Host 256 | 79.57 | 30 / 67 | 2 | 1 |
+| Guest 257 | 28.00 | 30 / 84 | 3 | 2 |
+
+Both moved after the reload. The guest entered first and both counted
+two hostiles in wave one. The probe stopped at contact. The guest's
+Editor capture showed video memory pressure on this machine during
+travel. Performance and physical input checks remain open.
+
+The first probe expected the old objective list during the approach.
+The tactical waypoint replaces it. In the next run Unreal replaced the
+controllers during seamless travel. `UBHSaveSubsystem` now matches the
+surviving connection to the same primary save and waits for the guest
+pawn. `BHSquadDefense.cpp` assigns the new pawn the existing operation.
+The host save can be read separately. Guest equipment recovery covers
+this live restart only. See D-024 and the multiplayer handoff in
+[Editor Handoff](EDITOR_HANDOFF.md).
+
 ## First Light combat and command on 2026-12-30
 
 Two players finished the opening operation on a player host in

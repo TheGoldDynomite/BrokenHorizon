@@ -32,7 +32,9 @@ struct FBHOperationDestination
 namespace BHOperationRoute
 {
     bool IsKoronaCompoundHeld(const UWorld* World);
-    // Shared opening result, separate from choosing a solo counterattack destination.
+    // Both hosts use the captured site. Further regional orders still use the solo gate.
+    inline constexpr float SquadDefenseRadius = 600.0f;
+    inline constexpr float SquadInsertionDistance = 1000.0f;
     inline const FName FirstLightExtractionID(TEXT("FirstLightExtraction"));
     bool HasFirstLightVictory(const UWorld* World);
     // Attack A takes over these placed soldiers in preference to spawning a wave.

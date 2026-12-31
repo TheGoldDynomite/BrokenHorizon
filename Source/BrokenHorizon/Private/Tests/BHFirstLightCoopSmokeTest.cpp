@@ -3,6 +3,7 @@
 #include "BHAmmoHUDWidget.h"
 #include "BHCharacter.h"
 #include "BHCheckpoint.h"
+#include "BHCombatStatusWidget.h"
 #include "BHDoor.h"
 #include "BHEnemySoldier.h"
 #include "BHFieldTransport.h"
@@ -17,6 +18,8 @@
 #include "BHMissionData.h"
 #include "BHObjectiveComponent.h"
 #include "BHObjectiveWidget.h"
+#include "BHOpenWorldOperationDirector.h"
+#include "BHOperationSiteMarker.h"
 #include "BHRifle.h"
 #include "BHSaveGame.h"
 #include "BHSaveSubsystem.h"
@@ -109,6 +112,7 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
     FString OriginalReport;
     float Extent = 0, PageOffset = 0, Bottom = 0;
     bool bRecovery = false, bAcknowledged = false, bHostReady = false;
+    bool bContinueDefense = false, bAmmoSeparated = false;
     TWeakObjectPtr<UGameInstance> RecoveryGame;
     TWeakObjectPtr<UWorld> SourceWorld;
     TStrongObjectPtr<UBHSaveGame> Expected;
@@ -133,6 +137,7 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
         FGuid ID;
         FString Suffix;
         bRecovery = bRestart;
+        bContinueDefense = FParse::Param(Args, TEXT("BHContinueDefense"));
         bAcknowledged = FParse::Param(Args, TEXT("BHRecoveryAcknowledged"));
         if (!FParse::Value(Args, TEXT("BHFirstLightRole="), Role)) { return false; }
         bCasualty = bTestAid;
@@ -188,6 +193,7 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
         }
         if (bListenRequested != bListen || bListenMap != bListen || (bListen && (!bA || !bLocalBind)) ||
             (bRecovery && bA != bListen)) { return false; }
+        if (bContinueDefense && (bRecovery || bDedicated || bListen != bA)) { return false; }
         FPaths::NormalizeDirectoryName(Folder);
         const FString Profile = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Saved/TestUsers") / Suffix);
         FString Saved = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir());
@@ -660,6 +666,24 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
             if (!bSpent || Hits == 0) { return Now - ClearedAt < 2.0 || Finish(TEXT("no_confirmed_local_hit")); }
             if (FirstShotFrame) { return Finish(TEXT("no_live_combat_prompt_sample")); }
             for (const auto& Ref : Guards) { if (Ref.IsValid() && !Ref->IsDead()) { return true; } }
+            // The continuation must detect a host kit copied to the guest. Break an accidental
+            // tie with a real trigger tap at the empty ground, before the ordinary tactical reload.
+            if (bContinueDefense && bA && !bAmmoSeparated)
+            {
+                const auto* OtherWeapon = Peer->GetWeaponComponent();
+                if (!IsValid(OtherWeapon)) { return Finish(TEXT("missing_guest_weapon")); }
+                if (Now - ClearedAt < 0.35) { return true; }
+                if (Magazine + Weapon.GetReserveAmmo() == OtherWeapon->GetMagazineAmmo() + OtherWeapon->GetReserveAmmo())
+                {
+                    if (Magazine < 3) { return Finish(TEXT("insufficient_distinct_ammo")); }
+                    const FRotator Down(-70, (Me->GetActorLocation() - Peer->GetActorLocation()).Rotation().Yaw, 0);
+                    if (!Turn((Down - PC->GetControlRotation()).GetNormalized())) { return true; }
+                    Press(EKeys::LeftMouseButton);
+                    bAmmoSeparated = true;
+                    return true;
+                }
+                bAmmoSeparated = true;
+            }
             UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=cleared guards=0 hits=%d lethal=%d"), *Role, Hits, Kills);
             return Go(EStep::Reload);
         }
@@ -1435,8 +1459,11 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
         return Go(EStep::Start);
     }
 
+#include "BHFirstLightCoopDefense.inl"
+
     bool Poll()
     {
+        if (Defense != EDefense::Off) { return PollDefense(); }
         const double Deadline = bCasualty || Aid == EAid::Complete ? 270.0 : 165.0;
         if (FPlatformTime::Seconds() - Start > Deadline) { return Finish(TEXT("deadline")); }
         if (bDedicated && Step == EStep::Ready) { return BeginDedicatedAid(); }
@@ -1751,6 +1778,7 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
             LogStaging(TEXT("safe"));
             UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=command turn=1 key=%s"),
                 *Role, bA ? TEXT("Enter") : TEXT("M"));
+            if (bContinueDefense && !ArmDefense(*War)) { return Finish(TEXT("invalid_defense_order")); }
             return Go(EStep::Complete, TEXT("Command.png"));
         }
         case EStep::Complete:

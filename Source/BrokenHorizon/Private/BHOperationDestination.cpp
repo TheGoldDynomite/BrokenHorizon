@@ -277,7 +277,8 @@ FBHOperationDestination BHOperationRoute::Resolve(
     // First Light's separate facility pad has no path from the shelter.
     // Counterattacks on the newly captured site use the same playable compound.
     if (!Result.Anchor && Type == EBHWarPriorityType::Defend && !bAlternate &&
-        SectorID == TEXT("KoronaCrossroads") && IsKoronaCompoundHeld(World))
+        SectorID == TEXT("KoronaCrossroads") &&
+        (IsKoronaCompoundHeld(World) || HasFirstLightVictory(World)))
     {
         for (TActorIterator<ABHOperationSiteMarker> It(World); It; ++It)
         {

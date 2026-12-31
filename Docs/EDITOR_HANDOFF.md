@@ -158,6 +158,20 @@ cannot prove player traversal or feel.
     player. Let the four-second warning expire without confirming.
     Restore the previous HUD scale, apply it and stop PIE.
     No Blueprint or map changes are required.
+13. In a two-player **Play As Listen Server** session, repeat the
+    route through step 8. Compare both players' health, rifle counts
+    and medical supplies before leaving Command. On the host, select
+    **Defend Korona Crossroads**, Route A, and press **Enter**.
+    Confirm within four seconds if the equipment warning appears.
+    Look for two separate positions around 10 m from the compound,
+    a defense waypoint on both screens and no opening guards.
+14. Before entering the 6 m ring, press **Esc** on the host and
+    choose **Restart Checkpoint**. Use separate game processes for
+    seamless travel if the PIE session does not allow it. Keep the
+    guest connected. Verify the original equipment and one deployment
+    charge. Move both players with **W**, then move only the guest
+    inside the perimeter. Both should enter the first counterattack
+    together. Record the enemy count and stop play.
 
 **PIE verification:** The four objective IDs advance exactly once in order;
 the locked door does not open without the required credential; the correct
