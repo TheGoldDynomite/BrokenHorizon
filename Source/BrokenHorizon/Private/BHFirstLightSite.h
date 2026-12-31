@@ -40,6 +40,7 @@ protected:
     virtual void BuildSite() PURE_VIRTUAL(ABHFirstLightSite::BuildSite, );
     int32 BuildGeometry(const BHFirstLight::FLayout& Layout);
     UMaterialInterface* GetSurfaceMaterial(int32 Index) const;
+    void SetSurfaceMaterial(int32 Index, UMaterialInterface* Material);
     UStaticMesh* GetBlockMesh() const { return Cube.Get(); }
     void AddSign(const FVector& Location, FRotator Facing, float Size, const FText& Message,
         FColor Tint = FColor(255, 230, 146));

@@ -1,5 +1,18 @@
 # Alpha progress
 
+## Resistance kit and compound on 2026-12-31
+
+The [30-listing register and inspection](FirstLight_Fab.md) cover the saved
+level, optional equipment and current pictures. The inspector found 125
+originals and 519 additions after restart. The editor build and 179 tests
+passed, nine with warnings. See the [project state](../PROJECT_STATE.md).
+
+Both co-op modes showed the fitted partner model and rifle on both screens.
+In each, a staged casualty recovered through two guest interactions. The
+ultrawide listen preview exceeded the graphics memory budget. The [timeline](outputs/01a2c9e4-a366-75c1-bb80-f716339aee5e/Broken_Horizon_Alpha_Timeline.xlsx)
+records the result separately from human acceptance. A full run, role swap
+and measurements on the intended build are still due.
+
 ## Saved First Light visuals on 2026-12-30
 
 The [art handoff](FirstLight_Fab.md) records the four Quixel imports,

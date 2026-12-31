@@ -1,366 +1,256 @@
-"""Build the original First Light hardware and distant relief as two local glTF meshes.
+"""First Light placement data. Every mesh comes directly from a Fab import.
 
-Coordinates are centimetres in the First Light map. The script emits its own
-geometry into Saved. No Megascans data goes in the generated files.
+Dimensions and locations are in centimetres. The stock Unreal cloud layer
+and the two existing map lights supply the sky. No mesh or texture authoring.
 """
-import json
-import math
-from pathlib import Path
 from random import Random
-import struct
 
 import unreal
-from import_first_light_fab import ROOT, require_clean_editor
-from first_light_fab_materials import EDIT, LIB, save
-
-FOLDER = ROOT + "/Scenery"
-OUTPUT = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir())) / "FirstLightFab"
-STEEL = (.055, .075, .082)
-IRON = (.103, .119, .118)
-DARK = (.016, .028, .036)
-AMBER = (1., .35, .047)
+from import_first_light_fab import ROOT
 
 
-class Mesh:
-    def __init__(self):
-        self.xyz = []
-        self.colors = []
-        self.uv = []
-        self.indices = []
-
-    def face(self, vertices, color):
-        start = len(self.xyz)
-        for x, y, z in vertices:
-            self.xyz.append((x / 100, z / 100, y / 100))
-            self.colors.append(color)
-        self.uv.extend(((0., 0.), (1., 0.), (1., 1.), (0., 1.))[:len(vertices)])
-        for i in range(1, len(vertices) - 1):
-            self.indices.extend((start, start + i + 1, start + i))
-
-    def box(self, center, size, color):
-        x, y, z = center
-        a, b, c = (v / 2 for v in size)
-        verts = [(x + dx*a, y + dy*b, z + dz*c)
-                 for dz in (-1, 1) for dx, dy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-        for ids in ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)):
-            self.face([verts[i] for i in ids], color)
-
-    def glb(self, name):
-        # A single mesh section with linear vertex colors, in right-handed glTF metres.
-        data, views, accessors = bytearray(), [], []
-        for values in (self.xyz, self.colors, self.indices, self.uv):
-            points = values is not self.indices
-            channels = 2 if values is self.uv else 3
-            size = (4*channels if points else 4) * len(values)
-            views.append({"buffer": 0, "byteOffset": len(data), "byteLength": size,
-                          "target": 34962 if points else 34963})
-            acc = {"bufferView": len(views) - 1, "componentType": 5126 if points else 5125,
-                   "count": len(values), "type": "VEC" + str(channels) if points else "SCALAR"}
-            if values is self.xyz:
-                acc.update(min=list(map(min, zip(*values))), max=list(map(max, zip(*values))))
-            accessors.append(acc)
-            if points:
-                for point in values:
-                    data.extend(struct.pack("<" + "f"*channels, *point))
-            else:
-                data.extend(struct.pack("<%dI" % len(values), *values))
-        document = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}],
-                    "nodes": [{"mesh": 0, "name": name}], "buffers": [{"byteLength": len(data)}],
-                    "bufferViews": views, "accessors": accessors,
-                    "materials": [{"name": "M_FL_Fittings", "doubleSided": True}],
-                    "meshes": [{"name": name, "primitives": [
-                        {"attributes": {"POSITION": 0, "COLOR_0": 1, "TEXCOORD_0": 3},
-                         "material": 0, "indices": 2}]}]}
-        desc = bytearray(json.dumps(document).encode("utf-8"))
-        desc.extend(b" " * (-len(desc) % 4))
-        return (struct.pack("<4sIII4s", b"glTF", 2, 28 + len(desc) + len(data), len(desc), b"JSON")
-                + desc + struct.pack("<I4s", len(data), b"BIN\x00") + data)
+CLOUD = ROOT + "/Finishes/MI_FL_Clouds"
+SUN = 3.5
+SKY = 3.15
+SUN_ANGLE = 12.0
+SPRUCES = "/Game/PN_interactiveSpruceForest/Meshes/"
 
 
-def fittings():
-    mesh = Mesh()
-    box = mesh.box
-    # Set the glazing behind the brows and outboard of the runtime blue inserts.
+def scan(folder, prefix=""):
+    mesh = prefix + folder.rsplit("_", 1)[-1] + "_tier_2"
+    return f"/Game/Fab/Megascans/3D/{folder}/Medium/{mesh}/StaticMeshes/{mesh}"
+
+
+ROCK = scan("Massive_Tundra_Rock_Formation_wcrmbiar")
+CLIFF = scan("Nordic_Forest_Cliff_Large_xibsff1")
+SHEET = scan("Corrugated_Metal_Sheet_vb1kfhv")
+TARP = scan("Industrial_Junkyard_Storage_Pallet_Wood_Tarp_xiwcfassc")
+STOCK = scan("Tarped_Crate_vh3lbfy")
+CASE = scan("Wooden_Military_Crate_ucooedgfa", "SM_")
+BAGS = scan("Military_Trenches_Pile_Sandbag_Canvas_01_yd0tae2", "SM_")
+STACK = scan("Military_Trenches_Equipment_Sandbag_Canvas_Stack_01_yd0pbia", "SM_")
+DRUM = scan("Rusty_Metal_Barrel_ui1maewga")
+BOX = scan("Electrical_Box_uiohcfnfa")
+ROLL = scan("Urban_Camping_Gear_Bag_Canvas_Large_xmgddirh", "SM_")
+WINDOW = scan("Industrial_Abandoned_Factory_Window_Worn_01_xervfde", "SM_")
+BULKHEAD = scan("Rusty_Bulkhead_Light_vgyidfpaw")
+LAMP = scan("Industrial_Purification_Plant_Lamp_Metal_Rusty_xmomfit", "SM_")
+PATCH = scan("Military_Trenches_Debris_Patch_Rock_Corner_ydyqbjds", "SM_")
+SACKS = scan("Military_Trenches_Barrier_Sandbag_Canvas_01_yd0laif", "SM_")
+CONSOLE = scan("Industrial_Abandoned_Factory_Panel_Console_Modular_01_xk0ldeziy", "SM_").rsplit("/", 1)[0]
+CHIPS = scan("Asphalt_Debris_Pack_tlhjacuva").rsplit("/", 1)[0]
+GRASS = "/Game/Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/StaticMeshes/SM_vlkhcbxia_Var"
+
+
+def layout():
+    result = {}
+
+    def put(name, path, x, y, z, yaw=0, scale=1, pitch=0, roll=0):
+        if name in result:
+            raise ValueError("Duplicate scenery name " + name)
+        size = scale if isinstance(scale, tuple) else (scale, scale, scale)
+        result[name] = path, (x, y, z), yaw, roll, size, pitch
+
+    # Look beyond the short playable yard. Leave the Dovren, FOB, depot
+    # and water transit volumes unobstructed. Sink the scanned rock bases.
+    for i, (x, y, z, yaw, size) in enumerate((
+        (48500, -26800, -1750, 53, (7.8, 6.5, 10)),
+        (65700, 7400, -1540, 109, (10, 9, 9.7)),
+        (36700, 28700, -1450, 118, (5.8, 6.2, 7.6)),
+        (20200, -34400, -1100, -12, (6, 4, 5.1)),
+        (-38800, -22000, -1500, -58, (7, 6, 7.3)),
+        (-54000, 11000, -2000, -118, (9, 8, 10.5)),
+        (-10100, 40000, -1470, -170, (8, 6, 6.1)),
+        (20600, -4300, -740, 84, (2.3, 2.1, 2.6)),
+        (23400, 6800, -610, -54, (2.0, 2.5, 2.2)),
+        (-17600, 2000, -860, -82, (3.2, 2.6, 2.7)),
+    )):
+        put(f"Upland_{i:02}", ROCK, x, y, z, yaw, size)
+
+    rng = Random(804)
+    trees = [SPRUCES + f"{form}/low/spruce_{form}_0{variant}_low"
+             for form, variant in (("full", 1), ("full", 2), ("full", 3), ("half", 1), ("half", 2))]
     for side in (-1, 1):
-        y = side * 390
-        box((2116, y, 267), (52, 271, 7), STEEL)
-        box((2091, y, 262), (5, 274, 11), DARK)
-        box((2114, y, 155), (54, 263, 6), IRON)
-        for col in (-72, 0, 72):
-            cy = y + col
-            box((2118, cy, 210), (5, 65, 99), DARK)
-            box((2115, cy, 211), (3, 56, 90), (.032, .067, .086))
-            for z in (181, 216, 240):
-                box((2111, cy, z), (4, 65, 2), IRON)
-        for sign in (-1, 1):
-            box((2110, y + 112*sign, 208), (6, 7, 96), STEEL)
-        # Downpipes, joiners, electrical risers and safety rails on the roof.
-        box((2096, 556*side, 172), (13, 13, 342), IRON)
-        for z in range(44, 342, 88):
-            box((2096, 556*side, z), (17, 17, 7), DARK)
-        box((2110, y, 326), (16, 414, 7), DARK)
-        for dy in range(-174, 175, 87):
-            box((2232, y+dy, 404), (4, 4, 70), STEEL)
-        for z in (401, 438):
-            box((2232, y, z), (4, 357, 4), STEEL)
-        box((2092, side*199, 275), (36, 32, 42), STEEL)
-        box((2071, side*199, 272), (9, 21, 27), AMBER)
-        box((2082, side*199, 296), (42, 37, 6), DARK)
-        # Break up long side walls with capped coping and service joints.
-        box((1550, side*1450, 353), (2900, 32, 8), IRON)
-        for x in range(210, 2970, 315):
-            box((x, side*1438, 175), (16, 9, 350), STEEL)
-        for x in (835, 1030, 1225, 1820, 2030):
-            box((x, side*1450, 388), (4, 4, 71), STEEL)
-        for z in (373, 395, 417):
-            box((1432, side*1450, z), (1200, 2, 2), IRON)
-    box((2100, 0, 352), (9, 1286, 19), STEEL)
-    box((2100, 0, 364), (14, 1294, 5), IRON)
-    # Vent box, grilles and two different height antenna rods.
-    box((2540, 315, 432), (188, 280, 124), STEEL)
-    box((2540, 315, 499), (212, 306, 13), IRON)
-    for y in (254, 375):
-        box((2443, y, 441), (10, 102, 70), DARK)
-        for z in range(410, 474, 11):
-            box((2436, y, z), (9, 98, 4), IRON)
-    for y, height in ((325, 247), (364, 169)):
-        box((2610, y, 506+height/2), (5, 5, height), STEEL)
-        box((2610, y, 509+height), (8, 8, 8), AMBER)
-    # Wrap the existing approach cover, leaving its silhouette and clear width intact.
-    for x, y in ((900, 620), (1400, -600), (1850, 600), (2100, -650), (2500, 700)):
-        for z in (9, 166, 179):
-            box((x, y, z), (222, 122, 5), STEEL)
-        for dx in (-103, -65, 65, 103):
-            box((x+dx, y, 90), (6, 123, 180), DARK)
-        for dy in (-53, -32, 32, 53):
-            box((x, y+dy, 90), (223, 5, 180), IRON)
-        box((x-112, y, 123), (3, 37, 16), IRON)
-        box((x-114, y, 126), (2, 28, 4), (.39, .43, .39))
-        for dy in (-52, 52):
-            box((x-113, y+dy, 153), (3, 8, 14), AMBER)
+        for i, x in enumerate((-80, 1820, 3290, 5140, 6760, 8730, 10650)):
+            put(f"Cut_{side}_{i}", CLIFF, x, side * rng.randint(1810, 2280), -142,
+                (0 if side == 1 else 180) + rng.randint(-11, 11),
+                (rng.uniform(1.35, 1.9), 1.7, rng.uniform(1.1, 1.8)))
+        for i in range(45):
+            x = -1150 + i * 287 + rng.randint(-90, 90)
+            y = rng.randint(1870, 3340)
+            if side == 1 and 6950 < x < 11150:
+                y = rng.randint(1880, 2350)
+            put(f"Treeline_{side}_{i:02}", rng.choice(trees), x, y * side,
+                rng.randint(-90, 22), rng.randrange(360), rng.uniform(.77, 1.62))
+        for i in range(30):
+            x = rng.randint(14600, 17700) if side == 1 else rng.randint(-2770, -1340)
+            y = -6270 + i * 435 + rng.randint(-145, 145)
+            put(f"Forest_{side}_{i:02}", rng.choice(trees), x, y, -30,
+                rng.randrange(360), rng.uniform(1.0, 1.94))
+        for i, x in enumerate((123, 1075, 2750, 3610, 4810, 6060, 7330, 8460)):
+            # Low tufts along seams. Neither the squad lane nor a pickup gets a new obstacle.
+            for j in range(4):
+                y = 1425 if x < 3000 else 921 if 4700 <= x < 7400 else 1478
+                put(f"Verge_{side}_{i}_{j}", GRASS + rng.choice("ADEG"),
+                    x + rng.randint(-99, 120), side * (y - rng.randint(1, 23)),
+                    -1, rng.randrange(360), rng.uniform(.6, 1.5))
+    for i, (x, y, z) in enumerate(((785, 570, 0), (1320, -534, 0), (2060, -560, 0),
+                                    (2010, 563, 0), (1218, 282, 0), (1658, -290, 0),
+                                    (4219, -472, 0), (4150, 505, 0), (7340, -791, 7),
+                                    (5140, 876, 7), (7690, 604, 7), (8490, -614, 7))):
+        for j in range(3):
+            put(f"Crack_{i:02}_{j}", GRASS + rng.choice("ADEG"), x + rng.randint(-30, 30),
+                y + rng.randint(-11, 11), z - 1, rng.randrange(360), rng.uniform(.5, 1.2))
+
+    # The old yard ends at the berm. Keep ground in the distance visible below the canopy.
+    for i, (x, y, z, yaw) in enumerate(((-779, -933, -247, 89), (-721, 485, -230, 95),
+                                         (-940, 1866, -176, 73), (13970, 358, -77, -97))):
+        put(f"Berm_{i}", CLIFF, x, y, z, yaw, (1.62, 1.55, 1.26))
+    # A rock cut below the rim closes the view under the outer lanes.
+    # No walkable surface is added beyond the edge of the authored route.
     for side in (-1, 1):
-        # Centre barrier side capping and sign surround, behind the runtime lettering.
-        box((1650, 90*side, 194), (501, 5, 13), STEEL)
-        box((1392, 73*side, 158), (6, 5, 65), DARK)
-    box((1392, 0, 191), (5, 165, 8), STEEL)
-    compound_hardware(mesh)
-    return mesh
+        for i, x in enumerate((3380, 4630, 5820, 7040, 8190)):
+            put(f"RockCut_{side}_{i}", CLIFF, x, side * 1504, -203 - 52 * (i % 3),
+                0 if side > 0 else 180, (1.29, 1.49, .8 + (i % 3) * .085))
+        for i, x in enumerate((2650, 7390)):
+            put(f"Talus_{side}_{i}", ROCK, x, side * 2290, -548, 3 if side > 0 else 178,
+                (.72, .77, .44))
+        # The original ferry crossing is centred three metres north of the yard.
+        for i, x in enumerate((9320, 10480, 11760, 12890)):
+            put(f"Foreshore_{side}_{i}", CLIFF, x, 300 + 912 * side, -181 if i % 2 else -263,
+                (0 if side > 0 else 180) + (i * 3 - 4), (1.36, 1.68, .97))
+            for j in range(3):
+                put(f"BankTree_{side}_{i}_{j}", trees[(i + j) % len(trees)], x + j * 286,
+                    300 + side * (1180 + 74 * j), -56, 68 * i + 27 * j, 1.05 + j * .17)
+        put(f"Bank_{side}", ROCK, 11091, 300 + side * 1852, -462, 0 if side == 1 else 180,
+            (.78, .72, .5))
+    put("Landfall", ROCK, 14657, 323, -232, 93, (.73, 1.06, .71))
+    put("DockSacks", SACKS, 12521, -37, 120, 4)
+    put("DockCargo", TARP, 12724, 638, 119, -11)
+    put("DockDrum", DRUM, 12680, 549, 120, 23)
+    for i, (x, y, z, yaw) in enumerate(((1041, 562, 0, 18), (1530, -540, 0, -103),
+                                        (1452, -85, 7, 37), (2054, 504, 0, 165),
+                                        (884, -347, 0, 98), (2321, 802, 0, 150),
+                                        (1309, -1353, 0, -10), (4211, 716, 0, 147),
+                                        (5194, -458, 7, 99), (5810, 875, 7, 180),
+                                        (7432, -415, 7, 85), (7684, 370, 7, -95))):
+        put(f"Spall_{i}", PATCH, x, y, z - 2, yaw, rng.uniform(.8, 1.6))
+        for j in range(4):
+            mesh = CHIPS + f"/tlhjacuva_LOD0_TIER2_00{rng.randrange(5)}"
+            put(f"Loose_{i}_{j}", mesh, x + rng.randint(-91, 53), y + rng.randint(-66, 66),
+                z + .25, rng.randint(-180, 180), rng.uniform(.4, 1.25))
 
-
-def compound_hardware(mesh):
-    box = mesh.box
-    # Utility panels are flush with the original closed walls. Door travel, mission
-    # actors, pickup traces and the two painted outside lanes remain clear.
+    # Salvaged iron on the existing walls and roof. Open end and door arc stay clear.
     for side in (-1, 1):
-        # Paint the drop edge without suggesting a solid barrier or changing traversal.
-        box((5750, 1478*side, .55), (5870, 11, .55), AMBER)
-        for x in range(3020, 8640, 152):
-            box((x, 1454*side, .6), (61, 8, .6), AMBER)
-        for x, half_y in ((3650, 600), (4200, 1450), (7400, 900)):
-            lo = 12 if x == 3650 else 310
-            box((x, side*(half_y+lo)/2, 354), (33, half_y-lo, 10), IRON)
-            for y in range(lo + 42, half_y, 224):
-                box((x, side*y, 174), (24, 11, 348), STEEL)
-        for x in (3670, 4184, 4216):
-            y = side*(409 if x == 3670 else 374)
-            box((x, y, 237), (10, 106, 92), STEEL)
-            box((x, y, 281), (25, 119, 8), DARK)
-            for z in range(204, 270, 12):
-                box((x, y, z), (17, 93, 5), IRON)
-        for x in (4152, 4248):
-            box((x, side*224, 318), (29, 34, 39), DARK)
-            box((x, side*224, 315), (33, 21, 21), AMBER)
-        # Cable trunking and equipment racks on the Comms walls.
-        for y in (side*900, side*650):
-            rally = abs(y) == 650
-            center, length = (8000, 1000) if rally else (6100, 2600)
-            box((center, y, 353), (length, 32, 9), IRON)
-            for z in (39, 280, 292):
-                box((center, y, z), (length, 25, 6), STEEL)
-            for x in range(center - length//2 + 36, center + length//2, 247):
-                box((x, y, 175), (15, 29, 350), STEEL)
-                box((x, y, 163), (17, 32, 17), AMBER)
-        for x in (5690, 6000, 6310):
-            for z in (269, 283):
-                box((x, side*267, z), (294, 8, 6), STEEL)
-            box((x, side*267, 113), (192, 13, 91), STEEL)
-            for dx in (-67, 0, 67):
-                box((x+dx, side*258, 111), (58, 6, 78), DARK)
-                for z in range(88, 139, 12):
-                    box((x+dx, side*254, z), (47, 6, 5), IRON)
-                box((x+dx+15, side*253, 142), (10, 6, 3), AMBER)
-        # Strip and edge details stay inside the height of the original cover.
-        for x, y, width, depth in ((4200, 260, 220, 120), (5350 if side < 0 else 5600, 430, 260, 140),
-                                   (6500 if side < 0 else 6800, 420, 400, 160), (7700, 300, 200, 120)):
-            for z in (25, 160, 178):
-                box((x, side*y, z), (width+3, depth+3, 5), STEEL)
-            for dx in (-1, 1):
-                box((x+dx*(width/2-12), side*y, 91), (9, depth+5, 173), IRON)
-                for dy in (-1, 1):
-                    box((x+dx*width/2, side*y+dy*(depth/2-14), 91), (5, 9, 173), DARK)
-        box((7428, side*350, 300), (37, 29, 37), STEEL)
-        box((7448, side*350, 298), (8, 16, 24), AMBER)
-    box((8675, 0, .55), (11, 2945, .55), AMBER)
-    # The communications dish is a landmark over the south wall, well above player height.
-    box((6425, -900, 454), (30, 28, 212), STEEL)
-    box((6425, -900, 381), (124, 46, 60), IRON)
-    center = (6400, -900, 571)
+        for i in range(4):
+            put(f"Liner_{side}_{i}", SHEET, 11 + i * 201, side * 385, 186,
+                0, (1, 1.87, .9), roll=90 * side)
+        for i in range(4):
+            put(f"Awning_{side}_{i}", SHEET, 594, side * (44 + i * 85), 357,
+                0, (1.23, 1.09, .74), pitch=-3)
+        # The first edge of this scan is its pivot.
+        put(f"Window_{side}", WINDOW, 2113, side * 390 + 111, 145, -90, (1.2, 1.0, .89))
+        put(f"BayLight_{side}", BULKHEAD, 2126, side * 236, 245, 90, 1.45)
+        put(f"OuterLight_{side}", LAMP, 2152, side * 520, 363, -48 if side == 1 else 13, 1.1)
+        put(f"CommsLight_{side}", BULKHEAD, 5529, side * 244, 292, 90, 1.4)
+        put(f"Panel_{side}", BOX, 2110, side * 548, 210, 90, 1.4)
+        put(f"TurnLamp_{side}", BULKHEAD, 4836, side * 910, 229, 0 if side > 0 else 180, 1.37)
+        put(f"LaneLamp_{side}", BULKHEAD, 7274, side * 911, 233, 0 if side > 0 else 180, 1.35)
+        put(f"Latch_{side}", BOX, 4187, side * 367, 155, 90, 1.12)
+        put(f"Wiring_{side}", BOX, 7386, side * 458, 173, 90, 1.25)
+        for i in range(4):
+            put(f"Cladding_{side}_{i}", SHEET, 5662 + i * 201, side * 255, 207,
+                0, (1, 1.14, 1), roll=side * 90)
 
-    def dish(r, angle):
-        y, z = r * math.cos(angle), r * math.sin(angle)
-        depth = .0024*r*r
-        return (center[0] + .43*z - .90*depth, center[1] + y, center[2] + .90*z + .43*depth)
-
-    for i in range(32):
-        a, b = math.tau*i/32, math.tau*(i+1)/32
-        mesh.face([center, dish(34, a), dish(34, b)], IRON)
-        for inner, outer in ((34, 68), (68, 102), (102, 136), (136, 143)):
-            paint = DARK if outer == 143 else (.13, .17, .18) if i % 4 else IRON
-            mesh.face([dish(inner, a), dish(outer, a), dish(outer, b), dish(inner, b)], paint)
-    box((6340, -900, 598), (129, 7, 7), STEEL)
-    box((6278, -900, 598), (27, 21, 21), IRON)
-
-
-def landscape():
-    mesh = Mesh()
-    rng = Random(710)
-    # Stepped rock faces and slightly offset ridge lines behind the playable sites.
-    def point(angle, radius, z):
-        return (3000 + math.cos(angle)*radius, math.sin(angle)*radius, z)
-
-    for layer, radius in enumerate((38500, 26500, 20000)):
-        tint = ((.235, .324, .395), (.144, .229, .286), (.08, .135, .153))[layer]
-        last = None
-        first = None
-        for i in range(1201):
-            a = (i / 1200 - .5) * math.tau
-            offset = .75 * layer
-            height = (.235 - .045 * layer + .046 * math.cos(6*a + offset + 2.1)
-                      + .029 * math.sin(14*a + offset) + .011 * math.sin(41*a + 2*offset)
-                      + .006 * math.cos(94*a - offset) + rng.uniform(-.005, .005))
-            row = [point(a, radius + r, radius * z) for r, z in
-                   ((-2200, -.11), (-1470, height*.46), (-730 + rng.uniform(-250, 250), height*.83),
-                    (rng.uniform(-260, 260), height))]
-            if i == 0:
-                first = row
-            elif i == 1200:
-                row = first
-            if last:
-                for t in range(3):
-                    gain = (.83 + t*.09 + .056*math.sin(26*a+offset)) * rng.uniform(.982, 1.018)
-                    mesh.face([last[t], last[t+1], row[t+1], row[t]], tuple(k*gain for k in tint))
-            last = row
-
-    # Slope the valley floor below the raised access road. It is distant scenery,
-    # well below the playable surface and the transport channel.
-    last = None
-    first = None
-    for i in range(361):
-        a = math.radians(i)
-        row = [point(a, r, h) for r, h in (
-            (0, -1300), (6800, -1280), (11100, -960 + 120*math.sin(11*a)),
-            (14900, 30 + 220*math.sin(18*a) + 160*math.cos(5*a)), (20000, -200))]
-        if i == 0:
-            first = row
-        elif i == 360:
-            row = first
-        if last:
-            for j, color in enumerate(((.025, .051, .058), (.038, .069, .078),
-                                        (.049, .089, .092), (.042, .072, .079))):
-                vs = [last[j], last[j+1], row[j+1], row[j]]
-                mesh.face(vs[:3] if j == 0 else vs, color)
-        last = row
-    # Each spruce is made of staggered branch fans. Variation is deterministic.
-    for r, count, ground, scale in ((18400, 530, 770, 1.1), (15300, 466, 5, 1.0)):
-        for i in range(count):
-            a = (i / count - .5) * math.tau + rng.uniform(-.003, .003)
-            radius = r + rng.uniform(-820, 800)
-            height = rng.uniform(1120, 2520) * scale
-            base = ground + 240 * math.sin(a * 18) + 180 * math.cos(a * 5)
-            x, y, z = point(a, radius, base)
-            shade = rng.uniform(.70, 1.18) * scale**4
-            c = tuple(v*shade for v in (.033, .078, .078))
-            for j in range(6):
-                top = z + height * (1 - j*.116)
-                width = height * (.03 + j*.014)
-                # Fan cuts make the crown readable without alpha cards or an extra texture.
-                crown = (x, y, top)
-                prev = None
-                for k in range(8):
-                    d = 2 * math.pi * k / 7 + j * .39
-                    span = width * rng.uniform(.72, 1.14)
-                    v = (x + span*math.cos(d), y + span*math.sin(d),
-                         top - height * rng.uniform(.187, .272))
-                    if prev:
-                        mesh.face([crown, prev, v], c)
-                    prev = v
-            # Carry the tree base down to meet its slope.
-            low = point(a, radius, -430)
-            right = point(a+.001, radius, -430)
-            mesh.face([low, right, point(a+.001, radius, z+height*.38),
-                       point(a, radius, z+height*.38)], c)
-    return mesh
+    # Keep cargo against existing cover. Nothing added here can be looted.
+    put("VaultLight", BULKHEAD, 77, 103, 349, 0, 1.94, roll=90)
+    put("GatehousePower", BULKHEAD, 385, -364, 263, 0, 1.4)
+    put("RoomLight", BULKHEAD, 3632, -136, 240, 90, 1.35)
+    put("MusterLamp", BULKHEAD, 7436, 8, 316, -90, 1.5)
+    put("Bedroll", ROLL, 289, -247, 184, -7, .9)
+    put("Kit", CASE, 183, -270, 184, 87, .89)
+    put("Boots", BAGS, 198, -342, 0, 166, .89)
+    put("StoresBox", STOCK, -88, 326, 2, 20)
+    put("StoresDrum", DRUM, -110, 252, 1, 83)
+    put("Fuse", BOX, 292, 381, 163, 180, 1.1)
+    for i, (x, y, yaw) in enumerate(((900, 620, 0), (1400, -600, 180),
+                                    (1850, 600, 180), (2100, -650, 0), (2500, 700, 180))):
+        put(f"Freight_{i}", TARP, x, y, -2, yaw, (1.48, 1.19, 1.78))
+    put("SpareFuel", DRUM, 925, 712, 1, -63)
+    put("Drained", DRUM, 990, 715, 1, 33)
+    put("Dunnage", BAGS, 1370, -702, 0, 14, 1.13)
+    # A field reinforcement of the solid road stop. Do not add a taller sight blocker.
+    for i in range(2):
+        put(f"Shield_{i}", STACK, 1388, -45 + i * 89, 7, 90, (1.04, 1.02, 1.01))
+    # Contiguous bags run along both faces of the existing solid road stop.
+    for side in (-1, 1):
+        put(f"Sacks_{side}", SACKS, 1650, side * 67, 197, 0, (1.45, 1, .63))
+        put(f"CornerSacks_{side}", SACKS, 4200, side * 260, 176, 0, (.67, 1.8, .69))
+        for j in range(2):
+            x = (6500 if side == -1 else 6800) + (-165 + j * 155) * side
+            put(f"Relay_{side}_{j}", CONSOLE + "/xk0ldeziy_LOD0_TIER2_002",
+                x, side * 382, 7, 180 if side < 0 else 0, (1.8, .65, .81))
+        for i in range(3):
+            put(f"Checkpoint_{side}_{i}", STACK, 4200 + 80 * (i-1), side * 260, 7,
+                0 if side == 1 else 180, (.85, 1.18, 1.68))
+        for face in (-1, 1):
+            for row in range(4):
+                put(f"Revetment_{side}_{face}_{row}", SACKS, 4200 + (row % 2) * 3,
+                    side * (260 + face * 39), 2 + row * 43, 180 if (row + face) % 2 else 0,
+                    (.64, 1.24, 1.13))
+        put(f"Supply_{side}", TARP, 7700, side * 300, 5, 0 if side > 0 else 180, (1.34, 1.2, 1.71))
+    put("DeskPower", CONSOLE + "/xk0ldeziy_LOD0_TIER2_002", 2608, -209, 7, -90, (1.30, .7, .8))
+    put("OfficeStorage", TARP, 3320, 280, 6, 180, (1.48, 1.19, 1.70))
+    put("OfficeCase", CASE, 2720, -248, 180, -7, 1.1)
+    put("OfficePanel", BOX, 2892, -12, 177, 180, 1.61)
+    put("OfficeFeed", BOX, 3638, -451, 136, 90, 1.4)
+    put("OfficeStock", STOCK, 3586, -533, 9, 192)
+    put("OfficeDrum", DRUM, 3602, -461, 8, -35)
+    put("OfficeDrumB", DRUM, 3590, 528, 8, 150)
+    put("Storage", STOCK, 5919, 809, 10, 14)
+    put("CommsHessian", BAGS, 6404, -446, 180, -27)
+    put("EastCases", CASE, 6890, 407, 180, 11, 1.1)
+    put("EastBag", ROLL, 6663, 418, 180, -4)
+    put("SpareCrate", CASE, 12725, 460, 120, 4)
+    put("Pile", BAGS, 7761, 302, 142, 103)
+    put("RadioPower", BOX, 7414, -454, 220, -90, 1.27)
+    return result
 
 
-def ridge_finish():
-    # A softly shaded horizon. Small triangle normals must not flash in the sun.
-    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-        "M_FL_Distance", FOLDER, unreal.Material, unreal.MaterialFactoryNew())
-    mat.set_editor_property("two_sided", True)
-    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
-    color = EDIT.create_material_expression(mat, unreal.MaterialExpressionVertexColor)
-    gain = EDIT.create_material_expression(mat, unreal.MaterialExpressionMultiply)
-    gain.set_editor_property("const_b", 1.2)
-    if not (EDIT.connect_material_expressions(color, "RGB", gain, "A")
-            and EDIT.connect_material_property(gain, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)):
-        raise RuntimeError("Horizon material connection failed")
-    EDIT.set_base_material_usage(mat, unreal.MaterialUsage.MATUSAGE_NANITE)
-    EDIT.layout_material_expressions(mat)
-    EDIT.recompile_material(mat)
-    save(mat)
-    return mat
+def tune_lights(actors):
+    sun = actors["FL_DirectionalLight"].get_component_by_class(unreal.DirectionalLightComponent)
+    sky = actors["FL_SkyLight"].get_component_by_class(unreal.SkyLightComponent)
+    sun.modify()
+    sun.set_mobility(unreal.ComponentMobility.MOVABLE)
+    sun.set_intensity(SUN)
+    sun.set_light_color(unreal.LinearColor(.84, .9, 1))
+    sun.set_light_source_angle(SUN_ANGLE)
+    sun.set_light_source_soft_angle(6.0)
+    sun.set_specular_scale(.09)
+    sky.modify()
+    sky.set_mobility(unreal.ComponentMobility.MOVABLE)
+    sky.set_real_time_capture(True)
+    sky.set_intensity(SKY)
+    sky.set_light_color(unreal.LinearColor(.91, .955, 1))
+    sky.set_lower_hemisphere_color(unreal.LinearColor(.014, .016, .018))
 
 
-def create_scenery():
-    require_clean_editor()
-    if LIB.does_directory_exist(FOLDER):
-        raise RuntimeError("Refusing to replace " + FOLDER)
-    OUTPUT.mkdir(exist_ok=True, parents=True)
-    tasks = []
-    for name, geom in (("SM_FL_Ridge", landscape()), ("SM_FL_Hardware", fittings())):
-        source = OUTPUT / (name + ".glb")
-        source.write_bytes(geom.glb(name))
-        task = unreal.AssetImportTask()
-        task.filename = str(source)
-        task.destination_path = FOLDER
-        task.automated = task.save = True
-        task.replace_existing = False
-        tasks.append(task)
-    tools = unreal.AssetToolsHelpers.get_asset_tools()
-    tools.import_asset_tasks(tasks)
-    material = tools.create_asset("M_FL_Fittings", FOLDER, unreal.Material, unreal.MaterialFactoryNew())
-    material.set_editor_property("two_sided", True)
-    vertex = EDIT.create_material_expression(material, unreal.MaterialExpressionVertexColor)
-    fill = EDIT.create_material_expression(material, unreal.MaterialExpressionMultiply)
-    fill.set_editor_property("const_b", .28)
-    if not (EDIT.connect_material_property(vertex, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
-            and EDIT.connect_material_expressions(vertex, "RGB", fill, "A")
-            and EDIT.connect_material_property(fill, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)):
-        raise RuntimeError("Vertex color connection failed")
-    EDIT.layout_material_expressions(material)
-    EDIT.set_base_material_usage(material, unreal.MaterialUsage.MATUSAGE_NANITE)
-    EDIT.recompile_material(material)
-    save(material)
-    distance = ridge_finish()
-    meshes = [LIB.load_asset(p) for p in LIB.list_assets(FOLDER)]
-    meshes = [asset for asset in meshes if isinstance(asset, unreal.StaticMesh)]
-    if len(meshes) != 2:
-        raise RuntimeError("Expected the two original scenery meshes")
-    for mesh in meshes:
-        mesh.set_material(0, distance if mesh.get_name() == "SM_FL_Ridge" else material)
-        save(mesh)
-    return [m.get_path_name() for m in meshes]
+def use_shadows(name, path):
+    # Distant foliage and road chips do not need virtual shadow map pages.
+    return not (path == ROCK or path.startswith((GRASS, CHIPS)) or name.startswith("Forest_"))
 
 
-if __name__ == "__main__":
-    unreal.log(str(create_scenery()))
+def grade(volume):
+    volume.set_editor_property("unbound", True)
+    volume.set_editor_property("priority", 1.0)
+    settings = volume.settings
+    # Leave exposure bias and the turn-dependent colour gain to BHFirstLightSite.
+    for key, value in (("auto_exposure_min_brightness", -1.3),
+                       ("local_exposure_highlight_contrast_scale", .65),
+                       ("local_exposure_shadow_contrast_scale", .66),
+                       ("color_saturation", unreal.Vector4(1, 1, 1, .70)),
+                       ("color_contrast", unreal.Vector4(1, 1, 1, 1.015)),
+                       ("bloom_intensity", .16), ("vignette_intensity", .25)):
+        settings.set_editor_property("override_" + key, True)
+        settings.set_editor_property(key, value)
+    volume.set_editor_property("settings", settings)

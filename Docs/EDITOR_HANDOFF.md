@@ -6,13 +6,20 @@ interaction feel, or client/server presentation.
 
 ## First Light visuals on UE 5.9
 
-The [local Fab setup and review](Production/FirstLight_Fab.md) records
-the saved map, backup, exact scripts, material settings and PIE results.
-On the authoring machine open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`
-and press Play. A fresh public checkout needs the local setup for this look.
-Use the interaction route below through the turn-two return and compare
-both perspectives at 100% and 150% HUD scale. No Blueprint edits are needed.
-Record the run in [Playtests](Production/outputs/01a2c9e4-a366-75c1-bb80-f716339aee5e/Broken_Horizon_Alpha_Timeline.xlsx).
+Open **Content > BrokenHorizon > Maps > L_FirstLight_Graybox** and press
+**Play** on the authoring machine. The [local setup](Production/FirstLight_Fab.md)
+records the 30 listings, import order, map backup, Python checks and pictures.
+A public checkout uses the original map. Never resave a dressed map if its
+dependencies are missing. No Blueprint compile or Save All is required.
+
+Under **Play > Multiplayer Options**, choose two players, **Play As Listen
+Server** and **New Editor Window (PIE)**. Repeat with **Play As Client**.
+Check the muted red beret on the other player, uniformed sentries, rifle,
+sight, hand contact and reload interruption. Trigger a two-step rescue,
+then run through the turn-two return below. Compare each HUD at 100% and
+150% at 1280 × 720. Record the actual window sizes, GPU warnings, controls
+and both results in [Playtests](Production/outputs/01a2c9e4-a366-75c1-bb80-f716339aee5e/Broken_Horizon_Alpha_Timeline.xlsx).
+Restore the previous multiplayer settings after stopping PIE.
 
 ## Task: Verify the player Blueprint contract
 

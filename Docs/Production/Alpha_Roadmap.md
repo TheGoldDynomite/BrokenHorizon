@@ -1,6 +1,6 @@
 # Road to the two-player alpha
 
-**Pre-alpha, 30 December 2026.** First deliver a repeatable First Light session
+**Pre-alpha, 31 December 2026.** First deliver a repeatable First Light session
 for two people, including the counterattack and return to staging. Then build
 the six-sector campaign. G5 requires a fresh pair to complete that campaign
 with the supported builds and controls. A0 and G2 are still open.
@@ -48,6 +48,20 @@ scripted runs, including aid, restart, return and turn-two agreement. The
 new presentation still needs natural two-person testing. Earlier package
 captures missed provisional budgets. Watch memory, navigation, HUD state
 and the intermittent second-load crash.
+
+### Test the cost of resistance at G3
+
+After G2, repeat the same eligible raid from one starting save. Compare
+a clean escape with exposure. Track civilian support, pressure, remaining
+people and stock, then reload and have each player explain what changed.
+Try a supply delivery and an aid order with limited stock. A report must
+account for the actual debit, route and availability of the next order.
+
+[The art register](FirstLight_Fab.md) covers 30 local listings, the fitted
+player weapon, uniforms and both staged rescue checks. Use scanned or
+artist-made assets with documented sources. Exclude generated media.
+Recheck the sight, moving limbs and apparent cover at play distance.
+Keep a GPU warning or a misleading cover edge open until reproduced and fixed.
 
 ## Document ownership and gate names
 

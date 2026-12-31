@@ -2,14 +2,17 @@
 
 #include "BHFirstLightLayout.h"
 #include "BHCheckpoint.h"
+#include "BHCharacter.h"
 #include "BHFieldTransport.h"
 #include "BHKeycard.h"
 #include "BHMissionItemContainer.h"
 #include "BHOperationSiteMarker.h"
 #include "BHSupplyBase.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "EngineUtils.h"
@@ -20,11 +23,18 @@ void ABHFirstLightShelter::FinishGraybox()
     using namespace BHFirstLight;
     // Only replace the generated floor, road, barriers and walls still
     // using the engine grid. Respect any finish assigned by a level artist.
+    UMaterialInterface* Cloth = nullptr;
+    UMaterialInterface* Coating = nullptr;
     for (TActorIterator<AStaticMeshActor> It(GetWorld()); It; ++It)
     {
         if (!It->ActorHasTag(TEXT("BH_Auto_FirstLight"))) { continue; }
         UStaticMeshComponent* Mesh = It->GetStaticMeshComponent();
-        if (!IsValid(Mesh) || Mesh->GetMaterial(0) != UMaterial::GetDefaultMaterial(MD_Surface)) { continue; }
+        if (!IsValid(Mesh)) { continue; }
+        // The level carries the optional finishes. A clean checkout needs
+        // no soft paths, startup loads or hard references to acquired art.
+        if (Mesh->ComponentHasTag(TEXT("BH_FL_Metal"))) { Coating = Mesh->GetMaterial(0); }
+        if (Mesh->ComponentHasTag(TEXT("BH_FL_Cloth"))) { Cloth = Mesh->GetMaterial(0); }
+        if (Mesh->GetMaterial(0) != UMaterial::GetDefaultMaterial(MD_Surface)) { continue; }
         const FVector Location = It->GetActorLocation();
         const FVector Size = It->GetActorScale3D().GetAbs() * 100;
         ESurface Finish = Concrete;
@@ -33,6 +43,27 @@ void ABHFirstLightShelter::FinishGraybox()
         else if (Size.Z >= 195) { Finish = Olive; }
         else if (Size.Z >= 160) { Finish = Location.Y < 0 ? Blue : Rust; }
         if (UMaterialInterface* Material = GetSurfaceMaterial(Finish)) { Mesh->SetMaterial(0, Material); }
+    }
+
+    if (IsValid(Coating) && Coating != UMaterial::GetDefaultMaterial(MD_Surface))
+    {
+        for (const ESurface Surface : {Steel, Rust, Olive}) { SetSurfaceMaterial(Surface, Coating); }
+    }
+    ABHCharacter* Player = Cast<ABHCharacter>(GetOwner());
+    auto* Arms = IsValid(Player) && Player->IsLocallyControlled() ? Player->GetFirstPersonArmsMesh() : nullptr;
+    if (!IsValid(Cloth) || !Cloth->GetUsageByFlag(MATUSAGE_SkeletalMesh) || !IsValid(Arms) ||
+        !IsValid(Arms->GetSkeletalMeshAsset()) || Arms->GetSkeletalMeshAsset()->GetFName() != TEXT("SK_FP_Manny_Simple"))
+    {
+        return;
+    }
+    for (int32 Slot = 0; Slot < Arms->GetNumMaterials(); ++Slot)
+    {
+        auto* Existing = Arms->GetMaterial(Slot);
+        if (IsValid(Existing) &&
+            (Existing->GetFName() == TEXT("MI_Manny_01") || Existing->GetFName() == TEXT("MI_Manny_02")))
+        {
+            Arms->SetMaterial(Slot, Cloth);
+        }
     }
 }
 
@@ -204,7 +235,7 @@ void ABHFirstLightShelter::FinishFieldEquipment(BHFirstLight::FLayout& Detail)
         if (!IsValid(Label)) { continue; }
         const FName ID = It->GetOperationSitePersistenceID();
         if (ID == TEXT("FirstLightAttackA")) { Label->SetHiddenInGame(true); }
-        if (ID == TEXT("FirstLightResupplyB"))
+        if (ID == TEXT("FirstLightResupplyA") || ID == TEXT("FirstLightResupplyB"))
         {
             Label->SetWorldRotation(Front);
             Label->SetWorldSize(15);
@@ -236,10 +267,12 @@ void ABHFirstLightShelter::AddLamp(FVector Location, FLinearColor Color)
     Lamp->SetupAttachment(GetRootComponent());
     Lamp->SetMobility(EComponentMobility::Movable);
     Lamp->SetRelativeLocation(Location);
-    Lamp->SetIntensity(12500);
+    Lamp->SetIntensityUnits(ELightUnits::Candelas);
+    Lamp->SetIntensity(6.5f);
     Lamp->SetLightColor(Color);
     Lamp->SetSourceRadius(23);
-    Lamp->SetAttenuationRadius(660);
+    Lamp->SetAttenuationRadius(460);
+    Lamp->SetSpecularScale(0.3f);
     Lamp->SetCastShadows(false);
     Lamp->RegisterComponent();
 }
@@ -254,106 +287,67 @@ void ABHFirstLightShelter::DressCheckpoint(BHFirstLight::FLayout& Detail)
     };
 
     // Admin. Keep the actual pickup and the routes around the desk clear.
-    Panel(Blue, {2120, 0, 306}, {26, 370, 64});
-    Panel(Yellow, {2104, 0, 274}, {8, 369, 6});
-    AddSign({2103, 0, 308}, Front, 36, NSLOCTEXT("BrokenHorizon", "AdminEntry", "01  /  ADMIN"));
+    Panel(Olive, {2120, 0, 306}, {26, 370, 64});
+    AddSign({2103, 0, 308}, Front, 27, NSLOCTEXT("BrokenHorizon", "AdminEntry", "01  /  ADMIN"));
     Panel(Steel, {2360, 0, 331}, {46, 187, 24});
     Panel(Plaster, {2360, 0, 315}, {29, 154, 8});
     AddLamp({2375, 0, 264}, FLinearColor(1, 0.81f, 0.57f));
     Panel(Steel, {2524, 0, 164}, {7, 26, 316});
-    Panel(Yellow, {2519, 0, 125}, {6, 28, 35});
     for (double Side : {-1.0, 1.0})
     {
         Panel(Olive, {3629, Side * 298, 106}, {8, 582, 200});
-        Panel(Blue, {3621, Side * 298, 229}, {8, 582, 46});
+        Panel(Olive, {3621, Side * 298, 229}, {8, 582, 46});
         Panel(Plaster, {3030, Side * 280, 332}, {128, 26, 27});
-        AddLamp({3030, Side * 278, 270}, FLinearColor(0.54f, 0.74f, 1));
-        Panel(Yellow, {2430, 50 + Side * 86, 7.7}, {156, 6, 0.6});
+        AddLamp({3030, Side * 278, 270}, FLinearColor(1, 0.88f, 0.74f));
     }
-    Panel(Yellow, {2352, 50, 7.7}, {6, 178, 0.6});
 
     // The original door swings under the gantry. Neither the moving leaf
     // nor the full-height gap used by the squad receives a new blocker.
     Panel(Steel, {4200, 0, 292}, {44, 568, 103});
-    Panel(Blue, {4173, 0, 288}, {12, 430, 79});
-    Panel(Yellow, {4165, 0, 248}, {9, 433, 6});
-    AddSign({4163, 0, 289}, Front, 37, NSLOCTEXT("BrokenHorizon", "SecurityEntry", "02  /  SECURITY"));
+    Panel(Olive, {4173, 0, 288}, {12, 430, 79});
+    AddSign({4163, 0, 289}, Front, 31, NSLOCTEXT("BrokenHorizon", "SecurityEntry", "02  /  SECURITY"));
     AddSign({4226, 0, 284}, FRotator::ZeroRotator, 38, NSLOCTEXT("BrokenHorizon", "SecurityExit", "ADMIN"));
     for (double Side : {-1.0, 1.0})
     {
         Panel(Steel, {4200, Side * 253, 265}, {46, 45, 170});
-        Panel(Yellow, {4200, Side * 253, 213}, {50, 49, 26});
         Panel(Steel, {4200, Side * 260, 182}, {222, 122, 7});
-        Panel(Yellow, {4200, Side * 198, 146}, {218, 6, 14});
-        for (int X = 4110; X < 4305; X += 45)
-        {
-            Detail.Box(Steel, {double(X), Side * 198, 146}, {18, 8, 15}, false, FRotator(25, 0, 0));
-        }
     }
 
-    // Comms is open to the sky. Ground markings stop at the east wall
-    // and the reverse sign points the squad back towards Security.
+    // Reverse signs keep the route legible from the solid east wall.
     Panel(Steel, {5570, 0, 343}, {39, 610, 61});
-    Panel(Blue, {5546, 0, 343}, {12, 412, 56});
-    Panel(Yellow, {5537, 0, 314}, {9, 412, 5});
-    AddSign({5536, 0, 343}, Front, 35, NSLOCTEXT("BrokenHorizon", "CommsEntry", "03  /  COMMS"));
+    Panel(Olive, {5546, 0, 343}, {12, 412, 56});
+    AddSign({5536, 0, 343}, Front, 27, NSLOCTEXT("BrokenHorizon", "CommsEntry", "03  /  COMMS"));
     AddSign({5594, 0, 343}, FRotator::ZeroRotator, 35, NSLOCTEXT("BrokenHorizon", "CommsExit", "SECURITY"));
     for (double Side : {-1.0, 1.0})
     {
         Panel(Plaster, {6000, Side * 215, 7.6}, {2310, 8, 0.6});
         Panel(Steel, {6000, Side * 280, 343}, {921, 51, 19});
-        Panel(Blue, {6000, Side * 267, 208}, {909, 8, 62});
-        Panel(Yellow, {6000, Side * 265, 172}, {908, 8, 7});
+        Panel(Olive, {6000, Side * 267, 208}, {909, 8, 62});
         Panel(Steel, {6000, Side * 268, 37}, {907, 10, 62});
         for (double X : {5550.0, 5850.0, 6150.0, 6450.0})
         {
             Panel(Steel, {X, Side * 280, 175}, {25, 43, 350});
-            Panel(Yellow, {X, Side * 280, 137}, {28, 48, 27});
         }
         Detail.Beam(Steel, {5570, Side * 269, 240}, {5570, Side * 177, 332}, 15);
         Panel(Steel, {7382, Side * 314, 175}, {30, 32, 350});
         Panel(Rust, {7380, Side * 604, 208}, {22, 536, 62});
     }
-    for (double X = 4880; X < 7140; X += 156)
-    {
-        Panel(Yellow, {X, 0, 7.8}, {85, 9, 0.6});
-    }
     Panel(Steel, {7381, 0, 334}, {29, 1808, 33});
-    Panel(Blue, {7374, 0, 213}, {33, 600, 154});
-    Panel(Yellow, {7354, 0, 135}, {11, 597, 10});
-    AddSign({7353, 0, 226}, Front, 82, NSLOCTEXT("BrokenHorizon", "CommsWall", "KORONA"));
+    Panel(Olive, {7374, 0, 213}, {33, 600, 154});
+    AddSign({7353, 0, 226}, Front, 36, NSLOCTEXT("BrokenHorizon", "CommsWall", "KORONA"));
     // The wall across the end of Comms is solid. Point players back to
     // the two lanes around its outside, then mark the actual rally floor.
     AddSign({7353, 0, 169}, Front, 26, NSLOCTEXT("BrokenHorizon", "RallyDetour",
         "RALLY 04  /  RETURN VIA OUTER LANES"));
-    Panel(Blue, {7424, 0, 222}, {10, 590, 142});
-    Panel(Yellow, {7431, 0, 147}, {5, 590, 10});
-    AddSign({7432, 0, 233}, FRotator::ZeroRotator, 58, NSLOCTEXT("BrokenHorizon", "RallySign", "04  /  RALLY"));
+    Panel(Olive, {7424, 0, 222}, {10, 590, 142});
+    AddSign({7432, 0, 233}, FRotator::ZeroRotator, 37, NSLOCTEXT("BrokenHorizon", "RallySign", "04  /  RALLY"));
     AddSign({7432, 0, 177}, FRotator::ZeroRotator, 24, NSLOCTEXT("BrokenHorizon", "RallyFloor", "EXTRACTION ZONE"));
-    AddLamp({7550, 0, 282}, FLinearColor(0.69f, 0.86f, 1));
+    AddLamp({7550, 0, 282}, FLinearColor(1, 0.84f, 0.67f));
     for (double Side : {-1.0, 1.0})
     {
         Panel(Steel, {7430, Side * 308, 159}, {36, 30, 315});
-        Panel(Yellow, {7432, Side * 308, 112}, {36, 33, 24});
-        Panel(Blue, {4792, Side * 866, 247}, {64, 142, 91});
+        Panel(Steel, {4792, Side * 866, 247}, {64, 142, 91});
         AddSign({4757, Side * 866, 247}, Front, 32, NSLOCTEXT("BrokenHorizon", "RallyTurn", "04"));
-        Panel(Yellow, {4770, Side * 866, 200}, {34, 143, 7});
-
-        // Painted chevrons follow each playable side lane to the open end.
-        for (double X : {4650.0, 5300.0, 5950.0, 6600.0, 7250.0, 7900.0})
-        {
-            for (double Wing : {-1.0, 1.0})
-            {
-                Detail.Box(Yellow, {X, Side * 1110 + Wing * 25, 0.8}, {72, 12, 0.6},
-                    false, FRotator(0, -45.0 * Wing, 0));
-            }
-        }
-        Panel(Yellow, {8000, Side * 200, 7.8}, {405, 10, 0.6});
-        for (double Edge : {-1.0, 1.0})
-        {
-            Panel(Yellow, {8000 + Edge * 200, Side * 147, 7.8}, {10, 106, 0.6});
-            Panel(Plaster, {8000 + Edge * 150, Side * 130, 8.0}, {50, 9, 0.6});
-        }
     }
 
     // Aerials rise directly from the existing compound wall.

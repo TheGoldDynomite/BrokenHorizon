@@ -4,17 +4,68 @@
 #include "BHHealthComponent.h"
 #include "BHObjectiveNotificationWidget.h"
 #include "BHPlayerResolver.h"
+#include "BHSquadmateAppearanceComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerStart.h"
 #include "GameFramework/PlayerState.h"
 #include "Misc/App.h"
 #include "PhysicsEngine/BodyInstance.h"
 #include "PhysicsEngine/BodySetup.h"
+#include "ReferenceSkeleton.h"
+
+namespace
+{
+void FitSquadmateUniform(USkeletalMeshComponent& Body)
+{
+    if (Body.GetSkeletalMeshAsset()->GetFName() != TEXT("SKM_Manny_Simple")) { return; }
+    for (TActorIterator<APlayerStart> It(Body.GetWorld()); It; ++It)
+    {
+        if (!It->ActorHasTag(TEXT("BH_Auto_FirstLight"))) { continue; }
+        const auto* Appearance = It->FindComponentByClass<UBHSquadmateAppearanceComponent>();
+        USkeletalMesh* Uniform = IsValid(Appearance) ? Appearance->Uniform.Get() : nullptr;
+        if (!IsValid(Uniform)) { continue; }
+
+        const FReferenceSkeleton& Rig = Uniform->GetRefSkeleton();
+        if (Rig.GetRawBoneNum() == 0) { return; }
+        for (int32 Index = 0; Index < Rig.GetRawBoneNum(); ++Index)
+        {
+            if (Body.GetBoneIndex(Rig.GetBoneName(Index)) == INDEX_NONE)
+            {
+                UE_LOG(LogTemp, Warning, TEXT("BH_SQUADMATE_VIEW incompatible uniform %s, keeping default"), *Uniform->GetName());
+                return;
+            }
+        }
+
+        auto* Clothing = NewObject<USkeletalMeshComponent>(Body.GetOwner(), NAME_None, RF_Transient);
+        Clothing->SetupAttachment(&Body);
+        Clothing->SetOwnerNoSee(true);
+        Clothing->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Clothing->SetGenerateOverlapEvents(false);
+        Clothing->SetCanEverAffectNavigation(false);
+        Clothing->SetSkeletalMesh(Uniform);
+        Clothing->SetLeaderPoseComponent(&Body);
+        Clothing->ComponentTags.Add(TEXT("BH_FL_Partner"));
+        Clothing->RegisterComponent();
+        if (!Clothing->IsRegistered()) { Clothing->DestroyComponent(); return; }
+
+        // The original body still drives hand sockets, network smoothing,
+        // casualty physics and the chest target used by teammate aid.
+        Body.VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+        Body.SetCastShadow(false);
+        Body.SetRenderInMainPass(false);
+        Body.SetRenderInDepthPass(false);
+        Body.SetVisibleInRayTracing(false);
+        return;
+    }
+}
+}
 
 void ABHCharacter::PostInitializeComponents()
 {
@@ -50,6 +101,7 @@ void ABHCharacter::PostInitializeComponents()
         FRotator(0, -90, 0));
     CacheInitialMeshOffset(Body->GetRelativeLocation(), Body->GetRelativeRotation());
     Body->SetAnimInstanceClass(Locomotion);
+    FitSquadmateUniform(*Body);
     bUsesSquadmateBody = true;
     RefreshSquadmatePose();
 }

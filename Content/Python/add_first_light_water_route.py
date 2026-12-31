@@ -23,10 +23,12 @@ TRANSPORT_CARGO_DESTINATION = unreal.Name("EasternDepot")
 
 
 def _find_existing():
-    for actor in unreal.EditorLevelLibrary.get_all_level_actors():
-        if actor.get_name().startswith(WATER_ID):
-            return actor
-    return None
+    # UE names authored instances BHWaterSurface_N. Match the durable ID
+    # instead, so running the setup again cannot stack another surface.
+    actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()
+    matches = [actor for actor in actors if isinstance(actor, unreal.BHWaterSurface)
+               and str(actor.get_editor_property("water_id")) == WATER_ID]
+    return min(matches, key=lambda actor: actor.get_name(), default=None)
 
 
 def _find_transport():

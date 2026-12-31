@@ -2,9 +2,20 @@
 
 ## Target
 
-Operation First Light is grounded near-future Eastern European military realism. The visual target is a cold, wet dawn at a secured communications facility: forest, low mountains, weathered concrete, exposed steel, service roads, utility structures, and equipment built for practical use rather than spectacle.
+Aim for a cold, wet dawn in a fictional Eastern European mountain region.
+The pair belongs to a small local resistance. Their shelter uses covered
+stores, mismatched kit and an unmarked entrance. Across the yard, a wired
+communications post has numbered doors, floodlights and maintained access.
+Wear should follow footsteps, tires, drainage and handling.
 
-Use [FirstLight_VisualTarget.png](FirstLight_VisualTarget.png) as the primary mood and composition reference.
+Use the [two-player capture](../../Docs/Production/FirstLight/28-Partner.png)
+and [route review](../../Docs/Production/FirstLight_Fab.md) for current scale
+and composition. Use documented scans or artist-made assets. Exclude
+AI-generated assets, including references used to make production art.
+Keep the earlier mood image as historical material outside the game.
+Judge the result from eye height with both players moving, then repeat
+in the opposite direction. Check hands on the weapon, weight at the feet,
+the depth of doorways and the collision behind every apparent cover edge.
 
 ## Visual language
 

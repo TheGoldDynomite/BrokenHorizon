@@ -1,61 +1,107 @@
-# First Light visual setup for UE 5.9
+# First Light in Unreal Engine 5.9
 
-**Local pass verified on 30 December 2026.** Open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox` and press **Play** to see the Korona shelter, signage and skyline together. The working copy already has this pass. Skip the import on this machine.
+**Local review, 31 December 2026.** Open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox` and press **Play**. The working copy is already dressed. Leave the import steps below for a separate fresh checkout. The public branch keeps the original level and the scripts.
 
-![Korona staging in a running editor session](FirstLight/24-Final-Staging.png)
+![A partner with a red beret covers the entrance to Admin in a two-client Play in Editor session.](FirstLight/28-Partner.png)
 
-## What changed
+## Visual checks along the route
 
-The existing road, apron, covers and walls use 43 material overrides. The berth sign draws on one side to avoid backwards lettering. Eight barriers and two pallets sit against existing blockers. Two original meshes add road markings, structural fittings, a radio dish, conifers and distant ridges. The return towards Admin has a cool, movable 25 cd point light at (4400, 32, 249) cm with a 495 cm radius, source radius 24 cm and shadows off.
+| View | What to check in Play mode |
+| --- | --- |
+| [Staging](FirstLight/24-Final-Staging.png) | From the shadowed shelter, find the road, covered stores, antenna and first lit entrance. |
+| [Approach](FirstLight/25-Final-Approach.png) | Follow the worn asphalt. Check that apparent protection matches the real cover on both sides. |
+| [Sight](FirstLight/29-Sight.png) | Aim, fire, interrupt a reload, finish another and release aim. Confirm one reticle and no loose magazine. |
+| [Guard](FirstLight/30-Guards.png) | Distinguish the armed sentry from the red-beret partner. Confirm a hit follows the body, including on a moving target. |
+| [Return](FirstLight/26-Final-Return.png) | From Comms, read the return sign above Security and follow each outside lane to Rally. |
+| [River](FirstLight/27-River.png) | Check reflections, both banks and the landing. Boarding and a saved delivery need a separate gameplay test. |
 
-The 13 added actors are tagged `BH_Fab_FirstLight_01`. In the World Outliner, expand **First Light > Local Fab**. Mesh collision, overlaps and navigation influence are disabled on new props. Original geometry remains responsible for cover. In the Material Editor the project’s `/Game/BrokenHorizon/Environment/WorldKit/Materials/M_BH_Keycard` has **Usage > Used with Nanite** enabled, applied and saved. No new Blueprint, input mapping, objective, save field or runtime dependency is required for the original map.
+These are Unreal game views with staged positions. The pictures omit the HUD. Use both clients with the HUD enabled for acceptance.
 
-The working copy uses 26 packages totaling 83,109,839 bytes under `Content/BrokenHorizon/Environment/FirstLightFab/`. The original mesh generators reproduced the imported files byte for byte. The inspection after restart found all 138 expected actors and zero keycard material errors.
+## What the saved map contains
 
-[Approach to Admin](FirstLight/25-Final-Approach.png) and [return through Security](FirstLight/26-Final-Return.png) show the two directions. These are rendered game views. The downloadable source assets remain local.
+The [level check](../../Content/Python/dress_first_light_fab.py) compared the saved pass against the original 125 actors by GUID, transform, tags and recorded collision settings. The editor reloaded 644 actors. The 519 tagged additions comprise 509 mesh placements, eight lights, a cloud layer and a grading volume. In **World Outliner > First Light > Local Fab**, inspect the `BH_Fab_FirstLight_01` actors. Their meshes have no gameplay collision, overlap events or navigation influence. The level uses 43 finish assignments, two corrected sign materials, ten fitted covers and adjustments to the sun and skylight. The previous custom scenery meshes are unused.
 
-## Reproduce on a fresh checkout
+The [placement list](../../Content/Python/first_light_scenery.py) uses the original Fab content. UE supplies the sky, cloud and water materials. The [uniform setup](../../Content/Python/first_light_uniforms.py) fits Janxo3D's Skin2 on three opening guards and the five Attack A garrison actors. The existing character mesh owns animation and hit tests. `FL_PlayerStart` holds the alternate Skin3 partner, rifle, optic and the existing Infima Games fire and reload references. A level without this equipment uses the original player presentation.
 
-Use the Unreal Engine medium downloads from the four Quixel listings with an appropriate [Fab Standard License](https://www.fab.com/eula). The four downloads used here cost $0. Do not buy a paid replacement. Keep the original filenames in the operating system's Downloads folder or pass a different folder to `import_local`.
+[Equipment setup](../../Content/Python/first_light_rifle.py) connects EmKay's and Karnaval's supplied textures to Unreal materials. [Rifle presentation](../../Source/BrokenHorizon/Private/BHFirstLightRifleView.cpp) samples the existing magazine, bolt and trigger tracks during an action. The original sockets still determine gameplay. [Partner presentation](../../Source/BrokenHorizon/Private/BHSquadmatePresentation.cpp) follows the existing body pose and hides the wearer's own coat. The dedicated server skips the extra player models.
+
+## Source register
+
+The linked Fab listings showed **Free** and **Generated with AI** set to **No** at review. These are publisher declarations. Retain the acquisition record for each download. Use the approved [Fab Standard License](https://www.fab.com/eula) and only a zero-cost offer. Stop if the license, provenance or price differs. No generated concept images, meshes, texture maps, animations or audio are part of this pass. Earlier assets elsewhere in the project still require their own audit.
+
+| ID | Fab listing | Publisher | Import | Use |
+| --- | --- | --- | --- | --- |
+| 01 | [Asphalt](https://www.fab.com/listings/eb97ec51-1041-46a4-831d-78178efd2651) | Quixel Megascans | UE medium ZIP | Service lane |
+| 02 | [Weathered Concrete Wall](https://www.fab.com/listings/9485cd8b-02f5-42c0-9cfd-097b5b7b7f55) | Quixel Megascans | UE medium ZIP | Concrete walls |
+| 03 | [Concrete Barrier](https://www.fab.com/listings/8ce89649-c62a-4779-96fa-ca8ed4006287) | Quixel Megascans | UE medium ZIP | Collision cover details |
+| 04 | [Wooden Pallet](https://www.fab.com/listings/6622c5d8-691b-4f1b-a29c-80c0e9d54af8?lang=en) | Quixel Megascans | UE medium ZIP | Freight base |
+| 05 | [temperate Vegetation: Spruce Forest](https://www.fab.com/listings/f8044501-17a2-498f-b198-5f1bc71ee87a) | Project Nature | Unreal project pack | Evergreen screen and treeline |
+| 06 | [Massive Tundra Rock Formation](https://www.fab.com/listings/c2288fef-0c83-4a4f-8a63-a089c0443e00) | Quixel Megascans | UE medium | Distant upland rock |
+| 07 | [Nordic Forest Cliff Large](https://www.fab.com/listings/3a67a52f-0d3c-4f84-aa60-67b771062e0a) | Quixel Megascans | UE medium | Cliffs and banks |
+| 08 | [Wild Grass](https://www.fab.com/listings/50d9a417-73ed-4132-9421-6be3d4f7432e) | Quixel Megascans | UE medium | Verge and cracks |
+| 09 | [Corrugated Metal Sheet](https://www.fab.com/listings/60054f60-89df-40f3-8b1e-0d00b4e2d48f) | Quixel Megascans | UE medium | Shelter lining and awning |
+| 10 | [Industrial Junkyard Storage Pallet Wood Tarp](https://www.fab.com/listings/90893ea5-4909-4694-9e1b-416162109836) | Quixel Megascans | UE medium | Cargo and dock |
+| 11 | [Wooden Military Crate](https://www.fab.com/listings/84d42d4f-f08b-4316-8709-a5a71eadbf64) | Quixel Megascans | UE medium | Shelter stores |
+| 12 | [Military Trenches Pile Sandbag Canvas 01](https://www.fab.com/listings/a08111c9-a69a-4f03-a8ce-45d283ed6edc) | Quixel Megascans | UE medium | Loose sacks at cover |
+| 13 | [Rusty Metal Barrel](https://www.fab.com/listings/5f4c0800-6c8d-4945-8fdf-6855ab6a566d) | Quixel Megascans | UE medium | Yard and dock |
+| 14 | [Electrical Box](https://www.fab.com/listings/13191855-e0b1-40d7-af2c-06efbd4bc24e) | Quixel Megascans | UE medium | Admin panels |
+| 15 | [Urban Camping Gear Bag Canvas Large](https://www.fab.com/listings/6cd4ad87-3091-4aaa-9355-ffc0eb84f9a9) | Quixel Megascans | UE medium | Staging lockers |
+| 16 | [Military Trenches Equipment Sandbag Canvas Stack 01](https://www.fab.com/listings/026141fb-0be2-45a4-93dd-ed5ba611f714) | Quixel Megascans | UE medium | Security revetments |
+| 17 | [Tarped Crate](https://www.fab.com/listings/8aa1f000-e6b2-48dc-b33d-e233fdf59956) | Quixel Megascans | UE medium | Fitted freight cover |
+| 18 | [Industrial Abandoned Factory Window Worn 01](https://www.fab.com/listings/ff134770-5b1c-4d87-a2bb-ff800689b402) | Quixel Megascans | UE medium | Admin facade |
+| 19 | [Industrial Purification Plant Lamp Metal Rusty](https://www.fab.com/listings/79af951f-d3a7-4d74-ac33-f85b7515556a) | Quixel Megascans | UE medium | Perimeter fittings |
+| 20 | [Rusty Bulkhead Light](https://www.fab.com/listings/ac3508b0-0a5d-43c2-b4ef-2ae102e08824) | Quixel Megascans | UE medium | Entry lights |
+| 21 | [Military Trenches Debris Patch Rock Corner](https://www.fab.com/listings/9c255b4f-d759-4504-bb68-3371d657d23f) | Quixel Megascans | UE medium | Road shoulders |
+| 22 | [Asphalt Debris Pack](https://www.fab.com/listings/00f021df-e2f7-45ba-b3df-5dd40f671fe6) | Quixel Megascans | UE medium | Loose chips |
+| 23 | [Military Trenches Barrier Sandbag Canvas 01](https://www.fab.com/listings/b6989eea-8b04-409a-b008-52c90dbc1a48) | Quixel Megascans | UE medium | Barrier faces and berth |
+| 24 | [Industrial Abandoned Factory Panel Console Modular 01](https://www.fab.com/listings/5fe8fb42-030e-40fe-bc1d-3a68c0696e52) | Quixel Megascans | UE medium | Terminal fittings |
+| 25 | [Wet Destroyed Asphalt](https://www.fab.com/listings/e81bb9cf-35c4-4459-8ff9-e1ed1a07226a) | Quixel Megascans | UE medium | Apron and worn surfaces |
+| 26 | [Fabric Clothes Cotton Twill Weave Gray](https://www.fab.com/listings/b69fccb7-5e91-4d23-9c21-4dc6ff691cbe) | Quixel Megascans | UE medium | Sleeves and cloth |
+| 27 | [Painted Metal](https://www.fab.com/listings/af71bbad-32f6-4562-9a35-1af71b378f82) | Quixel Megascans | UE medium | Shelter and door steel |
+| 28 | [Modern Insurgent 7 FREE](https://www.fab.com/listings/453b2a2b-2dca-4edb-85a1-b698355ba059) | Janxo3D | Unreal project pack | Guard and partner variants |
+| 29 | [FREE M4 Assault Rifle - Game Ready Rigged PBR](https://www.fab.com/listings/48300d3a-81a6-4ef5-a492-0e223a0f83a9) | EmKay | FBX | Player rifle, original PBR maps |
+| 30 | [Holographic Sight](https://www.fab.com/listings/f87b8689-78ba-4605-ad33-841816f57d31) | Karnaval | FBX | Holographic sight and reticle artwork |
+
+## Set up a fresh checkout
+
+1. Restore the project's LFS files. Build the editor target with `Tools/BuildEditor.ps1` and open the original First Light map in UE 5.9. Stop Play in Editor and finish pending edits. Use a clean destination with no local FirstLightFab content. Leave a working local map intact.
+2. Get the Unreal medium archives for entries 01–04. Preserve the filenames below in Downloads. The [importer](../../Content/Python/import_first_light_fab.py) checks hashes and archive members.
 
 | Fab listing | Expected local ZIP |
 | --- | --- |
-| [Asphalt](https://www.fab.com/listings/eb97ec51-1041-46a4-831d-78178efd2651) | `asphalt_tjmnbdmcw_2k_ue_mid.zip` |
-| [Weathered Concrete Wall](https://www.fab.com/listings/9485cd8b-02f5-42c0-9cfd-097b5b7b7f55) | `weathered_concrete_wall_vi4idbm_2k_ue_mid.zip` |
-| [Concrete Barrier](https://www.fab.com/listings/8ce89649-c62a-4779-96fa-ca8ed4006287) | `concrete_barrier_tlirffpfa_ue_mid.zip` |
-| [Wooden Pallet](https://www.fab.com/listings/6622c5d8-691b-4f1b-a29c-80c0e9d54af8) | `wooden_pallet_vh1jeck_ue_mid.zip` |
+| Asphalt | `asphalt_tjmnbdmcw_2k_ue_mid.zip` |
+| Weathered Concrete Wall | `weathered_concrete_wall_vi4idbm_2k_ue_mid.zip` |
+| Concrete Barrier | `concrete_barrier_tlirffpfa_ue_mid.zip` |
+| Wooden Pallet | `wooden_pallet_vh1jeck_ue_mid.zip` |
 
-1. Use a checkout with LFS content available, no existing `Environment/FirstLightFab` assets and the original level. In UE 5.9 open **Content > BrokenHorizon > Maps > L_FirstLight_Graybox**. Stop PIE and finish pending edits. The scripts reject dirty editors, unexpected archive hashes, duplicate destinations or non-default target materials.
-2. In **Window > Output Log**, choose **Python** as the console language. Run each line separately. The project exposes `Content/Python` on the Unreal Python path. Allow imports and shader compilation to finish before inspecting the result. The first three commands that create content save local packages. The last command previews the map change in memory.
+3. Use signed-in Fab **Add to Project** for 05 and 28. Check `/Game/PN_interactiveSpruceForest` and `/Game/Modern_Insurgent_7`. For 06–27 import the Unreal medium assets into the default `/Game/Fab/Megascans` folders. For 29 and 30 select FBX. Check for `/Game/Fab/FREE_M4_Assault_Rifle_-_Game_Ready_Rigged_PBR/SK_AR_M4` and `/Game/Fab/Holographic_Sight/holographicpacked`. Let imports and shaders finish. Do not retarget skeletons or edit the imported characters.
+4. In **Window > Output Log**, choose **Python**. Run each line separately, waiting for completion. The first three content operations save local packages. [Finishes](../../Content/Python/first_light_fab_materials.py) also enables mesh usage on the local Quixel surface master. The level preview backs up the current level before changing it in memory. Keep the printed backup path.
 
 ```python
 from pathlib import Path
 import import_first_light_fab as fab
 import first_light_fab_materials as finishes
-import first_light_scenery as scenery
+import first_light_rifle as equipment
 import dress_first_light_fab as dress
 fab.import_local(Path.home() / "Downloads")
 finishes.create_finishes()
-scenery.create_scenery()
-report = dress.preview()
-print(report)
+equipment.create()
+info = dress.preview()
+print(info)
+print(dress.inspect(info["backup"]))
 ```
 
-3. Check the Outliner and the route before saving. The preview copies the original level to `Saved/FirstLightFab/<UTC timestamp>/`, records its SHA-256 and writes `before.json`. Keep this directory. If the check fails, leave the level unsaved and investigate the first mismatch. Do not rerun an import into a partial destination.
-4. With only First Light dirty, run `print(dress.save_preview(report["backup"]))`. This checks the original file hash, actor identities, transforms, assigned materials and added actors before saving just the current level. Save the printed backup directory for later inspection.
-5. Reopen the level from disk. Run `import dress_first_light_fab as dress` then `print(dress.inspect(r"FULL_BACKUP_DIRECTORY"))` with the recorded directory. Expect 125 original actors, 43 finishes, one text override, 13 decorations including one light and 138 total actors. A different base map needs its own review.
-6. With no edits pending, run `import validate_first_light_graybox as route` then `print(route.validate())`. Expect the First Light route PASS and three canonical guards. The validator can change the open level. Reopen First Light before PIE.
+5. Confirm 125 original actors, 519 additions, 43 finishes, two sign materials, eight uniforms, one partner outfit and one rifle setup. Check the route in the viewport. Only First Light should be dirty. If the inspection fails, preserve the backup and investigate before saving. Never rerun the import into a partial destination.
+6. Run `print(dress.save_preview(info["backup"]))`. Reopen First Light from disk. Run `import dress_first_light_fab as dress` and `print(dress.inspect(r"FULL_BACKUP_DIRECTORY"))` with the recorded path. With no pending edits, run `import validate_first_light_graybox as route` then `print(route.validate())`. Expect a First Light route PASS and three opening guards. Reopen First Light if the validator switched levels.
+7. Select **Play > Multiplayer Options > Number of Players = 2**, **Play As Listen Server**, then **New Editor Window (PIE)**. Repeat with **Play As Client** and two clients on the editor server. Use isolated test saves. Restore the previous settings afterward. Follow the [two-player route](../Broken_Horizon_Alpha_GDD_v3.md) and the [input checks](../EDITOR_HANDOFF.md). No Blueprint compile or Save All is needed.
 
-The [importer](../../Content/Python/import_first_light_fab.py) reads fixed members of four SHA-256 checked archives. The [materials](../../Content/Python/first_light_fab_materials.py), [scenery](../../Content/Python/first_light_scenery.py) and [map pass](../../Content/Python/dress_first_light_fab.py) are separate so an existing level can be inspected without reimporting. Keep `Content/BrokenHorizon/Environment/FirstLightFab/`, source ZIPs, generated meshes, backups and the modified `Content/BrokenHorizon/Maps/L_FirstLight_Graybox.umap` out of public Git. The map is already tracked, so explicitly check the staged file list before each commit. A fresh clone uses the original level until the local pass is applied.
+Keep `Content/Fab/`, `Content/Modern_Insurgent_7/`, `Content/PN_interactiveSpruceForest/`, `Content/BrokenHorizon/Environment/FirstLightFab/`, source downloads, backups and the dressed `Content/BrokenHorizon/Maps/L_FirstLight_Graybox.umap` local. The map is tracked. Inspect every staged path. This machine was upgraded in stages. The full sequence on a second fresh checkout remains untested.
 
-## Editor handoff and acceptance
+## Evidence and remaining limits
 
-Use **Play > Multiplayer Options > Number of Players = 2**, **Play As Listen Server**, then **New Editor Window (PIE)**. Wait for the guest. Repeat in **Play As Client** with two clients on the editor server. Restore the previous settings afterward. Use isolated test profiles. Follow the [two-player route](../Broken_Horizon_Alpha_GDD_v3.md) and [detailed input checks](../EDITOR_HANDOFF.md). No Blueprint compile or Save All is needed.
-
-- Inspect both views from staging. The sky, berth numbers and Admin entrance must be legible. Check that the red card prompt appears, both players fit through Security, threats read against the wall and both outer lanes reach Rally. Check return lighting with real movement.
-- Compare 100% and 150% HUD scale and capture the first missed prompt, misleading cover edge, guard stall, memory warning or state mismatch. A clean image cannot establish a performance budget.
-- Local proof is in `Saved/FirstLightFab/Review-0335/Summary.json` and the numbered PNGs alongside it. Compare 02 and 04 from the same approach, 22 and 23 for network previews, and 24 to 26 for the final views. The verified backup is `Saved/FirstLightFab/20261231T034314012156Z/`. It contains the pre-pass level, the original keycard material and the before/save reports. Keep it separate from source control.
-
-**Observed limits.** The solo approach used movement input. Several later camera checks used staged pawn positions. Both active PIE hosting modes showed two pawns, one local shelter, one sky, 13 additions and the asphalt material in each rendering world. This was a local loading and visual check. Physical co-op, full traversal, audio and remote performance remain open.
-
-The RTX 5060 Ti reported 8,151 MiB total. Two later samples used 7,225 and 7,423 MiB across the whole GPU with 3434 × 1402 and 640 × 482 client views. Earlier previews displayed a memory warning, including one after restart. Repeat under fixed settings and profile the game separately. A map-load Recast warning and previous guard stalls at south cover also warrant a natural run. No new package or distributed server was tested.
+- Local proof lives in `Saved/FirstLightFab/Review-0811/Summary.json`. Keep `Saved/FirstLightFab/20261231T034314012156Z/` for the original backup. The inspected map SHA-256 was `f717d8a3acca3c6be4a58722acd29e55dc6a4651c6208ee75294eca142560c0a`. The editor was clean after restart.
+- In both hosting modes, the rendering worlds each had two pawns, one shelter, matching 68-bone partner poses, a collision-free rifle and optic per player and correct owner visibility. With staged positions and server-applied damage, the guest used F twice. Stabilization left 1 HP and stopped bleeding. The partner rose at 35 HP. Server and guest agreed on two dressings and one medkit remaining.
+- In the solo check the idle sight differed from the camera axis by 0.068 degrees. Firing, interrupting a reload with a second shot and completing another reload changed 30/90 to 29/90, 28/90 and 30/88. The display parts returned to rest and their update stopped.
+- The RTX 5060 Ti reported 8,151 MiB. The ultrawide host plus a second 1280-wide editor view displayed a 237.43 MB over-budget warning. A separate two-client sample used 7,325 MiB across the whole GPU. The [Epic shadow preset](../../Config/DefaultScalability.ini) uses a directional bias of −0.65 on all maps. Earlier virtual shadow page overflow did not recur in the final samples. Measure frame times, draw cost and peak memory separately in an approved build.
+- The original level contains six volumes with the same water ID. One renders the surface. The [water helper](../../Content/Python/add_first_light_water_route.py) now identifies existing instances by ID. No volumes were deleted. Review duplicate gameplay volumes before accepting water travel.
+- The character pack references legacy Humanoid rig metadata. Some unused winter forest examples reference unavailable Pivot Painter content. The sight import warned about a duplicate packed map. Check the selected dependencies during cook. The oversized card, proxy armored vehicle, support characters and transport still need detail work. Check movement at south cover, both HUD scales, audio and a full run with two people.

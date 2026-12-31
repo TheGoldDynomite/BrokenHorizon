@@ -326,3 +326,18 @@ and leave the original map on the public branch. Publish the editor
 scripts, project-owned keycard usage fix, rendered examples and
 [reproduction steps](Production/FirstLight_Fab.md). Review any new
 asset or distribution separately.
+
+## D-027 - Build a realistic resistance campaign with documented art
+
+Accepted on 2026-12-31. The pair leads a local guerrilla effort against a
+fictional occupation. Access, civilian support, intelligence, attrition and
+the ability to return with supplies should shape the next order. Compare
+a quiet and an exposed raid from the same starting state at the three-sector
+gate. Keep First Light first, followed by the existing six-sector plan.
+
+This extends D-026 to additional free Fab content under the same license.
+Use documented scans and artist-made assets. Exclude AI-generated artwork,
+models, textures, animations and sound. Record each listing, source and use
+in the [register](Production/FirstLight_Fab.md). Keep acquired content and
+the dependent map out of public Git. The register covers this pass only.
+Review the older library and distribution separately.

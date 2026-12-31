@@ -105,6 +105,89 @@ def berth_text():
     return mi
 
 
+# Parameter overrides only. All texture data stays in the Fab or engine packages.
+SURFACES = "/Game/Fab/Megascans/Surfaces/"
+STOCK_CLOUD = "/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst"
+
+
+def surface_parent(folder):
+    code = folder.rsplit("_", 1)[-1]
+    return f"{SURFACES}{folder}/Medium/{code}_tier_2/Materials/MI_{code}"
+
+
+PROFILE = {
+    "FieldCloth": (surface_parent("Fabric_Clothes_Cotton_Twill_Weave_Gray_xgbcediqx"),
+                   {"Tiling": 3.0, "Min Roughness": .63, "Specular": .18}, (.28, .303, .215)),
+    "CoatedMetal": (surface_parent("Painted_Metal_ub4jadtlw"),
+                    {"Tiling": 1.6, "Saturation": .12, "Min Roughness": .34}, (.29, .32, .32)),
+    "ServiceRoad": (surface_parent("Wet_Destroyed_Asphalt_si1odala"),
+                    {"Tiling": 24, "Saturation": .72, "Min Roughness": .17}, (.82, .84, .86)),
+    "Clouds": (STOCK_CLOUD, {"Cloud_GlobalCoverage": .085, "Layout_CloudGlobalScale": 62,
+                             "Cloud_GlobalDensity": .008}, None),
+}
+
+
+def create_window_and_water():
+    # Two instances of the unmodified Epic and Quixel materials. The LOD
+    # variant supports a static mesh without a WaterBody or a simulation map.
+    paths = {
+        "Glass": ("/Game/Fab/Megascans/3D/Industrial_Abandoned_Factory_Window_Worn_01_xervfde/"
+                  "Medium/SM_xervfde_tier_2/Materials/MI_xervfde"),
+        "River": "/Water/Materials/WaterSurface/LODs/Water_Material_River_LOD",
+    }
+    if any(LIB.does_asset_exist(FOLDER + "/MI_FL_" + k) for k in paths):
+        raise RuntimeError("Existing glass or water setting")
+    if not all(LIB.does_asset_exist(p) for p in paths.values()):
+        raise RuntimeError("Check the project Water content and the worn factory window import")
+    for name, source in paths.items():
+        mi = make("MI_FL_" + name, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        EDIT.set_material_instance_parent(mi, LIB.load_asset(source))
+        if name == "Glass":
+            floats = {"Brightness": .42, "Specular": .32}
+            colors = {"BaseColor Tint": (.265, .38, .43, 1)}
+        else:
+            floats = {"Water Roughness": .155, "Default Near Normal Strength": .12,
+                      "Default Distant Normal Strength": .18}
+            colors = {"Water Albedo": (.19, .25, .29, .38), "Absorption": (23, 37, 43, 5)}
+        for key, value in floats.items():
+            if not EDIT.set_material_instance_scalar_parameter_value(mi, key, value):
+                raise RuntimeError("Missing " + key)
+        for key, value in colors.items():
+            if not EDIT.set_material_instance_vector_parameter_value(mi, key, unreal.LinearColor(*value)):
+                raise RuntimeError("Missing " + key)
+        EDIT.update_material_instance(mi)
+        save(mi)
+
+
+def create_surface_instances():
+    # Called before authoring the map. Do not overwrite any pre-existing local presets.
+    parents = {k: LIB.load_asset(spec[0]) for k, spec in PROFILE.items()}
+    if any(not obj for obj in parents.values()):
+        raise RuntimeError("Import the listed Fab materials first")
+    if any(LIB.does_asset_exist(FOLDER + "/MI_FL_" + k) for k in PROFILE):
+        raise RuntimeError("Existing local materials. Inspect the local pass before continuing.")
+    # Enable shader permutations on the local Quixel master used by this map.
+    parent = parents["FieldCloth"].get_base_material()
+    if parent.get_path_name().split(".")[0] != "/Game/Fab/Materials/Standard/M_MS_Srf":
+        raise RuntimeError("Unexpected Quixel material version")
+    for usage in (unreal.MaterialUsage.MATUSAGE_SKELETAL_MESH,
+                  unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES, unreal.MaterialUsage.MATUSAGE_NANITE):
+        EDIT.set_base_material_usage(parent, usage)
+    EDIT.recompile_material(parent)
+    save(parent)
+    for name, (_, settings, tint) in PROFILE.items():
+        mi = make("MI_FL_" + name, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        EDIT.set_material_instance_parent(mi, parents[name])
+        for key, value in settings.items():
+            if not EDIT.set_material_instance_scalar_parameter_value(mi, key, value):
+                raise RuntimeError("Missing parameter " + key)
+        if tint and not EDIT.set_material_instance_vector_parameter_value(
+                mi, "BaseColor Tint", unreal.LinearColor(*tint, 1)):
+            raise RuntimeError("Missing BaseColor Tint on " + name)
+        EDIT.update_material_instance(mi)
+        save(mi)
+
+
 def create_finishes():
     require_clean_editor()
     if LIB.does_directory_exist(FOLDER):
@@ -128,6 +211,8 @@ def create_finishes():
         EDIT.update_material_instance(mi)
         save(mi)
     berth_text()
+    create_surface_instances()
+    create_window_and_water()
     return list(LIB.list_assets(FOLDER))
 
 

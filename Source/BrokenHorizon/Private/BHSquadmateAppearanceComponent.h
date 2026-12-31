@@ -1,0 +1,32 @@
+#pragma once
+
+#include "Components/ActorComponent.h"
+#include "BHSquadmateAppearanceComponent.generated.h"
+
+class UAnimSequence;
+class USkeletalMesh;
+class UStaticMesh;
+
+// Optional level-owned reference. The player class has no dependency on a
+// particular outfit and a level without this component uses the stock body.
+UCLASS(ClassGroup=(BrokenHorizon), meta=(BlueprintSpawnableComponent))
+class UBHSquadmateAppearanceComponent final : public UActorComponent
+{
+    GENERATED_BODY()
+
+public:
+    UPROPERTY(EditInstanceOnly, Category = "Squadmate")
+    TObjectPtr<USkeletalMesh> Uniform;
+
+    UPROPERTY(EditInstanceOnly, Category = "Equipment")
+    TObjectPtr<USkeletalMesh> Rifle;
+
+    UPROPERTY(EditInstanceOnly, Category = "Equipment")
+    TObjectPtr<UStaticMesh> Optic;
+
+    UPROPERTY(EditInstanceOnly, Category = "Equipment")
+    TObjectPtr<UAnimSequence> FireMotion;
+
+    UPROPERTY(EditInstanceOnly, Category = "Equipment")
+    TObjectPtr<UAnimSequence> ReloadMotion;
+};

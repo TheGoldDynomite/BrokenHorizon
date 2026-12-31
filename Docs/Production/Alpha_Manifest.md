@@ -1,11 +1,11 @@
 # Draft alpha content and support manifest
 
-**Updated 30 December 2026. A0 remains open.** [D-025](../DECISIONS.md)
-sets the target of two players in First Light, then six sectors at 20
-developer hours a week. The [GDD](../Broken_Horizon_Alpha_GDD_v3.md)
-defines the play experience. The [four local Quixel assets](FirstLight_Fab.md)
-have a saved editor pass. The specific campaign sites, complete asset list,
-server distribution, controls and performance still need acceptance.
+**Updated 31 December 2026. A0 remains open.** [D-025 and D-027](../DECISIONS.md)
+set the two-player priority, 20-hour week and realistic guerrilla campaign.
+The [GDD](../Broken_Horizon_Alpha_GDD_v3.md) defines the first pair's route.
+The [source register](FirstLight_Fab.md) covers 30 free Fab listings for the
+saved local pass. Campaign sites, earlier asset provenance, server delivery,
+controls and performance still need acceptance.
 
 [Alpha Roadmap](Alpha_Roadmap.md) owns order and gates;
 [Alpha Progress](Alpha_Progress.md) owns current proof. Detailed source records are
@@ -87,9 +87,9 @@ the entire 1.0 roster. Resolve actual assets and provenance before including a r
 
 | ID / candidate coverage | Decision / purpose | Known owner or provenance | Dependencies | Existing technical evidence | Remaining actual-player/content acceptance |
 | --- | --- | --- | --- | --- | --- |
-| P01 Service rifle / BP_Rifle | Candidate; baseline weapon handling and readable combat. | SW_FirstLight_WeaponFire is recorded project-owned; final weapon mesh/material/LOD provenance remains to resolve. | Arms, handling animation, ammo/HUD, muzzle/impact feedback. | Inventory calls service rifle Playable; fire/dry/reload cues load in recorded runtime. | Final asset integration, aim/fire/reload/interruption feel, muzzle/impact VFX and packaged mix. |
-| P02 First-person arms | Candidate; required included-weapon presentation. | Ownership/licensing explicitly unresolved in inventory; no accepted substitute named. | Included weapon set, animation and camera interaction. | Inventory status In progress; no accepted arms proof claimed. | Resolve source/license and actual equip/aim/reload presentation across included weapons. |
-| P03 Enemy presentation | Candidate; identifiable combat and casualty state. | ABHEnemySoldier project-material silhouettes; Quinn-derived/placeholder skeletal asset remains a recorded blocker. | Selected garrisons/archetypes, uniforms, animation, LOD/collision. | Rifleman kit runtime recorded; Scout/Gunner silhouette foundations exist. | Resolve final mesh provenance, uniforms/material variants, locomotion/hit/death/custody feedback and readable silhouettes. |
+| P01 Service rifle / BP_Rifle | Candidate for both players. | EmKay M4 and Karnaval sight from the [register](FirstLight_Fab.md). Infima Games motion references remain local to the setup. | Original sockets, arms, ammunition, muzzle and impact effects. | Solo fire, interrupted reload, completion at 30/88 and two local network views checked. | Confirm the grip, optic, firing cues and audio during a full run. Check cook and final distribution. |
+| P02 First-person arms | Candidate for the assault kit. | Existing first-person geometry with a Quixel cotton finish. Earlier geometry and animation approvals remain open. | Inventory, camera and P01. | The local sleeve finish appeared on the owner in PIE. | Check the fingers, stock and reload from each view. Record the source of each legacy component. |
+| P03 Enemy and partner presentation | Candidate for visual identification and casualty feedback. | Janxo3D Skin2 on eight sentries and Skin3 on the partner. Native character meshes still drive poses and hits. | Attack A, guards, posture, collision and treatment. | Both rendering clients agreed on the 68-bone partner pose. Guest stabilization and revive passed in both PIE modes. | Check death, custody, formation support, silhouette recognition and reload visibility on a second machine. |
 | P04 Handling, movement, casualty animation | Candidate; fire/reload, traverse, treatment, stabilization and vehicle recovery. | Exact animation ownership/set unresolved by inventory rows. | P01-P03, actual input, two-ally interaction, transport entry/exit. | Handling/movement/casualty systems recorded Playable. | Dedicated-client timing, interruption/continuity, natural two-player treatment and recovery, final asset handoffs. |
 | P05 Audio | Candidate; weapon, water, radio/war and enemy feedback. | Project weapon and water cues recorded; remaining assignments/provenance require inventory resolution. | Included environments/weapons/enemies and spatial mix. | Combined VFX/audio audit records required 18/18 and optional 9/27 coverage; not fresh audit or mix acceptance. | Enemy/guard barks and optional cues, packaged mix, spatial readability and natural player review. |
 | P06 VFX | Candidate; muzzle/impact/smoke/weather/damage/extraction cues. | Authored VFX set/ownership not accepted in inventory. | Included weapons, lighting, weather and casualty/extraction states. | Shared readiness counts in P05; smoke runtime Playable. | Authored assignments, density/wind/readability, packaged effects and low-light/MP review. |

@@ -1,20 +1,20 @@
 # Broken Horizon game design for the two-player alpha
 
-**Version 3, 30 December 2026.** Pre-alpha on Unreal Engine 5.9 for Windows. This is the working design for First Light and the six-sector campaign. The [design modules](GDD_Modules/Broken_Horizon_Modular_GDD_Index.docx) retain the wider game vision.
+**Version 3.1, 31 December 2026.** First Light and the six-sector resistance campaign. Pre-alpha on Unreal Engine 5.9 for Windows. The [design modules](GDD_Modules/Broken_Horizon_Modular_GDD_Index.docx) hold the wider scope.
 
-## What two players should remember
+## A foothold at Korona
 
-One player has the last dressing. The other is down in the doorway to Security. The pair can spend smoke and attempt a rescue, or risk a replacement running back from the shelter while the survivor holds the door. They should remember that decision when they read the next order and see what equipment they have left.
+Two local fighters have taken a communications post. One is bleeding. The other has the last dressing. A truck is waiting outside, the road home is exposed, and someone still has to hold the post. Saving a partner now could leave the next patrol short of medicine.
 
-Broken Horizon is a first-person military simulation about keeping a small resistance force alive in a fictional mountain region. A rifle can win the fight at Comms. Getting both people and their support troops back to staging determines what the force can attempt tomorrow.
+Broken Horizon is a first-person guerrilla warfare simulation. The pair works for a small resistance in an occupied mountain region. Territory matters because it connects people, supplies and intelligence. The campaign should remember what a victory cost.
 
-![The view from Korona staging toward Admin in the saved First Light level.](Production/FirstLight/24-Final-Staging.png)
+![Two players approach Admin in the running First Light level. The guest sees the partner in a muted red beret.](Production/FirstLight/28-Partner.png)
 
 ### The first playable milestone
 
-Two people start at Korona, clear First Light, defend the captured compound and return together. They compare the same result, inspect their own remaining supplies and identify the next order. Repeat with the players trading responsibilities. The pair must finish with ordinary controls and no developer intervention.
+Two people start at Korona, clear First Light, defend the captured compound and return with the survivors. They compare one shared report, check their separate kits and explain their next order. Repeat with the roles reversed, using normal controls without developer help.
 
-Aim for **15–25 minutes from staging to the first report** for a new pair. Time the follow-up defense separately. This is the [First Light pacing target](GDD_Modules/GDD-06_Missions_and_First_Light.docx). A timed run with two new players is still due.
+Aim for **15–25 minutes from staging to the first report** with a new pair. Time the counterattack separately. These are [pacing targets](GDD_Modules/GDD-06_Missions_and_First_Light.docx). A timed human run is still due.
 
 ## First Light, from the shelter to Rally
 
@@ -43,7 +43,7 @@ Check the assault kit at spawn and after Continue. Each player starts with 30 ro
 
 | Situation | Decision and feedback |
 | --- | --- |
-| Crossing a lane | Fire with the left mouse button. Reload with R from cover. Use K for smoke or G for a fragmentation grenade. Call the crossing. |
+| Crossing a lane | Aim with the right mouse button, fire with the left and reload with R. Use K for smoke or G for a fragmentation grenade. Call the crossing. |
 | Hurt but mobile | H treats bleeding. J uses a medkit. Show the injury, available treatment and remaining stock without covering the sight or the route. |
 | Partner down | Face the casualty’s chest within three metres. Use F for a dressing to stop the countdown at 1 HP. Use F again for a medkit. The partner should stand at 35 HP and regain movement and aim. |
 | Replacement needed | After a second lethal hit, cover the replacement’s return from the shelter. Compare kit and objective before moving on. |
@@ -62,6 +62,29 @@ The server decides each outcome. Players share access and orders, each with thei
 **Save boundaries.** Start Solo uses BrokenHorizon_Solo. Hosted and direct-map games use BrokenHorizon_Checkpoint. Each has its own backup. Use separate test profiles.
 
 **Hosting.** Test one listen host and one guest, then two clients on a dedicated server. Compare both reports and inventories. This UE 5.9 installation lists Game and Editor targets. A packaged server still needs a build path.
+
+## Keeping the resistance alive
+
+At the map, the pair should be able to explain what the occupation controls, how reliable the last report was and what they can afford to lose. Give them a reason to leave a stronger enemy alone. Coming home with the truck, two survivors and information about the next attack can be worth more than another checkpoint.
+
+### A working example for the three-sector test
+
+Dovren needs aid. North Pass is neutral. Korona is under pressure. The pair has enough stock to make one commitment before the next shipment. One player reads the map and the last report. The other checks the vehicle, medical kit and available support. Either can argue for a different plan. Only the host commits the order.
+
+| Choice | Immediate trade | Evidence on the next turn |
+| --- | --- | --- |
+| Deliver aid | Spend 10 supply at a legal source. A route into hostile territory risks exposing the delivery. | Show the recipient, cost and change in civilian support or intelligence. Explain an interrupted convoy. |
+| Take the pass | Commit a team and transfer troops if the source can spare them. | Show who controls the road and whether a permanent garrison actually arrived. Warn if the new position is thin. |
+| Raid and leave | Choose an eligible hostile site. Exposure or casualties can make the same sabotage more costly. | Report the alarm, support, enemy response and remaining stock. A quiet success and a loud one should lead to different choices. |
+| Keep the pair alive | Abandon an exposed objective when the cost becomes too high. Bring back whoever can travel. | Account for personnel, consumed medicine and lost cargo. Offer an affordable recovery order while HQ survives. |
+
+### What already has rules
+
+The [war subsystem](../Source/BrokenHorizon/Private/BHWarSubsystem.cpp) tracks local support, intelligence, enemy pressure, garrisons and supply. In the current tuning, a clean success adds four support and removes eight pressure as a separate raid adjustment. A loud raid removes six support and adds twelve pressure. Other operation effects and limits also apply. The final report must reconcile the total.
+
+### What still needs proof
+
+Start two runs from the same test state and change one decision. After Continue, have each player name a service, route or order that changed and explain why. Record before and after values. An unexplained number or a different sentence with identical options fails the test.
 
 ## Growing from one compound to six sectors
 
@@ -107,11 +130,11 @@ A lost bridge or an empty store is a setback while the force still holds headqua
 
 ## What the player must see and hear
 
-The first view should answer three questions. Where is my partner? Where do we go? What can we use for cover? Keep the shelter warm, the yard cool and the distant ridges quieter than the silhouettes in the compound. White lane edges and numbered signs make the route readable without relying on color alone.
+At a cold mountain dawn, the pair should recognize the occupation’s wired compound and their own improvised stores. Use the tower, warm entrance lights and numbered signs to point the way. Keep distant slopes quiet enough to see a moving head. Players should recognize their partner by clothing and stance even without color.
 
-![Lane markings, a pallet and concrete barriers frame the approach to Admin.](Production/FirstLight/25-Final-Approach.png)
+![Weathered pavement, covered freight and sandbags frame the entrance to Admin.](Production/FirstLight/25-Final-Approach.png)
 
-**Current visual pass.** The [First Light setup and evidence](Production/FirstLight_Fab.md) covers four free Quixel assets, original mountain and utility meshes, a corrected berth sign and a light at the return door. The new scenery leaves existing collision in charge. Walk both sides and check that decorative cover never promises protection the player cannot use.
+**Realism standard.** Use documented scans, artist-made models and recorded or authored sound. Exclude AI-generated assets. The [30 free Fab listings](Production/FirstLight_Fab.md) supply surfaces, terrain, details, clothing, rifle and sight. Compare hand placement, sight alignment, footing and apparent cover against the actual collision. Flag any prop a player trusts that lets fire through.
 
 **Readability.** Test at 1280 × 720 with the HUD at 100% and 150%. Check that the unlock notice clears the objective list, the vehicle label leaves space for Rally and the final report line stays reachable with the wheel or Page Up and Page Down. Keep Continue visible. Repeat with the supported controller layout.
 
@@ -125,13 +148,13 @@ In the first usability session, observe when the players call out a threat, anno
 
 ## When to invite a second pair
 
-The [current evidence](PROJECT_STATE.md) includes scripted co-op runs, a saved visual pass and previews in both local hosting modes. Two people still need to complete the new presentation using their own controls. A fresh pair should be able to begin, recover from a mistake and reach the next decision using the game’s cues.
+The [current evidence](PROJECT_STATE.md) includes scripted runs, a saved visual pass and staged revives in both local hosting modes. Two people still need to complete the route with their own controls. A fresh pair should be able to begin, recover from a mistake and reach the next decision using the game’s cues.
 
 | Checkpoint | Forecast at 20 hours per week | Evidence required |
 | --- | --- | --- |
 | First playable | 29 Jan, 80 hours | Two people complete First Light and the return from defense, then swap responsibilities. |
 | First Light quality, G2 | 26 Feb, 160 hours | Prove recovery, both hosting paths, real controls, sound, legibility and measured performance in an approved build. |
-| Three sectors, G3 | 2 Apr, 260 hours | All four operations change a later choice and survive a reload. |
+| Three sectors, G3 | 2 Apr, 260 hours | All four operations change a later choice. After reload, compare support, pressure and available orders. |
 | Six sectors, G4 | 14 May, 380 hours | Check both directions of all six roads, casualties and a disrupted four-road delivery. |
 | Private alpha, G5 | 16 Jul, 560 hours | Reach victory, recovery and defeat. Pass remote tests, a two-hour session, a clean installation and a fresh pair’s run. |
 

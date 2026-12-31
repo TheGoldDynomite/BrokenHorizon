@@ -131,6 +131,14 @@ UMaterialInterface* ABHFirstLightSite::GetSurfaceMaterial(int32 Index) const
     return Materials.IsValidIndex(Index) ? Materials[Index].Get() : nullptr;
 }
 
+void ABHFirstLightSite::SetSurfaceMaterial(int32 Index, UMaterialInterface* Material)
+{
+    if (Materials.IsValidIndex(Index) && IsValid(Material))
+    {
+        Materials[Index] = Material;
+    }
+}
+
 int32 ABHFirstLightSite::BuildGeometry(const BHFirstLight::FLayout& Layout)
 {
     int32 Pieces = 0;

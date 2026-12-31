@@ -3,6 +3,41 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## First Light resistance presentation on 2026-12-31
+
+**Verified locally on UE 5.9.0 CL 61469031.** The [saved pass](Production/FirstLight_Fab.md)
+supersedes the 13-actor pass below. The level now reloads with 644 actors.
+`Content/Python/dress_first_light_fab.py` matched the 125 originals against the
+pre-pass backup and inspected 519 additions, 43 finishes, ten cover treatments,
+two signs, eight guard outfits and one player kit reference. The route validator
+passed. Keep the 30 Fab imports and the dependent map local. The original map
+remains on the public branch. [D-027](DECISIONS.md) records the source policy.
+
+`Source/BrokenHorizon/Private/BHSquadmatePresentation.cpp` and
+`BHFirstLightRifleView.cpp` fit the optional outfit, rifle and sight.
+The original weapon sockets and character collision remain authoritative.
+A solo fire, interrupted reload and completed reload ended with 30/88 and no
+active display update. Both listen and dedicated PIE runs showed two player
+bodies on each rendering world. The extra partner and rifle components were
+absent on the dedicated server. A guest using F twice in each staged test
+restored a partner to 35 HP and retained two dressings and one medkit.
+See `Saved/FirstLightFab/Review-0811/Summary.json` on the authoring machine.
+
+`Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed.
+`Saved/Logs/Codex/AutomationReport-20261231-001103/index.json` records 170
+clean and nine warning passes out of 179, with no failures or skips. The
+checkout includes earlier uncommitted campaign work. No new package ran.
+The editor reported EOS friends scope and crowd navigation warnings, a
+deferred prompt and a JumpAction log, with no console errors in the final check.
+
+**Next milestone.** [GDD v3.1](Broken_Horizon_Alpha_GDD_v3.md) and the
+[20-hour schedule](Production/Alpha_Roadmap.md) prioritize a pair playing
+First Light before regional production. Check smoke against inventory at spawn
+and after K, then Western FOB HUD spacing and agreement on the first order.
+Keep A0 and G2 open. The ultrawide host plus a second view exceeded the GPU
+budget by 237 MB. Six overlapping water volumes remain. Recheck south cover,
+both HUD scales and the entire route without staged movement.
+
 ## First Light local visual pass and two-player scope on 2026-12-30
 
 **Verified locally in UE 5.9.0 CL 61469031.** The saved

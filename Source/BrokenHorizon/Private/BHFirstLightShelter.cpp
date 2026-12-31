@@ -267,82 +267,58 @@ void ABHFirstLightShelter::BuildSite()
     };
     Panel(Steel, {161, 0, 359}, {650, 838, 18});
     Panel(Olive, {462, 0, 338}, {36, 810, 60});
-    Panel(Blue, {440, 0, 329}, {12, 465, 51});
-    Panel(Yellow, {432, 0, 303}, {14, 468, 5});
     const FRotator Front(0, 180, 0);
-    AddSign({431, 0, 324}, Front, 32, NSLOCTEXT("BrokenHorizon", "ShelterSign", "KORONA  /  STAGING"));
+    // Keep the entrance to the resistance shelter unmarked from the road.
+    AddSign({442, -188, 332}, Front, 13, NSLOCTEXT("BrokenHorizon", "ShelterSign", "KORONA  /  STAGING"),
+        FColor(157, 153, 137));
 
     // Cargo tie-downs on the intact cover beside the player's starting point.
     for (double X : {161.0, 214.0, 270.0, 332.0})
     {
         Panel(Steel, {X, -260, 91}, {9, 125, 182});
-        Panel(Yellow, {X, -195, 147}, {11, 5, 11});
+        Panel(Rust, {X, -195, 147}, {7, 4, 7});
     }
     Panel(Steel, {250, -260, 179}, {222, 126, 6});
     Panel(Steel, {250, -260, 11}, {222, 126, 20});
     Panel(Plaster, {301, -197, 132}, {27, 7, 9});
-    Panel(Yellow, {301, -197, 121}, {27, 7, 4});
     for (double Side : {-1.0, 1.0})
     {
         Panel(Steel, {300, Side * 385, 54}, {905, 20, 108});
-        Panel(Yellow, {300, Side * 374, 112}, {905, 7, 9});
         for (double X : {50.0, 249.0, 461.0, 731.0})
         {
             Panel(Steel, {X, Side * 378, 175}, {34, 37, 350});
-            Panel(Yellow, {X, Side * 378, 132}, {36, 42, 44});
-            Panel(Steel, {X, Side * 378, 132}, {37, 44, 9});
         }
         Detail.Beam(Steel, {455, Side * 364, 209}, {455, Side * 248, 320}, 21);
         Panel(Rust, {544, Side * 322, 347}, {412, 30, 22});
         Panel(Steel, {736, Side * 343, 176}, {34, 64, 352});
         const double Bay = BayCenter(Side < 0);
-        Panel(Steel, {700, Bay, 282}, {10, 136, 112});
-        Panel(Blue, {693, Bay, 274}, {8, 128, 84});
-        Panel(Yellow, {687, Bay, 232}, {5, 128, 5});
-        AddSign({684, Bay, 286}, Front, 29, Side < 0
+        Panel(Steel, {700, Bay, 269}, {9, 97, 64});
+        AddSign({694, Bay, 283}, Front, 16, Side < 0
             ? NSLOCTEXT("BrokenHorizon", "ShelterLeft", "01")
-            : NSLOCTEXT("BrokenHorizon", "ShelterRight", "02"));
-        Panel(Plaster, {742, Side * 263, 7.6}, {1475, 7, 0.6});
-        for (double X = 80; X < 1040; X += 105)
-        {
-            Panel(Yellow, {X, Side * 116, 7.7}, {64, 7, 0.6});
-        }
-        // Warning bands follow the existing cover, with a clear path on both sides.
+            : NSLOCTEXT("BrokenHorizon", "ShelterRight", "02"), FColor(155, 151, 138));
+        // Preserve both sightlines around the roadblock.
         Panel(Steel, {1399, Side * 81, 101}, {6, 18, 202});
-        Panel(Yellow, {1395, Side * 81, 147}, {8, 20, 25});
         Panel(Olive, {2900, Side * 592, 346}, {1510, 44, 23});
         Panel(Steel, {2141, Side * 390, 318}, {25, 424, 31});
         Panel(Steel, {2136, Side * 390, 206}, {21, 235, 118});
         for (double BayOffset : {-72.0, 0.0, 72.0})
         {
-            Panel(Blue, {2124, Side * 390 + BayOffset, 210}, {9, 62, 95});
+            Panel(Olive, {2124, Side * 390 + BayOffset, 210}, {9, 62, 95});
         }
         Panel(Steel, {2130, Side * 390, 65}, {26, 422, 120});
         Panel(Olive, {2130, Side * 390, 139}, {36, 425, 16});
         for (double Y : {198.0, 582.0})
         {
             Panel(Steel, {2132, Side * Y, 180}, {39, 29, 360});
-            Panel(Yellow, {2109, Side * Y, 138}, {11, 30, 24});
-        }
-        for (double X : {360.0, 845.0})
-        {
-            Panel(Steel, {X, Side * 341, 286}, {52, 85, 22});
-            Panel(Plaster, {X - 4, Side * 341, 271}, {36, 62, 10});
-            AddLamp({X - 30, Side * 282, 242}, Side < 0
-                ? FLinearColor(1, 0.64f, 0.32f) : FLinearColor(0.60f, 0.81f, 1));
         }
     }
+    AddLamp({365, -301, 246}, FLinearColor(1, 0.59f, 0.28f));
     Panel(Olive, {2890, 0, 357}, {1534, 1260, 28});
     Panel(Steel, {2120, 0, 353}, {33, 1266, 32});
     Panel(Steel, {1395, 0, 26}, {18, 182, 42});
-    Panel(Steel, {1395, 0, 105}, {12, 148, 24});
-    for (double Y = -56; Y < 70; Y += 38)
-    {
-        Detail.Box(Yellow, {1386, Y, 105}, {7, 17, 28}, false, FRotator(0, 0, 30));
-    }
-    Panel(Steel, {1395, 0, 158}, {8, 136, 60});
-    Panel(Yellow, {1389, 0, 129}, {5, 138, 5});
-    AddSign({1388, 0, 164}, Front, 30, NSLOCTEXT("BrokenHorizon", "AdminApproach", "ADMIN"));
+    Panel(Steel, {1395, 0, 153}, {8, 93, 35});
+    AddSign({1389, 0, 153}, Front, 17, NSLOCTEXT("BrokenHorizon", "AdminApproach", "ADMIN"),
+        FColor(182, 179, 164));
     // A short radio mast and bracing identify the secured administration building.
     for (double Z = 320; Z < 1000; Z += 110)
     {

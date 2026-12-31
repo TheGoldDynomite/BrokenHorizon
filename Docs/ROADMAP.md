@@ -1,6 +1,6 @@
 # First Light, the next four weeks
 
-**Current priority, 30 December 2026.** Get two people through the opening and the
+**Current priority, 31 December 2026.** Get two people through the opening and the
 return from Korona using ordinary controls. Budget 80 developer hours, including
 16 hours for fixes and retests. The [alpha GDD](Broken_Horizon_Alpha_GDD_v3.md)
 describes the experience. The [timeline](Production/outputs/01a2c9e4-a366-75c1-bb80-f716339aee5e/Broken_Horizon_Alpha_Timeline.xlsx)
@@ -22,7 +22,9 @@ which server setup can be packaged. Keep existing player saves separate.
 
 ## 2. Prove both players can share access
 
-On `L_FirstLight_Graybox`, reject an early attempt at Security. Have the guest
+On `L_FirstLight_Graybox`, compare the objective text on both screens at spawn.
+Check that the pair recognizes each other at dawn without a marker. Refuse
+an early attempt at Security without consuming access. Have the guest
 collect the red card at Admin and the host open the door. Repeat with the roles
 reversed. Both players must pass the leaf and agree on each transition once.
 Check the [saved presentation](Production/FirstLight_Fab.md) in Play mode.
@@ -30,7 +32,8 @@ Check the [saved presentation](Production/FirstLight_Fab.md) in Play mode.
 ## 3. Finish the opening under fire
 
 Fight the three Comms guards, reload, treat a partner and test replacement.
-Watch south cover for navigation stalls. Take both outside lanes on separate
+Check the sight, hand contact, bolt, magazine and return to aim after a reload
+interruption. Watch south cover for stalls. Take both outside lanes on separate
 runs. Compare the Rally reports, remaining kits and next defense order.
 Time a new pair from staging to the first report. Target 15–25 minutes.
 

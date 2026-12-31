@@ -3,6 +3,7 @@
 #include "BHCharacter.h"
 #include "BHBattlefieldConditions.h"
 #include "BHEnemySoldier.h"
+#include "BHFirstLightRifleView.h"
 #include "BHHealthComponent.h"
 #include "BHImpactEffect.h"
 #include "BHUserSettingsSubsystem.h"
@@ -850,6 +851,10 @@ void ABHRifle::SetFirstPersonPresentation(bool bFirstPerson)
             RifleSkeletalMesh->SetRelativeLocationAndRotation(FVector(0, 1, -2), FRotator(0, 82, 5));
             MuzzlePoint->SetRelativeLocationAndRotation(FVector(0, 48, 4), FRotator(0, 90, 0));
         }
+        if (IsValid(Player) && IsValid(Asset) && Asset->GetFName() == TEXT("SK_AssaultRifle"))
+        {
+            UBHFirstLightRifleView::Fit(*RifleSkeletalMesh, bFirstPerson);
+        }
     }
 }
 
@@ -1050,6 +1055,10 @@ void ABHRifle::PlayFirePresentation(
 
     PlayImpactPresentation(HitResult, bHadBlockingHit);
 
+    if (auto* View = FindComponentByClass<UBHFirstLightRifleView>())
+    {
+        View->PlayMotion(false);
+    }
     if (!PlayFirstPersonMontage(FirstPersonFireMontage))
     {
         PlayFirstPersonSequence(
@@ -1227,6 +1236,10 @@ void ABHRifle::PlayDryFirePresentation()
 
 void ABHRifle::PlayReloadPresentation(float DurationOverride)
 {
+    if (auto* View = FindComponentByClass<UBHFirstLightRifleView>())
+    {
+        View->PlayMotion(true, DurationOverride > 0.f ? DurationOverride : RifleConfig.ReloadDuration);
+    }
     if (ABHCharacter* CharacterOwner =
         Cast<ABHCharacter>(GetOwner()))
     {
@@ -1262,6 +1275,10 @@ void ABHRifle::PlayReloadPresentation(float DurationOverride)
 
 void ABHRifle::CancelReloadPresentation()
 {
+    if (auto* View = FindComponentByClass<UBHFirstLightRifleView>())
+    {
+        View->StopMotion();
+    }
     if (ABHCharacter* CharacterOwner = Cast<ABHCharacter>(GetOwner()))
     {
         if (USkeletalMeshComponent* FirstPersonArms = CharacterOwner->GetFirstPersonArmsMesh())
@@ -1283,6 +1300,10 @@ void ABHRifle::CancelReloadPresentation()
 }
 void ABHRifle::SetAimPresentation(bool bNewIsAiming)
 {
+    if (auto* View = FindComponentByClass<UBHFirstLightRifleView>())
+    {
+        View->SetAiming(bNewIsAiming);
+    }
     OnAimPresentationChanged(bNewIsAiming);
 }
 
