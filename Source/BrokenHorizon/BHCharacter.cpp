@@ -15874,7 +15874,10 @@ void ABHCharacter::ConfigureStrategicMissionPresentation()
             );
     }
 
-    if (!bRuntimeWarOperation &&
+    // The authored opening and the paid defense share a map. A pending
+    // save can already advertise Defend while the opening pawns initialize.
+    // Only the restored operation may launch waves at Korona.
+    if (!bRuntimeWarOperation && !bOpening &&
         AssignedWarPriorityType == EBHWarPriorityType::Defend)
     {
         if (!IsValid(DefenseMissionDirector))

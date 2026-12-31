@@ -350,3 +350,16 @@ still needs a medkit. One player must remain in Rally or return after aid.
 This keeps the next deployment from stranding a partner in a death or
 treatment sequence. The separate defense return still counts both players
 and surviving support at staging.
+
+## D-029 - Keep the paid order across travel and match each remote kit
+
+**Accepted 2026-12-31.** Extend D-024 to dedicated Korona defense.
+A server without a local player may select a different first controller
+when loading. The campaign owns the order and its payment. Each live
+connection owns its current personal snapshot. Require the same primary
+checkpoint, order and connection before returning that kit.
+
+An interrupted connection rejoins with starting stock. The order and cost
+still stand. A seamless restart can restore both personal kits, including
+their positions. This adds no account identifiers or save format changes.
+Rejoining with the former kit remains a separate identity decision.

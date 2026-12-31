@@ -1,5 +1,22 @@
 # Broken Horizon - Test Matrix
 
+## Korona connection ownership
+
+Run `.\Tools\Validate.ps1 -RequireTests`.
+`BrokenHorizon.Persistence.Load.DefenseKitConnection` exercises live
+ownership, changed controller or connection, closed connection, wrong
+order and ineligible primary in `BHSaveLoadAutomationTests.cpp`.
+It cannot prove the remote pawn lasts past travel. Run the
+[paired travel procedure](EDITOR_HANDOFF.md) on both network modes.
+
+Compare every server and owner snapshot before and after each restart.
+Require one cost, one applied request per restart, no legacy attackers
+and separate personal inventories on surviving connections. Test hard
+travel separately. Check that each returning remote starts fresh and
+can finish the shared order. Split a timed turn-two finish from a
+longer return that crosses the strategic tick. Record the report on
+both screens and check the next map after Continue.
+
 ## First Light perimeter
 
 `BrokenHorizon.FirstLight.Perimeter.OutsideLanes` covers all four edges

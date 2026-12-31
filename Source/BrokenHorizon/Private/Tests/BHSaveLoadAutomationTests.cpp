@@ -12,6 +12,7 @@
 #include "BHMissionData.h"
 #include "BHReplicationTestGameInstance.h"
 #include "Engine/Engine.h"
+#include "Engine/NetConnection.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "IpNetDriver.h"
@@ -22,6 +23,14 @@
 
 struct FBHSaveSubsystemTestAccess
 {
+    static void RememberKit(UBHSaveSubsystem& Save, UNetConnection* Connection, UBHSaveGame* Kit)
+    {
+        Save.SquadKits.Add(Connection, TStrongObjectPtr<UBHSaveGame>(Kit));
+        Save.bRestoreSquadKits = true;
+    }
+    static const UBHSaveGame* FindKit(const UBHSaveSubsystem& Save, const ABHCharacter& Member, FName Order)
+    { return Save.FindDefenseKit(Member, Order); }
+    static void ClearMatch(UBHSaveSubsystem& Save) { Save.bRestoreSquadKits = false; }
     static bool Prepare(UBHSaveSubsystem& Save, FGuid ID, UBHSaveGame* Data, FBHLoadProgressCompletion Completion)
     { return Save.BeginPreparedLoad(ID, Data, false, MoveTemp(Completion)); }
     static void Arrived(UBHSaveSubsystem& Save, UWorld* World) { Save.HandlePostLoadMap(World); }
@@ -201,6 +210,52 @@ struct FBHScopedSaveLoadWorld
         return Character;
     }
 };
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBHDefenseKitConnectionTest,
+    "BrokenHorizon.Persistence.Load.DefenseKitConnection",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FBHDefenseKitConnectionTest::RunTest(const FString& Parameters)
+{
+    FBHScopedSaveLoadWorld Fixture;
+    ABHCharacter* Member = Fixture.SpawnPlayer(*this);
+    APlayerController* PC = Member ? Cast<APlayerController>(Member->GetController()) : nullptr;
+    if (!TestNotNull(TEXT("Connected player"), PC)) { return false; }
+    TStrongObjectPtr<UNetConnection> Original(NewObject<USimulatedClientNetConnection>(Fixture.Driver.Get()));
+    TStrongObjectPtr<UNetConnection> Replacement(NewObject<USimulatedClientNetConnection>(Fixture.Driver.Get()));
+    const FName Order(TEXT("PaidKorona"));
+    Fixture.Data->WarCommittedOperationID = Order;
+    auto Attach = [PC](UNetConnection* Connection)
+    {
+        PC->Player = Connection;
+        PC->NetConnection = Connection;
+        Connection->PlayerController = PC;
+        Connection->SetConnectionState(USOCK_Open);
+    };
+    auto Match = [&]() { return FBHSaveSubsystemTestAccess::FindKit(*Fixture.Save, *Member, Order); };
+    Attach(Original.Get());
+    FBHSaveSubsystemTestAccess::RememberKit(*Fixture.Save, Original.Get(), Fixture.Data.Get());
+    TestTrue(TEXT("Same primary, connection and order"), Match() == Fixture.Data.Get());
+    TestNull(TEXT("Another order cannot borrow stock"),
+        FBHSaveSubsystemTestAccess::FindKit(*Fixture.Save, *Member, TEXT("OtherKorona")));
+    Original->SetConnectionState(USOCK_Closed);
+    TestNull(TEXT("Closed connections cannot recover"), Match());
+    Original->SetConnectionState(USOCK_Open);
+    Original->PlayerController = nullptr;
+    TestNull(TEXT("Mismatched owner cannot recover"), Match());
+    Attach(Replacement.Get());
+    TestNull(TEXT("Same pawn on a new connection cannot recover"), Match());
+    Replacement->PlayerController = nullptr;
+    Replacement->SetConnectionState(USOCK_Closed);
+    Attach(Original.Get());
+    FBHSaveSubsystemTestAccess::ClearMatch(*Fixture.Save);
+    TestNull(TEXT("Unmatched checkpoint cannot recover cached stock"), Match());
+    PC->Player = nullptr;
+    PC->NetConnection = nullptr;
+    Original->PlayerController = nullptr;
+    Original->SetConnectionState(USOCK_Closed);
+    return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(

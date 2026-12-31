@@ -153,7 +153,8 @@ private:
     // Only an uninterrupted server connection may reclaim its own kit.
     // These records never enter a profile or the serialized campaign.
     void RememberSquadDefense(UWorld* World, const UBHSaveGame& Saved, bool bUpdatePosition);
-    bool RestoreSquadDefense(UWorld* World, ABHCharacter& Commander);
+    bool RestoreSquadDefense(UWorld* World, ABHCharacter& Commander, FName Order);
+    const UBHSaveGame* FindDefenseKit(const ABHCharacter& Member, FName Order) const;
     TMap<TWeakObjectPtr<UNetConnection>, TStrongObjectPtr<UBHSaveGame>> SquadKits;
     TArray<uint8> SquadCheckpoint;
     bool bRestoreSquadKits = false;

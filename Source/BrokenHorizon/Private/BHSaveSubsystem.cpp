@@ -863,9 +863,17 @@ bool UBHSaveSubsystem::SaveProgress()
     return SaveProgressForCharacter(Character);
 }
 
+namespace
+{
+bool IsDefenseServer(const UWorld* World)
+{
+    return IsValid(World) && (World->GetNetMode() == NM_ListenServer || World->GetNetMode() == NM_DedicatedServer);
+}
+}
+
 void UBHSaveSubsystem::RememberSquadDefense(UWorld* World, const UBHSaveGame& Saved, bool bUpdatePosition)
 {
-    if (!IsValid(World) || World->GetNetMode() != NM_ListenServer || bSoloCampaign ||
+    if (!IsDefenseServer(World) || bSoloCampaign ||
         !Saved.bRuntimeWarOperation || Saved.bMissionComplete || Saved.bMissionFailed ||
         Saved.WarCommittedOperationID.IsNone() || !Saved.OpenWorldOperationState.bDefendingCapturedCompound ||
         Saved.AssignedWarPriorityType != EBHWarPriorityType::Defend || Saved.AssignedWarSectorID != TEXT("KoronaCrossroads"))
@@ -915,9 +923,21 @@ void UBHSaveSubsystem::RememberSquadDefense(UWorld* World, const UBHSaveGame& Sa
         *Saved.WarCommittedOperationID.ToString(), SquadKits.Num());
 }
 
-bool UBHSaveSubsystem::RestoreSquadDefense(UWorld* World, ABHCharacter& Commander)
+const UBHSaveGame* UBHSaveSubsystem::FindDefenseKit(const ABHCharacter& Member, FName Order) const
 {
-    if (!IsValid(World) || World->GetNetMode() != NM_ListenServer || !Commander.IsLocallyControlled()) { return false; }
+    if (!bRestoreSquadKits || Order.IsNone()) { return nullptr; }
+    APlayerController* PC = Cast<APlayerController>(Member.GetController());
+    UNetConnection* Connection = IsValid(PC) ? PC->GetNetConnection() : nullptr;
+    if (!IsValid(Connection) || Connection->GetConnectionState() != USOCK_Open ||
+        Connection->PlayerController != PC || PC->GetPawn() != &Member) { return nullptr; }
+    const auto* Kit = SquadKits.Find(Connection);
+    return Kit && Kit->IsValid() && (*Kit)->WarCommittedOperationID == Order ? Kit->Get() : nullptr;
+}
+
+bool UBHSaveSubsystem::RestoreSquadDefense(UWorld* World, ABHCharacter& Commander, FName Order)
+{
+    if (!IsDefenseServer(World) ||
+        (World->GetNetMode() == NM_ListenServer && !Commander.IsLocallyControlled())) { return false; }
     int32 Restored = 0;
     for (const auto& Pair : SquadKits)
     {
@@ -927,8 +947,12 @@ bool UBHSaveSubsystem::RestoreSquadDefense(UWorld* World, ABHCharacter& Commande
         if (!IsValid(PC) || PC->GetWorld() != World || PC->GetNetConnection() != Connection ||
             PC->IsLocalController()) { return false; }
         ABHCharacter* Member = Cast<ABHCharacter>(PC->GetPawn());
-        const UBHSaveGame* Kit = Pair.Value.Get();
-        if (!IsValid(Member) || Member == &Commander || !IsValid(Kit)) { return false; }
+        if (!IsValid(Member)) { return false; }
+        // A dedicated server has no local host. Its selected commander
+        // already received this connection's placement and supplies.
+        if (Member == &Commander && World->GetNetMode() == NM_DedicatedServer) { continue; }
+        const UBHSaveGame* Kit = FindDefenseKit(*Member, Order);
+        if (Member == &Commander || !IsValid(Kit)) { return false; }
 
         RestorePlayerResourceState(Kit, Member);
         if (Kit->SavedAntiVehicleRoundCount >= 0) { Member->RestoreAntiVehicleRoundCount(Kit->SavedAntiVehicleRoundCount); }
@@ -1624,8 +1648,8 @@ bool UBHSaveSubsystem::BeginPreparedLoad(const FGuid& RequestID, UBHSaveGame* Sa
     // Travel replaces the controllers. Only the same connection and the
     // exact primary campaign image can recover the in-memory equipment.
     bRestoreSquadKits = false;
-    if (!bUsedBackup && World->GetNetMode() == NM_ListenServer && !SquadKits.IsEmpty() &&
         !SquadCheckpoint.IsEmpty() && SaveData->OpenWorldOperationState.bDefendingCapturedCompound)
+    if (!bUsedBackup && IsDefenseServer(World) && !SquadKits.IsEmpty() &&
     {
         TArray<uint8> Primary;
         bRestoreSquadKits = UGameplayStatics::LoadDataFromSlot(Primary, GetActiveSaveSlotName(), SaveUserIndex) &&
@@ -1788,7 +1812,9 @@ bool UBHSaveSubsystem::StartPreparedLoad(const FGuid& RequestID)
             }
         }
 
-        if (!World->ServerTravel(TravelURL, true))
+        // Relative travel preserves the session port. Hard travel also
+        // needs the listen option when a PIE server shares the editor process.
+        if (!World->ServerTravel(TravelURL + TEXT("?listen"), false))
         {
             FinishLoadProgress(RequestID, EBHLoadProgressResult::Failed, TEXT("travel_rejected"), World);
             UE_LOG(
@@ -2882,10 +2908,19 @@ bool UBHSaveSubsystem::ApplySaveData(
 
     const bool bFreshOperation = SaveData->bFreshOperation;
 
+    // On a dedicated server the first controller can be a different person
+    // after travel. The shared record authorizes the order, never their kit.
+    const bool bDedicatedDefense = World->GetNetMode() == NM_DedicatedServer &&
+        SaveData->bRuntimeWarOperation && !SaveData->bMissionComplete && !SaveData->bMissionFailed &&
+        SaveData->AssignedWarSectorID == TEXT("KoronaCrossroads") &&
+        SaveData->AssignedWarPriorityType == EBHWarPriorityType::Defend;
+    const UBHSaveGame* PersonalKit = bDedicatedDefense
+        ? FindDefenseKit(*Character, SaveData->WarCommittedOperationID) : SaveData;
+
     if (!bFreshOperation)
     {
         Character->SetActorTransform(
-            SaveData->PlayerTransform,
+            PersonalKit ? PersonalKit->PlayerTransform : SaveData->PlayerTransform,
             false,
             nullptr,
             ETeleportType::TeleportPhysics
@@ -3007,7 +3042,7 @@ bool UBHSaveSubsystem::ApplySaveData(
         SaveData->bOperationDebriefAcknowledged
     );
 
-    RestorePlayerResourceState(SaveData, Character);
+    if (PersonalKit) { RestorePlayerResourceState(PersonalKit, Character); }
 
     const TSet<FName> CollectedKeycards(
         SaveData->CollectedKeycardPersistenceIDs
@@ -3256,11 +3291,11 @@ bool UBHSaveSubsystem::ApplySaveData(
         );
     }
 
-    if (!bFreshOperation &&
-        SaveData->SavedAntiVehicleRoundCount >= 0)
+    if (!bFreshOperation && PersonalKit &&
+        PersonalKit->SavedAntiVehicleRoundCount >= 0)
     {
         Character->RestoreAntiVehicleRoundCount(
-            SaveData->SavedAntiVehicleRoundCount
+            PersonalKit->SavedAntiVehicleRoundCount
         );
     }
 
@@ -3317,7 +3352,7 @@ bool UBHSaveSubsystem::ApplySaveData(
         }
     }
 
-    if (bRestoreSquadKits && !RestoreSquadDefense(World, *Character)) { return false; }
+    if (bRestoreSquadKits && !RestoreSquadDefense(World, *Character, SaveData->WarCommittedOperationID)) { return false; }
 
     UE_LOG(
         LogTemp,

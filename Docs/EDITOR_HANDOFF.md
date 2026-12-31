@@ -4,6 +4,35 @@ These items remain pending because C++ build and NullRHI automation cannot
 prove Blueprint assignments, binary asset wiring, rendered layout, navigation,
 interaction feel, or client/server presentation.
 
+## Retest the paid Korona defense
+
+1. Open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`. Save any
+   personal session separately. In **Play > Advanced Settings**, note
+   the current player, window and network settings. Use two players,
+   New Editor Window, 1280 × 720 and Play As Listen Server.
+2. With PIE stopped, note `net.AllowPIESeamlessTravel` in **Output Log >
+   Console** and set `net.AllowPIESeamlessTravel 1`. Start PIE. Open
+   Security together. Spend one smoke on one player and treat an injury
+   on the other. Note individual health and ammunition. Finish Rally,
+   continue on both reports and confirm Defend Korona Crossroads once.
+3. Before moving into Comms, record positions, both kits, the active
+   order and Western FOB stock. Use **Restart Checkpoint** on the host.
+   Expect the same order, one cost of 10, both players able to move
+   and look, and no attack at the shelter. Check each kit against its
+   own earlier values. Repeat on the same server and swap roles.
+4. Enter Comms, clear both waves, hold eight seconds, reopen Security
+   from the east and walk back. Leave one partner outside the shelter.
+   Check 1/2 before regrouping. Compare both reports, survivor counts,
+   remaining ammunition, next order and campaign turn. Record elapsed
+   game time. A strategic tick can occur at 180 seconds.
+5. Repeat with **Play As Client** for a dedicated PIE server. In a
+   separate run set `net.AllowPIESeamlessTravel 0` before Play. After
+   hard travel expect new remote connections and starting stock. Check
+   the same server port, shared order and cost. Use the shelter route
+   through Security to rejoin Comms if the partner starts there.
+6. End PIE. Restore the recorded network mode, player count, sizes and
+   travel setting. No Blueprint edits or asset saves are needed.
+
 ## Walk the First Light perimeter
 
 In **Play As Client** with two players on `L_FirstLight_Graybox`, wait

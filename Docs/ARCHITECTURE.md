@@ -1,5 +1,27 @@
 # Broken Horizon - Architecture
 
+## Connected Korona restarts
+
+`UBHSaveSubsystem::StartPreparedLoad` uses relative server travel with
+`?listen` so a non-seamless PIE reload binds the original port.
+`ABHGameMode::PostSeamlessTravel` lets Unreal finish each remote restart
+after the client acknowledges the new world. Spawning before that point
+put the checkpoint on a disposable pawn.
+
+`RememberSquadDefense` holds remote kits on the server for the current
+primary checkpoint. The listen host uses the campaign record. A dedicated
+server keeps a kit for each connection, including the controller selected
+to apply the shared order. `BeginPreparedLoad` disallows a backup or
+different checkpoint. `FindDefenseKit` also checks the order, open
+connection, current controller and possession. `ApplySaveData` and
+`RestoreSquadDefense` restore each matching fighter once. A new remote
+connection gets starting supplies. Player index and spawn order confer
+no claim on another person's kit.
+
+`ABHCharacter::ConfigureStrategicMissionPresentation` keeps the older
+defense director out of this opening. The open-world operation director
+owns the two waves and the support return.
+
 ## First Light recovery and Rally
 
 `ABHExtractionZone` checks the server's shared opening participants

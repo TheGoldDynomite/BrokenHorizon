@@ -92,7 +92,9 @@ void ABHGameMode::PostSeamlessTravel()
 		 ++It)
 	{
 		APlayerController* PlayerController = It->Get();
-		if (!IsValid(PlayerController) ||
+		// Unreal finishes a remote player's restart when that connection
+		// acknowledges the new world. A pawn created earlier is discarded.
+		if (!IsValid(PlayerController) || !PlayerController->HasClientLoadedCurrentWorld() ||
 			IsValid(PlayerController->GetPawn()))
 		{
 			continue;

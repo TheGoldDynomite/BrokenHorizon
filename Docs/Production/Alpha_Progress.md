@@ -1,5 +1,58 @@
 # Alpha progress
 
+## Restarting the same paid defense on 2026-12-31
+
+**Dedicated PIE, connected.** The two original connections survived
+ten consecutive checkpoint restarts with seamless travel enabled.
+The first kept 87 HP, one medkit and one smoke. The second kept
+100 HP, two medkits and no smoke. Each had 30/90 rounds, three
+dressings and two fragmentation grenades. Both kept their positions,
+input and objective. Western FOB paid 10 once, leaving 70.
+The saved Korona order was identical in all three worlds.
+
+After restart ten, scripted movement and weapon input took both players
+through two waves of two, the eight-second hold, Security and the return
+past 1/2 to 2/2. Two fighters came home with 147 rounds and at least
+70 HP. Both reports showed turn two, +97 merit for a total of 191,
++6 recovered supply and no support losses. The players had 30/74 and
+30/75 rounds. Both continued to the map with the order cleared.
+
+**Listen server, connected.** The guest committed the order. Ten
+seamless restarts preserved 100 HP, two medkits and no smoke on the
+host and 87 HP, one medkit and one smoke on the guest. The host had
+needed a replacement in the staged opening. After the last restart,
+the guest led. Both support fighters died. The team held eight seconds,
+used Security, dressed the guest's wound and went from 1/2 to 2/2 at
+staging. Both reports matched on turn two with +81 merit, total 175,
++5 recovered supply, four hostile losses and no returning support.
+Both maps cleared the paid order. The heading said “Squad returned 0”
+despite two players arriving. Separate the two counts in the report.
+See `ListenTenReturn.json`. Screen percentage for these local tests
+was 55 on the listen server and 75 on the dedicated setup.
+
+**Dedicated PIE, interrupted.** With seamless travel disabled the server
+listened again on 17777. Both remote connections changed. They had
+fresh stock, one at the saved deployment and one at the shelter.
+The second walked through Security and joined the first. There were
+no extra attackers on load. The return saved both fighters and resolved
+the same paid order once. It crossed the 180-second strategic tick and
+ended on turn three. Keep this out of the timed turn-two sample.
+The log recorded two movement buffer warnings during this run.
+
+**Listen server, interrupted.** The host committed the order and kept
+87 HP and one medkit on hard travel. The guest had spent a smoke.
+A new guest connection started at the shelter with fresh stock, opened
+Security and arrived back near the host at Comms. This check ended
+before contact. See `HardReconnectListen.json` for kit and order data.
+
+**Scope of the checks.** The opening setup used scripted positioning
+and damage to reach the restart case with different supplies. The
+post-restart defense used player input. This exercises the network
+path on one machine. Two separate human players, packet loss, cold
+relaunch and host loss still need evidence. Local captures are
+`DedicatedTenReturn.json` and `HardReconnect.json` in
+`Saved/AlphaPlan-20261231`. The earlier failures below are historical.
+
 ## The outside lanes and checkpoint travel on 2026-12-31
 
 **Listen host.** With `net.AllowPIESeamlessTravel 1`, both players

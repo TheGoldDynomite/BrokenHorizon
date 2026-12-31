@@ -3,6 +3,27 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Connected Korona checkpoints on 2026-12-31
+
+**Verified in local UE 5.9 PIE.** Both a listen host with one guest
+and a dedicated server with two clients kept distinct kits, positions,
+input and a single paid order across ten consecutive seamless restarts
+per session. The dedicated pair finished the return on turn two. With
+seamless travel disabled, both dedicated clients reconnected on port
+17777 with starting stock. The longer return ended on turn three.
+[Run details](Production/Alpha_Progress.md) separate the controlled
+setup, defense, travel settings and human checks still open.
+
+`BHGameMode.cpp` waits for the client's world acknowledgement.
+`Private/BHSaveSubsystem.cpp` matches personal kits by connection
+and keeps the server port. `BHCharacter.cpp` prevents a second
+defense director starting at the shelter. No save format change.
+
+`Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed.
+`AutomationReport-20261231-022934` contains 180 clean and six warning
+results. Next, make the silhouettes of arriving allies and attackers
+readable under the same conditions and repeat the paired route.
+
 ## First Light walking limits on 2026-12-31
 
 **Verified in UE 5.9.** The main yard now stops pawns at all four edges
@@ -18,7 +39,7 @@ had exactly four edges before and after travel. Both cover paths passed.
 
 [Restart observations](Production/Alpha_Progress.md) distinguish this
 movement repair from a dedicated load that reset both kits and spawned
-enemies beyond the west edge. The latter still needs a separate fix.
+enemies beyond the west edge. The connected restart fix above covers both.
 
 ## Rally, death and medical treatment on 2026-12-31
 
@@ -38,8 +59,8 @@ include both occupied and vacated Rally cases.
 **Separate failure in task 04.** At 10:03 UTC, restarting that defense
 checkpoint returned true, then timed out waiting for a player. The PIE
 clients kept trying port 17777. The server had unloaded its driver and
-showed zero characters. Keep the connected restart open until a fresh
-run proves the same order, both kits and both connections survive.
+showed zero characters. The retest above covers both staying connected
+and reconnecting to the original port.
 
 ## Comms cover and a turn-two return on 2026-12-31
 
