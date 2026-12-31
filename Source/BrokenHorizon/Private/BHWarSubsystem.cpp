@@ -260,6 +260,16 @@ void UBHWarSubsystem::Deinitialize()
     Super::Deinitialize();
 }
 
+bool UBHWarSubsystem::IsStrategicClockHeld() const
+{
+    // The opening mission resolves through ApplyMissionResult without a
+    // committed order. This also covers a host waiting for its first player,
+    // a pending report, and the interval before the next deployment.
+    const UWorld* World = GetWorld();
+    return !HasCommittedOperation() && IsValid(World) &&
+        World->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox"));
+}
+
 void UBHWarSubsystem::Tick(float DeltaTime)
 {
     const UWorld* World = GetWorld();
@@ -269,7 +279,8 @@ void UBHWarSubsystem::Tick(float DeltaTime)
     if (!IsValid(World) ||
         !World->IsGameWorld() ||
         World->GetAuthGameMode<ABHMainMenuGameMode>() ||
-        UGameplayStatics::IsGamePaused(World))
+        UGameplayStatics::IsGamePaused(World) ||
+        IsStrategicClockHeld())
     {
         return;
     }

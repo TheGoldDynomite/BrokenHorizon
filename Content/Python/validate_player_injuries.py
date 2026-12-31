@@ -37,7 +37,7 @@ def _read(relative_path):
         return source_file.read()
 
 
-def _require_fragments(relative_path, fragments):
+def _require_fragments(relative_path, fragments, joined_lines=()):
     source = _read(relative_path)
 
     for fragment in fragments:
@@ -45,6 +45,12 @@ def _require_fragments(relative_path, fragments):
             raise RuntimeError(
                 "%s is missing: %s" % (relative_path, fragment)
             )
+
+    if joined_lines:
+        joined = " ".join(line.strip() for line in source.splitlines())
+        for fragment in joined_lines:
+            if fragment not in joined:
+                raise RuntimeError("%s is missing: %s" % (relative_path, fragment))
 
 
 def _validate_player_component():
@@ -136,10 +142,15 @@ def _validate_source_contract():
             "ResolveHitZone(",
             "HelmetDamageScale",
             "BodyArmorDamageScale",
-            "HealthComponent->ApplyDamage(",
+            "if (bBleeding && CurrentBleedRate > 0.0f)",
             "UseFieldDressing()",
             "bArmInjured = true;",
             "bLegInjured = true;",
+        ),
+        joined_lines=(
+            "while (BleedTickAccumulator >= SafeInterval && !HealthComponent->IsDead()) "
+            "{ BleedTickAccumulator -= SafeInterval; HealthComponent->ApplyOngoingDamage( "
+            "CurrentBleedRate * SafeInterval, LastDamageCauser.Get() );",
         ),
     )
     _require_fragments(
@@ -155,6 +166,7 @@ def _validate_source_contract():
         (
             'TEXT("InjuryComponent")',
             "EKeys::H",
+            '{FieldDressingAction, TEXT("FieldDressing")}',
             "if (!InjuryComponent->UseFieldDressing())",
             "GetWeaponSpreadMultiplier() const",
             "CombatStatusWidget->SetInjuryState(",
@@ -185,10 +197,18 @@ def _validate_source_contract():
     _require_fragments(
         HUD_SOURCE,
         (
-            "BLEEDING  %.1f HP/S - PRESS H",
             "ARM WOUND - ACCURACY REDUCED",
             "LEG WOUND - MOVEMENT REDUCED",
-            "DRESSINGS: %d  [H]",
+            "DRESSINGS: %d  [%s]",
+            "GameInstance->GetSubsystem<UBHUserSettingsSubsystem>()",
+            "UserSettings->GetInputBindingPrompt(BindingID)",
+            "return Prompt.IsEmpty() ? FString(Fallback) : Prompt;",
+        ),
+        joined_lines=(
+            'FieldDressingPrompt = GetBindingPrompt( FName(TEXT("FieldDressing")), TEXT("H") );',
+            "FieldDressingCount, *FieldDressingPrompt,",
+            'TEXT("BLEEDING  %.1f HP/S - PRESS [%s]\\n%s"), '
+            "CurrentBleedRate, *FieldDressingPrompt, *InjuryStatus",
         ),
     )
 

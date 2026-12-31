@@ -1945,11 +1945,9 @@ int32 UBHWarMapWidget::NativePaint(
                 WarSubsystem->GetSecondsUntilNextWarTurn()
             )
             : 0;
-    const FString StrategicPulseText = FString::Printf(
-        TEXT("%02d:%02d"),
-        StrategicPulseSeconds / 60,
-        StrategicPulseSeconds % 60
-    );
+    const FString StrategicPulseText = IsValid(WarSubsystem) && WarSubsystem->IsStrategicClockHeld()
+        ? NSLOCTEXT("BrokenHorizon", "StrategicClockHeld", "ON HOLD").ToString()
+        : FString::Printf(TEXT("%02d:%02d"), StrategicPulseSeconds / 60, StrategicPulseSeconds % 60);
     const FBHCampaignDifficultyProfile Difficulty =
         IsValid(WarSubsystem)
             ? WarSubsystem->GetCampaignDifficulty()

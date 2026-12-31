@@ -28,7 +28,9 @@ Three checks link the current work to the design.
 | Start Solo and Continue Solo use a separate save pair. A squad can take and defend Korona, South Bridge and Eastern Depot, then transmit at North Pass and return to the shelter. | The seven-operation path exercises Attack and Defense in a solo campaign. Regional development ran ahead of A1. A connected co-op campaign, Raid and Resupply still need player acceptance. |
 | The squad can withdraw, reopen a failed report and pay for one replacement order. On restart the same soldiers, ammunition and spent supplies carry forward. Wave checks counted five, four, two and zero actual enemies at distinct checkpoints. | This is scripted, rendered Q4 evidence. The opening mission and a deployed Attack A use separate enemies and progression. |
 | Two rendered players on a dedicated server and on a player host took the card, opened the door, fought and extracted. Both received the same report, opened Strategic Command and kept their individual health and remaining kit. A separate fresh connection received the pending report. | A1 Q3 still needs two people to check actual controls, sound and feel. These runs used Unreal input events and isolated test profiles on one machine. No WAN, account identity or full inventory recovery on reconnect is implied. |
-| The UE 5.9.0 Editor override passed `Validate.ps1 -RequireTests` in `AutomationReport-20261230-152726` with 178 successes including nine with warnings. Six gameplay and UI checks passed. | The project still targets 5.8. Performance, server distribution and remote reliability remain open. The lighting map edit was not performed. |
+| On both a player host and a dedicated Editor server, one player took the card, was stabilized, revived at 35 HP and returned to the shelter after a second hit. Both players crossed Security and extracted in each run. | The test applied two controlled hits before the door. The medic used simulated Interact inputs. The mannequin and rifle stance still need an art and usability review. |
+| Both players reached 122 seconds on turn zero. North Pass stayed neutral and only the victory at Rally advanced the campaign. Strategic Command displayed **UPDATE ON HOLD**. | The GDD-02 rule covers uncommitted First Light play and selecting orders here. Active deployments still have a timed strategic simulation. Moving those updates to operation and travel milestones needs separate logistics and combat tests. |
+| The UE 5.9.0 Editor override passed `Validate.ps1 -RequireTests` in `AutomationReport-20261230-163919` with 179 successes including nine with warnings. Eleven Unreal Python checks passed, including treatment, campaign persistence, presentation and the command map. | The project still targets 5.8. Performance, server distribution and remote reliability remain open. The lighting map edit was not performed. |
 
 See [Project State](../PROJECT_STATE.md) for per-run results and
 [Active Playable Slice](ActivePlayableSlice.md) for the player steps.
@@ -71,6 +73,14 @@ Rally and after each restart. At 150% scale the vehicle label
 cleared the objective list and stayed hidden during the briefing.
 See [Project State](../PROJECT_STATE.md) for the run IDs. Visual
 acceptance, remote play and server distribution remain open.
+
+The rescue route passed in `Coop_c4bfde31d7534291a56b6b97d1bee44d`
+on an Editor server and `Coop_f15ee578a74f470988d9576a08a46150`
+on a player host. All four views produced the same report. The
+new saves and a pair made before the clock change passed both
+restart paths. The older saves kept their distinct 98.1606 and
+101.8231 seconds of strategic time. Each host kept their own gear.
+A new guest has no returning-player identity in this test.
 
 ## Earlier record on 2026-09-07
 

@@ -31,7 +31,7 @@ def _read(relative_path):
         return source_file.read()
 
 
-def _require_fragments(relative_path, fragments):
+def _require_fragments(relative_path, fragments, joined_lines=()):
     source = _read(relative_path)
 
     for fragment in fragments:
@@ -39,6 +39,12 @@ def _require_fragments(relative_path, fragments):
             raise RuntimeError(
                 "%s is missing: %s" % (relative_path, fragment)
             )
+
+    if joined_lines:
+        joined = " ".join(line.strip() for line in source.splitlines())
+        for fragment in joined_lines:
+            if fragment not in joined:
+                raise RuntimeError("%s is missing: %s" % (relative_path, fragment))
 
 
 def _validate_component_defaults():
@@ -143,6 +149,7 @@ def _validate_source_contract():
         PLAYER_SOURCE,
         (
             "EKeys::J",
+            '{MedkitAction, TEXT("Medkit")}',
             "InjuryComponent->StartMedkitTreatment()",
             "InjuryComponent->IsMedkitTreatmentActive()",
             "GetMedkitTreatmentProgress() * PI",
@@ -161,8 +168,15 @@ def _validate_source_contract():
         HUD_SOURCE,
         (
             "ARMOR  H:%d%%  V:%d%%",
-            "MEDKITS: %d [J]",
+            "MEDKITS: %d [%s]",
             "USING MEDKIT  %d%%",
+            "GameInstance->GetSubsystem<UBHUserSettingsSubsystem>()",
+            "UserSettings->GetInputBindingPrompt(BindingID)",
+            "return Prompt.IsEmpty() ? FString(Fallback) : Prompt;",
+        ),
+        joined_lines=(
+            'MedkitPrompt = GetBindingPrompt( FName(TEXT("Medkit")), TEXT("J") );',
+            "MedkitCount, *MedkitPrompt,",
         ),
     )
 

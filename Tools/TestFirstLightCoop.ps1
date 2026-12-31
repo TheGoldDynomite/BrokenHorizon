@@ -5,6 +5,7 @@ param(
     [string]$PackageRoot,
     [Parameter(ParameterSetName='Play')]
     [ValidateSet('Dedicated','Listen')][string]$Topology = 'Dedicated',
+    [Parameter(ParameterSetName='Play')][switch]$Casualty,
     [Parameter(Mandatory,ParameterSetName='Resume')]
     [ValidatePattern('^Coop_[0-9a-f]{32}$')][string]$ResumeFrom,
     [Parameter(ParameterSetName='Resume')]
@@ -39,6 +40,8 @@ if (!$game -or $Topology -eq 'Dedicated') {
 if ($resume) {
     $source = Get-Content -Raw -LiteralPath (Join-Path $logs "$ResumeFrom.json") | ConvertFrom-Json
     if ($source.run -cne $ResumeFrom -or $source.topology -ne 'Listen' -or $source.result -ne 'Passed' -or
+        ($source.PSObject.Properties['scenario'] -and $source.scenario -notin 'Route','RescueRoute') -or
+        !$source.PSObject.Properties['debriefHash'] -or !$source.PSObject.Properties['pendingReport'] -or
         $source.serverRole -ne 'A' -or !$source.roles.A.stopped -or !$source.roles.B.stopped) {
         throw 'Use a completed, passing listen run with an isolated host profile.'
     }
@@ -63,6 +66,7 @@ $processes = @{}
 $serverRole = if ($Topology -eq 'Listen') { 'A' } else { 'Host' }
 $summary = [ordered]@{
     run=$run; topology=$Topology; serverRole=$serverRole
+    scenario=$(if ($resume) { 'Recovery' } elseif ($Casualty) { 'RescueRoute' } else { 'Route' })
     runtime=$(if (!$game) { 'Editor' } elseif ($Topology -eq 'Listen') { 'Packaged' } else { 'EditorServerPackagedClients' })
     result='Failed'; roles=$roles; failure=''; cleanupErrors=@()
 }
@@ -101,12 +105,21 @@ function Start-BHCoopRole {
     )
     if ($Role -eq 'Host') {
         $arguments += @('-server', '-NullRHI', "-port=$port")
+        if ($Casualty) {
+            $arguments += @('-BHFirstLightRole=Host', '-ExecCmds=BH.TestFirstLightCasualty')
+            if ($game) {
+                $profiles = Join-Path $clientRoot 'Saved\TestUsers'
+                $arguments += "-BHFirstLightClientProfiles=$profiles"
+            }
+        }
     } else {
         # The two game views share one GPU. These overrides apply only to these processes.
         if ($Role -eq $serverRole) { $arguments += @('-BHFirstLightListen', "-port=$port") }
         $overrides = '-ini:Engine:[SystemSettings]:r.Nanite.Streaming.StreamingPoolSize=128,[SystemSettings]:r.RayTracing=0'
         if ($Role -eq 'B') { $overrides += ',[/Script/Engine.UserInterfaceSettings]:ApplicationScale=1.5' }
-        $probe = if ($resume) { 'BH.TestFirstLightRecovery' } else { 'BH.TestFirstLightCoop' }
+        $probe = if ($resume) { 'BH.TestFirstLightRecovery' }
+                 elseif ($Casualty) { 'BH.TestFirstLightCasualty' }
+                 else { 'BH.TestFirstLightCoop' }
         if ($resume -and $Checkpoint -eq 'Acknowledged') { $arguments += '-BHRecoveryAcknowledged' }
         $arguments += @('-game', '-RenderOffscreen', '-windowed', '-ForceRes', '-ResX=1280', '-ResY=720',
             $overrides, "-BHFirstLightRole=$Role", "-ExecCmds=$probe")
@@ -128,7 +141,7 @@ function Wait-BHCoopMarker {
         foreach ($key in $roles.Keys) {
             $path = $roles[$key].log
             $text = if (Test-Path -LiteralPath $path -PathType Leaf) { Get-Content -Raw -LiteralPath $path } else { '' }
-            if ($text -match 'BH_TEST_FIRST_LIGHT_(?:COOP|RECOVERY) [^\r\n]*result=failure[^\r\n]*|Fatal error:|Unhandled Exception:|Ensure condition failed:|Assertion failed:|NetworkFailure:|TravelFailure:|BH_OPERATION_RESULT_CONTINUE_BLOCKED|BH_POST_OPERATION_FREE_ROAM_CHECKPOINT_FAILED|Checkpoint save failed') {
+            if ($text -match 'BH_TEST_FIRST_LIGHT_(?:COOP|RECOVERY|CASUALTY) [^\r\n]*result=failure[^\r\n]*|Fatal error:|Unhandled Exception:|Ensure condition failed:|Assertion failed:|NetworkFailure:|TravelFailure:|BH_OPERATION_RESULT_CONTINUE_BLOCKED|BH_POST_OPERATION_FREE_ROAM_CHECKPOINT_FAILED|Checkpoint save failed') {
                 throw "Failure in $path $($Matches[0])"
             }
             if ($processes[$key].HasExited) { throw "Unexpected exit for $key. See $path" }
@@ -146,7 +159,7 @@ function Assert-BHCoopScene {
     }
 }
 
-function Test-BHCoopRoute {
+function Start-BHCoopPeers {
     Start-BHCoopRole $serverRole
     Wait-BHCoopMarker $serverRole 'BH_WAR_GAME_STATE_READY' 120
     if ($Topology -eq 'Dedicated') {
@@ -157,6 +170,11 @@ function Test-BHCoopRoute {
     }
     Start-BHCoopRole B
     Wait-BHCoopMarker B 'BH_WAR_SNAPSHOT_APPLIED' 120
+}
+
+function Test-BHCoopRoute {
+    Start-BHCoopPeers
+    if ($Casualty) { Assert-BHCoopCasualty }
     if ($Topology -eq 'Listen') {
         # Keep the original serialized result alongside the later acknowledged slot.
         Wait-BHCoopMarker A 'BH_OPERATION_RESULT_CHECKPOINT_SAVED' 230
@@ -173,8 +191,8 @@ function Test-BHCoopRoute {
         Wait-BHCoopMarker $role "BH_TEST_FIRST_LIGHT_COOP role=$role result=success\b" 270
     }
     $server = Get-Content -Raw -LiteralPath $roles[$serverRole].log
-    if ($server -match 'BH_TEST_FIRST_LIGHT_PLAYABLE_ROUTE|BH_WAR_OPERATION_COMMITTED|BH_OPERATION_RESULT_CONTINUE_BLOCKED') {
-        throw 'Expected the unmodified four-objective First Light route.'
+    if ($server -match 'BH_TEST_FIRST_LIGHT_PLAYABLE_ROUTE|BH_WAR_OPERATION_COMMITTED|BH_OPERATION_RESULT_CONTINUE_BLOCKED|War turn \d+ complete\.') {
+        throw 'Expected the four-objective First Light route without an automatic strategic turn.'
     }
     if ([regex]::Matches($server, 'BH_SHARED_KEYCARD_COLLECTED id=RedKeycard players=2\b').Count -ne 1) {
         throw 'Expected one shared pickup with two recipients.'
@@ -191,10 +209,21 @@ function Test-BHCoopRoute {
         throw 'One extraction must advance one turn and write one result checkpoint.'
     }
     $summary['sector'] = $outcomes[0].Groups[1].Value
-    $returns = [regex]::Matches($server, 'BH_FIRST_LIGHT_RETURN player=(\S+) location=')
+    # A field replacement also uses a shelter slot. Only count the two
+    # returns from extraction when checking the survivors at Command.
+    $route = $server
+    if ($Casualty) {
+        $respawn = [regex]::Match($server, 'BH_MULTIPLAYER_FIELD_RESPAWN\b')
+        if (!$respawn.Success -or $respawn.Index -le $events[0].Index -or $respawn.Index -ge $events[1].Index) {
+            throw 'Expected one field replacement between card pickup and the Security door.'
+        }
+        $route = $server.Substring($respawn.Index + $respawn.Length)
+    }
+    $returns = [regex]::Matches($route, 'BH_FIRST_LIGHT_RETURN player=(\S+) location=')
     $atHome = @($returns | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
     if ($returns.Count -ne 2 -or $atHome.Count -ne 2 -or
-        $server -match 'BH_FIRST_LIGHT_RETURN_BLOCKED|BH_PLAYER_CASUALTY state=incapacitated' -or
+        $server -match 'BH_FIRST_LIGHT_RETURN_BLOCKED' -or
+        $route -match 'BH_PLAYER_CASUALTY state=incapacitated|BH_MULTIPLAYER_FIELD_RESPAWN\b' -or
         $server.Substring($outcomes[0].Index) -match 'BH_ARMORED_THREAT_FIRE') {
         throw 'Expected both survivors to reach staging and remain safe in command.'
     }
@@ -208,6 +237,13 @@ function Test-BHCoopRoute {
         $mode = if ($role -eq $serverRole) { 'listen authority=1' } else { 'client authority=0' }
         if ($client -notmatch "BH_TEST_FIRST_LIGHT_COOP role=$role phase=network mode=$mode local=1 loopback=1 peers=1\b") {
             throw "Unexpected network role for $role in $Topology"
+        }
+        if ($Casualty) {
+            $clock = [regex]::Match($client, "BH_TEST_FIRST_LIGHT_COOP role=$role phase=clock_held elapsed=([\d.]+) interval=([\d.]+) accumulator=0\.0+ turn=0\b")
+            if (!$clock.Success -or [double]$clock.Groups[1].Value -le [double]$clock.Groups[2].Value) {
+                throw "Expected turn zero and no clock drift past the old strategic interval for $role"
+            }
+            $summary["clockHeldSeconds$role"] = [double]$clock.Groups[1].Value
         }
         if ($client -notmatch "BH_TEST_FIRST_LIGHT_COOP role=$role phase=recovery losses=3 recovered=4\.5 events=1 ledger=1 report=1\b") {
             throw "The ledger, event and report must agree on 4.5 supply for $role"
@@ -251,6 +287,58 @@ function Test-BHCoopRoute {
         }
     }
     $summary['debriefHash'] = $reportHash
+}
+
+function Assert-BHCoopCasualty {
+    $prefix = 'BH_TEST_FIRST_LIGHT_CASUALTY'
+    foreach ($role in $roles.Keys) {
+        Wait-BHCoopMarker $role "$prefix role=$role result=success detail=first_light_casualty\b" 190
+    }
+    $server = Get-Content -Raw -LiteralPath $roles[$serverRole].log
+    $sequence = [regex]::Matches($server, 'BH_PLAYER_CASUALTY state=(\w+)|BH_MULTIPLAYER_FIELD_RESPAWN\b')
+    $states = ($sequence | ForEach-Object { if ($_.Groups[1].Success) { $_.Groups[1].Value } else { 'respawn' } }) -join ','
+    if ($states -cne 'incapacitated,stabilized,revived,respawn' -or
+        $server -notmatch 'BH_PLAYER_CASUALTY state=revived reviver=\S+ health=35\.0\b' -or
+        $server -notmatch 'BH_MULTIPLAYER_FIELD_RESPAWN sector=None anchor=FirstLightShelter saved=1\b') {
+        throw "Expected one stabilization, revive at 35 HP and saved field respawn. Got $states"
+    }
+    foreach ($role in $roles.Keys) {
+        $log = Get-Content -Raw -LiteralPath $roles[$role].log
+        if ($log -notmatch "$prefix role=$role phase=respawn hp=100\.0 [^\r\n]*grounded=1\b" -or
+            $log -notmatch "$prefix role=$role phase=recovered [^\r\n]*grounded=1 objective=UnlockSecurityDoor card=1 turn=0\b" -or
+            $log -match 'BH_TEST_FIRST_LIGHT_PLAYABLE_ROUTE|BH_WAR_OPERATION_COMMITTED|BH_OPERATION_RESULT_CHECKPOINT_SAVED|Mission victory applied|No owning connection|Attempting to move a fully simulated skeletal mesh|: Error:') {
+            throw "Invalid shelter recovery, mission change or runtime error for $role"
+        }
+    }
+    $hits = [regex]::Matches($server, "$prefix role=$serverRole phase=hit index=(\d+)\b")
+    if (($hits | ForEach-Object { $_.Groups[1].Value }) -join ',' -cne '1,2') {
+        throw 'Only the server should apply two controlled hits in sequence.'
+    }
+    foreach ($role in 'A','B') {
+        $log = Get-Content -Raw -LiteralPath $roles[$role].log
+        $mode = if ($role -eq $serverRole) { 'listen authority=1' } else { 'client authority=0' }
+        if ($log -notmatch "$prefix role=$role phase=network mode=$mode\b" -or
+            $log -notmatch "$prefix role=$role phase=peer visible=1\b") {
+            throw "Wrong network role or invisible teammate for $role"
+        }
+        $views = @('Start', 'Staged', 'Revived', 'PostRecovery')
+        if ($role -eq 'B') {
+            $views += @('Down','Stabilize','Revive','Standing')
+            $aid = [regex]::Matches($log, "$prefix role=B phase=aid action=(\w+) held=[\d.]+ key=\S+ prompt=1\b")
+            if ((($aid | ForEach-Object { $_.Groups[1].Value }) -join ',') -cne 'stabilize,revive' -or
+                $log -notmatch "$prefix role=B phase=stabilized hp=1\.0 seconds=0\.0 dressings=2 medkits=2\b" -or
+                $log -notmatch "$prefix role=B phase=revived hp=35\.0 dressings=2 medkits=1\b") {
+                throw 'Expected visible prompts and one dressing and medkit spent by B via Interact.'
+            }
+        } else {
+            $views += 'Keycard'
+        }
+        foreach ($image in $views) {
+            $file = Get-Item -LiteralPath (Join-Path $roles[$role].profile "$image.png")
+            if (!$file.Length) { throw "Empty view $file" }
+        }
+    }
+    $summary['casualtyStates'] = $states
 }
 
 function Test-BHCoopRecovery {
@@ -308,7 +396,8 @@ function Test-BHCoopRecovery {
 }
 
 try {
-    if ($resume) { Test-BHCoopRecovery } else { Test-BHCoopRoute }
+    if ($resume) { Test-BHCoopRecovery }
+    else { Test-BHCoopRoute }
     $summary.result = 'Passed'
 } catch {
     $summary.failure = $_.Exception.Message

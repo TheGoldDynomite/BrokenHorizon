@@ -107,6 +107,27 @@ The widget skips an unchanged visible line and a second clear of
 an already collapsed prompt. A different action or forced hide
 causes an update on the next prompt.
 
+In network play, `ABHCharacter::ResolveInteractionTarget` checks nearby
+incapacitated team members in the game state's player list. The camera
+can miss a visible body because its bones have no query collision.
+`ServerInteract` rechecks aim, distance, line of sight and target identity.
+`TryTreatPlayerCasualty` consumes the helper's supplies on the authority.
+The bleed timer uses server time. The owner's reliable message and
+replication updates share one movement lock. Notifications use a
+separate key for each patient. A field replacement without a friendly
+sector anchor can use `BHOperationRoute::ReturnFromFirstLight` to find
+a free shelter slot without completing the mission.
+
+`Private/BHSquadmatePresentation.cpp` supplies a body and rifle
+animation for network characters whose Blueprint mesh is empty.
+The owner sees the existing arms. The other player sees a mannequin.
+When downed, its body simulates locally against static geometry. A
+horizontal pelvis constraint keeps the torso close to the aim point
+in the lower third of the authoritative capsule. Network smoothing
+and normal motion resume when the pawn stands. `ABHRifle` fits the
+supplied assault rifle to the hand and preserves the original muzzle
+offset for obstruction and sound calculations.
+
 ABHDoor owns replicated bIsOpen, bLocked, TargetOpenRotation, bBreached, and
 bBreachChargePlanted. RequiredKeycard and instance-only PersistenceID are
 content contracts. ABHDoor::Interact_Implementation is authority-only and
@@ -322,6 +343,13 @@ paused guards when the compound remains contested.
 
 Noncombat orders leave the roster at staging. `BHWarOperationRules::BuildForcePackage`
 applies the same support limits to the map preview and the director.
+
+`UBHWarSubsystem::IsStrategicClockHeld` protects First Light and
+order selection in `L_FirstLight_Graybox` when there is no committed
+operation. `Tick` skips elapsed time for the authority and clients.
+`UBHWarMapWidget` displays **UPDATE ON HOLD**. The first extraction
+uses the regular result path. The hold has no effect on the separate
+timers for bleeding, medical treatment, respawn or a deployed convoy.
 
 `UBHWarSubsystem::ApplyMissionResult` converts elapsed combat time to
 the equivalent fraction of a strategic turn. `RestoreWarState` restores

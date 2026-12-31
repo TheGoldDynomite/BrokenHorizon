@@ -126,6 +126,23 @@ cannot prove player traversal or feel.
 9. Record the map, player roles, inputs, report values, any visible or
    audio issues, and the first divergence. Stop PIE. No Blueprint wiring,
    map save or asset changes are required.
+10. On a second run of steps 5–9, keep the two players close enough
+    for a rescue during combat. When one goes down for the first time,
+    have the other face the fallen teammate's chest within three metres.
+    Confirm the timer is counting down. Use the indicated Interact key
+    (default **F**) once to stabilize. Expect one fewer dressing, 1 HP
+    and a stopped countdown. Use Interact again for a medkit. Confirm
+    35 HP, no old alert, a standing teammate with the rifle facing
+    forward, and working aim and movement. In hold mode check that
+    the prompt reflects the setting. Repeat with the players reversed.
+11. After the revived player takes another fatal hit, check that the
+    replacement can move at the shelter after about two seconds. The
+    current objective, shared card and turn should be unchanged.
+    Regroup and complete the remaining objectives. Compare reports
+    and confirm the rescue did not award an extra result. With no
+    operation committed, stay in Command beyond the old two-minute
+    interval. Look for **UPDATE ON HOLD**. Both players should still
+    see the same turn and sector ownership. Stop PIE.
 
 **PIE verification:** The four objective IDs advance exactly once in order;
 the locked door does not open without the required credential; the correct

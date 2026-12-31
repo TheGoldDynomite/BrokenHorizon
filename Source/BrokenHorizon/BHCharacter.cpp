@@ -24,6 +24,7 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerState.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
@@ -250,6 +251,9 @@ ABHCharacter::ABHCharacter()
     WeaponComponent = CreateDefaultSubobject<UBHWeaponComponent>(
         TEXT("WeaponComponent")
     );
+
+    SquadmateMesh = FSoftObjectPath(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
+    SquadmateLocomotion = FSoftObjectPath(TEXT("/Game/BrokenHorizon/Presentation/Characters/ABP_FirstLight_EnemyRifle.ABP_FirstLight_EnemyRifle_C"));
 
     OpenWorldStreamingSource =
         CreateDefaultSubobject<UWorldPartitionStreamingSourceComponent>(
@@ -6340,7 +6344,8 @@ void ABHCharacter::UpdateTransportWaypointHUD(float DeltaTime)
 
     const bool bReadingBriefing = IsValid(ObjectiveNotificationWidget) &&
         ObjectiveNotificationWidget->IsDisplayingNotificationFrom(TEXT("StrategicBriefing"));
-    if (bReadingBriefing || Cast<ABHFieldTransport>(GetAttachParentActor()) || IsReviewingIsolatedBattlefield(*this) ||
+    if (bReadingBriefing || bPlayerIncapacitated || IsFacingNearbySquadmate() ||
+        Cast<ABHFieldTransport>(GetAttachParentActor()) || IsReviewingIsolatedBattlefield(*this) ||
         ABHFirstLightShelter::IsInsideShelter(*this))
     {
         CombatStatusWidget->SetTransportWaypoint(
@@ -7381,30 +7386,16 @@ void ABHCharacter::UpdateInteractionPrompt()
         IsValid(PlayerCasualty) && PlayerCasualty != this &&
         PlayerCasualty->IsPlayerIncapacitated())
     {
-        const bool bStabilized =
-            PlayerCasualty->IsPlayerCasualtyStabilized();
-        ApplyInteractionPrompt(
-            ResolveInputPrompts(
-                bStabilized
-                    ? NSLOCTEXT(
-                        "BrokenHorizon",
-                        "RevivePlayerCasualtyPrompt",
-                        "Hold [F] to revive teammate (1 medkit)"
-                    )
-                    : FText::Format(
-                        NSLOCTEXT(
-                            "BrokenHorizon",
-                            "StabilizePlayerCasualtyPrompt",
-                            "Hold [F] to stabilize teammate "
-                            "(1 field dressing // {0}s)"
-                        ),
-                        FText::AsNumber(FMath::CeilToInt(
-                            PlayerCasualty
-                                ->GetPlayerBleedOutSecondsRemaining()
-                        ))
-                    )
-            )
-        );
+        const FText Input = IsValid(UserSettings) && UserSettings->IsHoldInteractionEnabled()
+            ? NSLOCTEXT("BrokenHorizon", "HoldForSquadAid", "Hold [F]")
+            : NSLOCTEXT("BrokenHorizon", "PressForSquadAid", "Press [F]");
+        const FText Action = PlayerCasualty->IsPlayerCasualtyStabilized()
+            ? FText::Format(NSLOCTEXT("BrokenHorizon", "ReviveTeammate",
+                "{0} to revive teammate (1 medkit)"), Input)
+            : FText::Format(NSLOCTEXT("BrokenHorizon", "StabilizeTeammate",
+                "{0} to stabilize teammate (1 field dressing // {1}s)"), Input,
+                FText::AsNumber(FMath::CeilToInt(PlayerCasualty->GetPlayerBleedOutSecondsRemaining())));
+        ApplyInteractionPrompt(ResolveInputPrompts(Action));
         return;
     }
 
@@ -8271,8 +8262,40 @@ bool ABHCharacter::ResolveInteractionTarget(
             : nullptr;
     float ResolvedDistance = ResolvedTarget ? Hit.Distance : 0.0f;
 
-    bool bUsedSphereFallback = false;
+    // Player capsules can ignore Visibility. Aid has a native handler and
+    // must also resolve on the server, where the camera does not follow pitch.
     bool bUsedProximityFallback = false;
+    const AGameStateBase* State = GetWorld()->GetGameState();
+    if (IsValid(State) && GetNetMode() != NM_Standalone && !bIsHandlingDeath &&
+        !bIsHandlingMissionComplete && !bIsTraversing && !bPlayerIncapacitated)
+    {
+        const FVector Aim = IsLocallyControlled() ? FirstPersonCamera->GetForwardVector() : GetBaseAimRotation().Vector();
+        double BestScore = TNumericLimits<double>::Max();
+        for (const APlayerState* Member : State->PlayerArray)
+        {
+            ABHCharacter* Patient = IsValid(Member) ? Cast<ABHCharacter>(Member->GetPawn()) : nullptr;
+            if (!IsValid(Patient) || Patient == this || !Patient->IsPlayerIncapacitated()) { continue; }
+            const double Range = FVector::Dist(Patient->GetActorLocation(), TraceStart);
+            // Preserve a nearer usable object. A trace aimed down at the
+            // casualty can hit the floor before reaching the capsule centre.
+            if (Range > InteractionDistance || (bLineTraceHit && Range > Hit.Distance && IsInteractable(Hit.GetActor())))
+            {
+                continue;
+            }
+            const FVector Point = Patient->GetSquadmateAimPoint();
+            const double Alignment = FVector::DotProduct(Aim, (Point - TraceStart).GetSafeNormal());
+            const double Score = Range + (1.0 - Alignment) * 400.0;
+            if (Alignment >= 0.8 && Score < BestScore && HasLineOfSight(Patient, Point))
+            {
+                ResolvedTarget = Patient;
+                ResolvedDistance = Range;
+                BestScore = Score;
+                bUsedProximityFallback = true;
+            }
+        }
+    }
+
+    bool bUsedSphereFallback = false;
     if (!IsValid(ResolvedTarget))
     {
         TArray<FHitResult> SweepHits;
@@ -13621,10 +13644,9 @@ float ABHCharacter::GetPlayerBleedOutSecondsRemaining() const
     {
         return 0.0f;
     }
-    return FMath::Max(
-        0.0f,
-        PlayerBleedOutDeadline - GetWorld()->GetTimeSeconds()
-    );
+    const AGameStateBase* State = GetWorld()->GetGameState();
+    const double Now = IsValid(State) ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
+    return FMath::Max(0.0, PlayerBleedOutDeadline - Now);
 }
 
 bool ABHCharacter::CanEnterCooperativeCasualty(
@@ -17062,6 +17084,8 @@ void ABHCharacter::EnterPostOperationFreeRoam(
 
 void ABHCharacter::OnRep_PlayerCasualtyState()
 {
+    RefreshSquadmatePose();
+    RefreshSquadmateAlert();
     if (IsLocallyControlled())
     {
         ClientSetPlayerCasualtyPresentation_Implementation(
@@ -17109,23 +17133,7 @@ void ABHCharacter::EnterPlayerIncapacitation(AActor* DamageCauser)
         false,
         FMath::Max(5.0f, PlayerBleedOutDuration)
     );
-    for (TActorIterator<ABHCharacter> It(GetWorld()); It; ++It)
-    {
-        ABHCharacter* Teammate = *It;
-        if (IsValid(Teammate) && Teammate != this &&
-            Teammate->IsPlayerControlled())
-        {
-            Teammate->ShowPriorityStatusNotification(
-                NSLOCTEXT(
-                    "BrokenHorizon",
-                    "PlayerCasualtyTeamAlert",
-                    "TEAMMATE DOWN // 45 SECOND WINDOW\n\n"
-                    "Stabilize with a field dressing, then revive with a medkit."
-                ),
-                EBHNotificationPriority::Critical
-            );
-        }
-    }
+    RefreshSquadmateAlert();
     ForceNetUpdate();
     UE_LOG(
         LogTemp,
@@ -17157,6 +17165,7 @@ void ABHCharacter::FinalizePlayerCasualtyDeath(AActor* DamageCauser)
     PlayerBleedOutDeadline = 0.0f;
     bIsHandlingDeath = false;
     ClientSetPlayerCasualtyPresentation(false, false, 0.0f);
+    RefreshSquadmateAlert();
     ForceNetUpdate();
     HandleDeath(DamageCauser);
 }
@@ -17165,6 +17174,7 @@ void ABHCharacter::TryTreatPlayerCasualty(ABHCharacter* Casualty)
 {
     if (!HasAuthority() || !IsValid(Casualty) || Casualty == this ||
         !Casualty->IsPlayerIncapacitated() || bPlayerIncapacitated ||
+        bIsHandlingDeath || bIsHandlingMissionComplete || bIsTraversing ||
         !IsValid(InjuryComponent) ||
         FVector::DistSquared(GetActorLocation(), Casualty->GetActorLocation()) >
             FMath::Square(InteractionDistance + 100.0f))
@@ -17192,10 +17202,7 @@ void ABHCharacter::TryTreatPlayerCasualty(ABHCharacter* Casualty)
         }
         Casualty->ClientSetPlayerCasualtyPresentation(true, true, 0.0f);
         Casualty->ForceNetUpdate();
-        ShowStatusNotification(NSLOCTEXT(
-            "BrokenHorizon", "PlayerCasualtyStabilizedReviver",
-            "CASUALTY STABILIZED // MEDKIT REQUIRED TO REVIVE"
-        ));
+        Casualty->RefreshSquadmateAlert();
         UE_LOG(LogTemp, Display, TEXT("BH_PLAYER_CASUALTY state=stabilized"));
         return;
     }
@@ -17229,6 +17236,7 @@ void ABHCharacter::CompletePlayerRevive(ABHCharacter* Reviver)
     GetCharacterMovement()->SetMovementMode(MOVE_Walking);
     ApplyMovementSpeed();
     ClientSetPlayerCasualtyPresentation(false, false, 0.0f);
+    RefreshSquadmateAlert();
     ShowPriorityStatusNotification(NSLOCTEXT(
         "BrokenHorizon", "PlayerCasualtyRevived",
         "REVIVED // COMBAT EFFECTIVE\n\nHealth restored to 35. Reassess injuries."
@@ -17405,6 +17413,7 @@ void ABHCharacter::HandleHealthChanged(
     float NewMaxHealth
 )
 {
+    RefreshSquadmatePose();
     if (IsValid(CombatStatusWidget))
     {
         CombatStatusWidget->SetHealth(
@@ -17590,21 +17599,25 @@ void ABHCharacter::ClientSetPlayerCasualtyPresentation_Implementation(
 {
     bPlayerIncapacitated = bIncapacitated;
     bPlayerCasualtyStabilized = bStabilized;
-    bIsHandlingDeath = bIncapacitated;
     APlayerController* PlayerController = ResolveOwningPlayerController();
+    static const FName CasualtySource(TEXT("PlayerCasualty"));
     if (bIncapacitated)
     {
-        if (IsValid(WeaponComponent))
+        bIsHandlingDeath = true;
+        if (!IsValid(PlayerController)) { return; }
+        // IgnoreMoveInput is a counter. Stabilizing, or receiving another
+        // copy of the same state, must not add a second lock.
+        if (CasualtyMoveLock.Get() == PlayerController && bPresentedStabilized == bStabilized) { return; }
+        if (CasualtyMoveLock.Get() != PlayerController)
         {
-            WeaponComponent->StopAllActions();
-        }
-        GetCharacterMovement()->DisableMovement();
-        if (IsValid(PlayerController))
-        {
-            DisableInput(nullptr);
+            if (APlayerController* Previous = CasualtyMoveLock.Get()) { Previous->SetIgnoreMoveInput(false); }
+            CasualtyMoveLock = PlayerController;
             PlayerController->SetIgnoreMoveInput(true);
-            PlayerController->SetIgnoreLookInput(false);
+            DisableInput(nullptr);
+            if (IsValid(WeaponComponent)) { WeaponComponent->StopAllActions(); }
+            GetCharacterMovement()->DisableMovement();
         }
+        bPresentedStabilized = bStabilized;
         DisplayStatusNotificationLocally(
             bStabilized
                 ? NSLOCTEXT(
@@ -17622,23 +17635,27 @@ void ABHCharacter::ClientSetPlayerCasualtyPresentation_Implementation(
                     ),
                     FText::AsNumber(FMath::CeilToInt(BleedOutSeconds))
                 ),
-            EBHNotificationPriority::Critical
+            EBHNotificationPriority::Critical,
+            UBHObjectiveNotificationWidget::ResolveDefaultAudioCue(EBHNotificationPriority::Critical),
+            CasualtySource
         );
         return;
     }
 
+    // A delayed property update after a fatal hit cannot unlock the death screen.
+    if (!CasualtyMoveLock.IsValid()) { return; }
+    CasualtyMoveLock->SetIgnoreMoveInput(false);
+    CasualtyMoveLock.Reset();
+    bPresentedStabilized = false;
+    if (IsValid(ObjectiveNotificationWidget)) { ObjectiveNotificationWidget->CancelKeyedNotification(CasualtySource); }
+    bIsHandlingDeath = false;
     if (IsValid(DeathWidget))
     {
         DeathWidget->SetVisibility(ESlateVisibility::Collapsed);
     }
     GetCharacterMovement()->SetMovementMode(MOVE_Walking);
     ApplyMovementSpeed();
-    if (IsValid(PlayerController))
-    {
-        EnableInput(nullptr);
-        PlayerController->SetIgnoreMoveInput(false);
-        PlayerController->SetIgnoreLookInput(false);
-    }
+    if (IsValid(PlayerController)) { EnableInput(nullptr); }
     if (IsValid(AmmoHUDWidget))
     {
         AmmoHUDWidget->SetVisibility(ESlateVisibility::Visible);
@@ -18185,6 +18202,9 @@ void ABHCharacter::RespawnAfterDeath()
             }
         }
 
+        // First Light's opening mission has no friendly sector anchor.
+        // Reuse the checked, unoccupied shelter slots without awarding a result.
+        const bool bAtShelter = !IsValid(RespawnAnchor) && BHOperationRoute::ReturnFromFirstLight(*this);
         if (IsValid(RespawnAnchor))
         {
             FVector RespawnLocation =
@@ -18235,13 +18255,9 @@ void ABHCharacter::RespawnAfterDeath()
                     "A replacement operator has arrived at "
                     "{0}.\nCampaign casualty recorded. {1}"
                 ),
-                IsValid(RespawnAnchor)
-                    ? RespawnAnchor->GetSectorDisplayName()
-                    : NSLOCTEXT(
-                        "BrokenHorizon",
-                        "MultiplayerRespawnFallback",
-                        "the nearest safe position"
-                    ),
+                IsValid(RespawnAnchor) ? RespawnAnchor->GetSectorDisplayName()
+                    : bAtShelter ? NSLOCTEXT("BrokenHorizon", "FirstLightRespawnShelter", "the staging shelter")
+                    : NSLOCTEXT("BrokenHorizon", "MultiplayerRespawnInPlace", "your position"),
                 bCampaignSaved
                     ? NSLOCTEXT(
                         "BrokenHorizon",
@@ -18264,9 +18280,8 @@ void ABHCharacter::RespawnAfterDeath()
                 "anchor=%s saved=%d"
             ),
             *CasualtySectorID.ToString(),
-            IsValid(RespawnAnchor)
-                ? *RespawnAnchor->GetSectorID().ToString()
-                : TEXT("None"),
+            IsValid(RespawnAnchor) ? *RespawnAnchor->GetSectorID().ToString()
+                : bAtShelter ? TEXT("FirstLightShelter") : TEXT("None"),
             bCampaignSaved ? 1 : 0
         );
         return;

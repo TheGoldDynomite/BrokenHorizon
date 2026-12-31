@@ -15,9 +15,8 @@ RIFLE_MESH = (
     "SK_AssaultRifle.SK_AssaultRifle"
 )
 FIRE_SOUND = (
-    "/Game/Weapons/GrenadeLauncher/Audio/"
-    "FirstPersonTemplateWeaponFire02."
-    "FirstPersonTemplateWeaponFire02"
+    "/Game/BrokenHorizon/Audio/"
+    "SW_FirstLight_WeaponFire.SW_FirstLight_WeaponFire"
 )
 CASING_MESH = (
     "/Game/InfimaGames/FreeFPSTemplate/Art/AssaultRifle/Meshes/"
@@ -187,14 +186,14 @@ def _validate_rifle():
     _require_equal(
         _path(cdo.get_editor_property("fire_sound")),
         FIRE_SOUND,
-        "Local placeholder fire sound",
+        "BP_Rifle First Light weapon fire sound",
     )
     _require_equal(
         _path(cdo.get_editor_property("casing_mesh")),
         CASING_MESH,
         "Rifle casing mesh",
     )
-    _log("PASS rifle mesh and single-node-safe animation fallback.")
+    _log("PASS rifle mesh, single-node-safe animation fallback, First Light fire sound, and casing mesh.")
 
 
 def main():

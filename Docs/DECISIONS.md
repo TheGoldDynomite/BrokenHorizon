@@ -267,3 +267,22 @@ Select the active scene after checkpoint placement so that only the
 current battlefield owns sky, haze and exposure. Keep survivor figures
 exclusive to a completed return. Continue using the saved roster,
 pickup IDs and existing campaign format without serializing scenery.
+
+## D-023 - Hold the First Light strategic clock between orders
+
+Implemented on 2026-12-30 for the opening and staging portion of
+[GDD-02](GDD_Modules/GDD-02_Multiplayer_and_Campaign_Loop.docx).
+A dedicated host reached a strategic interval while the squad was on
+its way to Rally. North Pass changed hands before the first extraction.
+
+In `L_FirstLight_Graybox`, hold elapsed strategic time on the host
+and clients whenever there is no committed operation. The opening
+uses its existing mission result to advance the turn. Waiting for
+a player, reading the report, reviewing orders and reloading must
+preserve any banked time. Keep the saved field for older campaigns.
+Strategic Command displays **UPDATE ON HOLD** during this period.
+
+A committed operation still runs its existing deadlines and background
+simulation. Other maps retain their previous timing. Full conversion
+of active operations and travel to milestone-driven strategic turns
+needs separate coverage of logistics, supply and reinforcement pacing.

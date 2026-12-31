@@ -56,6 +56,45 @@ health or complete the route on the server. Retain both profiles in
   Repeat the two restart checks with the same test copy. A packaged
   dedicated server needs separate evidence.
 
+## First Light teammate aid and field respawn
+
+Run `Tools/TestFirstLightCoop.ps1 -EngineRoot <engine> -Casualty` and
+repeat with `-Topology Listen`. Include `-PackageRoot <test-copy>` to
+use packaged clients. Keep the same isolated profiles and logs as the
+route test. Check `scenario=RescueRoute` in the run summary.
+
+- A must pick up the card through Interact and walk back to B. Both
+  players must see a body on the other pawn. The authority applies one
+  fatal health hit after both views have saved `Staged.png`.
+- In `Down.png` and `Stabilize.png` check the visible casualty, positive
+  countdown and dressing prompt. B aims at the animated torso and holds
+  **F** in the isolated hold mode. The settled chest must stay within
+  60 cm horizontally of the capsule before both holds. No supplies
+  should be spent before release. Expect one dressing consumed, a
+  stopped timer and 1 HP.
+- In `Revive.png` the second hold should request a medkit. Check
+  `Standing.png` and `Revived.png`. A has 35 HP, restored look and
+  movement, and unchanged supplies. B has spent one medkit. The
+  original input setting is restored when the probe finishes.
+- The next fatal hit should start the two-second field respawn.
+  Require a different grounded slot at staging, separate from the
+  medic. After network corrections A must walk at least 35 cm.
+  Check both `PostRecovery.png` views and one successful save.
+  Everyone must retain RedKeycard and UnlockSecurityDoor on turn zero.
+  No mission result or territory reward should have been issued.
+- Wait at the shelter through a full strategic interval plus two
+  seconds of server time. Both roles must log `phase=clock_held` with
+  a zero accumulator and turn zero. The isolated automation case
+  `BrokenHorizon.PersistentWar.FirstLight.StrategicClock` also checks
+  a committed order runs the clock and clearing it preserves the
+  existing balance. The server must never report an automatic turn
+  during the opening.
+- Continue with the same two players through the actual Security
+  door, combat, extraction, debrief and Command checks above. Expect
+  exactly two shelter returns after the field respawn. Count one
+  Korona result and two acknowledgements. For a listen run, use
+  the resulting ID for both restart checks below.
+
 ## First Light host restart and a new guest
 
 Use a successful `Tools/TestFirstLightCoop.ps1 -Topology Listen` run.
@@ -70,7 +109,8 @@ The regular hosted slot reflects the choices made after the report.
    to move. Check that no one receives a new card objective, active
    report or extra reward. Both open command with M.
 3. In each case check the host against its saved gear, then inspect
-   the world on both ends. The compound should have no active opening
+   the world on both ends. Preserve the stored strategic time on an
+   older save and keep zero on a fresh run. The compound should have no active opening
    or reserve guards. The red card should be in both inventories.
    Its pickup should be gone and Security should be unlocked.
 4. Require one completed attack, merit 94, one recovery event for 4.5

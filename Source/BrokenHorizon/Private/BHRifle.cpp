@@ -16,6 +16,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
 #include "EngineUtils.h"
@@ -333,6 +334,13 @@ FTransform ABHRifle::GetPresentationMuzzleTransform() const
     return GetActorTransform();
 }
 
+FTransform ABHRifle::GetGameplayMuzzleTransform() const
+{
+    return SquadmateMuzzleOffset.IsSet() && IsValid(GetOwner())
+        ? SquadmateMuzzleOffset.GetValue() * GetOwner()->GetActorTransform()
+        : GetPresentationMuzzleTransform();
+}
+
 void ABHRifle::ReportFireNoise()
 {
     UWorld* World = GetWorld();
@@ -345,7 +353,7 @@ void ABHRifle::ReportFireNoise()
     }
 
     const FVector MuzzleOrigin =
-        GetPresentationMuzzleTransform().GetLocation();
+        GetGameplayMuzzleTransform().GetLocation();
     const bool bMuzzleEnclosed = IsMuzzleEnvironmentEnclosed(
         MuzzleOrigin
     );
@@ -471,7 +479,7 @@ bool ABHRifle::PerformHitscan(
         BallisticSegmentStart = BallisticSegmentEnd;
     }
     const FVector MuzzleOrigin =
-        GetPresentationMuzzleTransform().GetLocation();
+        GetGameplayMuzzleTransform().GetLocation();
 
     if (bPlayFirePresentation)
     {
@@ -827,6 +835,21 @@ void ABHRifle::SetFirstPersonPresentation(bool bFirstPerson)
     {
         RifleSkeletalMesh->SetOnlyOwnerSee(bFirstPerson);
         RifleSkeletalMesh->SetOwnerNoSee(false);
+
+        const ABHCharacter* Player = Cast<ABHCharacter>(GetOwner());
+        const USkeletalMesh* Asset = RifleSkeletalMesh->GetSkeletalMeshAsset();
+        if (!bFirstPerson && !SquadmateMuzzleOffset.IsSet() && IsValid(Player) && Player->UsesSquadmateBody() &&
+            IsValid(Asset) && Asset->GetFName() == TEXT("SK_AssaultRifle") && IsValid(MuzzlePoint))
+        {
+            // AttachEquippedRifle calls us at the initial pawn transform, before
+            // snapping to hand_r. Keep the original server-space muzzle offset.
+            SquadmateMuzzleOffset = GetPresentationMuzzleTransform().GetRelativeTransform(Player->GetActorTransform());
+            // The supplied rifle points down +Y. Its hand grip is the origin
+            // and the barrel ends 48 cm forward, just above the grip.
+            // Align the fore-end with the support hand in the rifle stance.
+            RifleSkeletalMesh->SetRelativeLocationAndRotation(FVector(0, 1, -2), FRotator(0, 82, 5));
+            MuzzlePoint->SetRelativeLocationAndRotation(FVector(0, 48, 4), FRotator(0, 90, 0));
+        }
     }
 }
 
@@ -888,7 +911,7 @@ bool ABHRifle::IsMuzzleEnvironmentEnclosed(
     }
 
     const FTransform MuzzleTransform =
-        GetPresentationMuzzleTransform();
+        GetGameplayMuzzleTransform();
     const float CurrentTime = World->GetTimeSeconds();
     const float OwnerSpeedCentimetersPerSecond = IsValid(GetOwner())
         ? GetOwner()->GetVelocity().Size()

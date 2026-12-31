@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/EngineBaseTypes.h"
+#include "Engine/EngineTypes.h"
 #include "BHMissionData.h"
 #include "BHObjectiveNotificationWidget.h"
 #include "BHLoadoutWeight.h"
@@ -53,7 +54,9 @@ class ABHSmokeGrenade;
 class ABHEngineeringCharge;
 class ABHAntiVehicleProjectile;
 enum class EBHEngineeringChargeMode : uint8;
+class UAnimInstance;
 class UAnimSequenceBase;
+class USkeletalMesh;
 class USkeletalMeshComponent;
 class USoundBase;
 struct FHitResult;
@@ -692,6 +695,7 @@ public:
 
     UFUNCTION(BlueprintPure, Category = "Presentation")
     USkeletalMeshComponent* GetFirstPersonArmsMesh() const;
+    bool UsesSquadmateBody() const { return bUsesSquadmateBody; }
 
     void PlayFirstPersonActionAnimation(
         UAnimSequenceBase* Animation
@@ -778,6 +782,7 @@ public:
     void RestoreAntiVehicleRoundCount(int32 SavedCount);
 
 protected:
+    virtual void PostInitializeComponents() override;
     virtual void BeginPlay() override;
 
     virtual void EndPlay(
@@ -1429,6 +1434,21 @@ protected:
         Category = "Broken Horizon|Presentation"
     )
     TObjectPtr<USkeletalMeshComponent> FirstPersonArms;
+
+    // Used only for a network player whose Blueprint has no third-person body.
+    UPROPERTY(EditDefaultsOnly, Category = "Broken Horizon|Presentation|Squad")
+    TSoftObjectPtr<USkeletalMesh> SquadmateMesh;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Broken Horizon|Presentation|Squad")
+    TSoftClassPtr<UAnimInstance> SquadmateLocomotion;
+
+    bool bUsesSquadmateBody = false;
+    bool bSquadmateDown = false;
+    ENetworkSmoothingMode PreCasualtySmoothing = ENetworkSmoothingMode::Disabled;
+    void RefreshSquadmatePose();
+    void RefreshSquadmateAlert();
+    FVector GetSquadmateAimPoint() const;
+    bool IsFacingNearbySquadmate() const;
 
     UPROPERTY(
         EditDefaultsOnly,
@@ -2691,6 +2711,9 @@ protected:
 
     bool bIsHandlingDeath = false;
     bool bHasEnteredPlayerCasualtyThisLife = false;
+    // The owning client receives both the reliable update and property notifications.
+    TWeakObjectPtr<APlayerController> CasualtyMoveLock;
+    bool bPresentedStabilized = false;
     bool bMissionPresentationReady = false;
     bool bIsHandlingMissionComplete = false;
     bool bDeferringSharedExtraction = false;

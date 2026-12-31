@@ -3,6 +3,106 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## First Light teammate rescue on 2026-12-30
+
+The first co-op rescue found a downed player at 1 HP with no
+interaction prompt in `Coop_23df6eb80d1e4fe485086d55627873d2`.
+`BP_BHCharacter` had first-person arms and an empty world mesh.
+`ABHCharacter::ResolveInteractionTarget` now checks aim, range and
+visibility for downed teammates on both ends. The medic sees the
+current Interact binding and hold setting. Stabilization stops the
+server countdown. Revive clears the alert and a single movement
+lock, including when the reliable message and replication both arrive.
+
+`BHSquadmatePresentation.cpp` uses the existing mannequin and
+rifle animation for a missing network body. `ABHRifle` keeps the
+gameplay muzzle independent of the animated hand. A free ragdoll
+rolled away from the player capsule in
+`Coop_d5b783e574784110813c7f740bd8e09a`. Constraining the pelvis
+horizontally keeps the torso near the point that the server checks.
+The final bone pose can differ by machine. This is temporary art.
+
+In `Coop_351e7c317aaa4335a4d678c9cfe5a874` the second fatal hit
+returned the player to the exact spot of death. When First Light
+has no sector anchor, `ABHCharacter::RespawnAfterDeath` now asks
+`BHOperationRoute::ReturnFromFirstLight` for a free staging slot.
+The two-second replacement keeps the card and next objective on
+turn zero. No victory or debrief is issued at that point.
+
+The rescue and all four objectives passed on a player host in
+`Coop_f0f274e5527340388931638f60c0cc63`. A dedicated Editor server
+in `Coop_84aff8cb31bb4bb689ae86d9c44b9791` advanced the war at the
+120-second mark. Enemy forces took North Pass before Rally.
+The one Korona victory applied on turn two. The test rejected it.
+
+`UBHWarSubsystem::IsStrategicClockHeld` now prevents automatic turns
+in `L_FirstLight_Graybox` while there is no committed order. Both
+sides keep any strategic time banked in an older save.
+`UBHWarMapWidget` shows **UPDATE ON HOLD**. This addresses the
+opening, report and order selection. The existing background clock
+still runs on a committed operation. See [D-023](DECISIONS.md#d-023---hold-the-first-light-strategic-clock-between-orders).
+
+The isolated case `BrokenHorizon.PersistentWar.FirstLight.StrategicClock`
+passed in `AutomationReport-20261230-163110`. It checks that a wait
+past one interval does not advance the turn, a deployment starts the
+clock and clearing that order keeps time already banked.
+
+The combined `Tools/TestFirstLightCoop.ps1 -Casualty` runs passed on
+an Editor dedicated server in `Coop_c4bfde31d7534291a56b6b97d1bee44d`
+and a player host in `Coop_f15ee578a74f470988d9576a08a46150`.
+Both waited for over 122 seconds of server time before Security.
+The server and clients stayed on turn zero until the one victory.
+The medic saw the chest within 16 cm horizontally of the player
+at both holds in each run. The medic spent one dressing, then one
+medkit. The player could walk after the 35 HP revive and again
+at 100 HP after a separate fatal hit. Server respawn times were
+1.98 and 2.00 seconds. Both squads crossed Security, fought,
+reloaded and extracted. All four reports matched `BC167EE2` on
+turn one with 94 merit, three hostile losses and 4.5 recovered
+supply. Both sides acknowledged once. The command screen showed
+a neutral North Pass and **Defend Korona Crossroads**.
+
+`Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed
+under the UE 5.9.0 override. `AutomationReport-20261230-163919` in
+`Saved/Logs/Codex` recorded 170 clean passes and nine passes with the
+same warning cases as the previous report. No tests failed or were
+skipped. The clock case now includes a timed convoy. Only its own
+escort order reduced the remaining deadline from 91 to 86 seconds.
+
+Eleven Unreal Python checks passed in `Saved/AttackPlayerQA/FirstLightAid_*`.
+They covered Attack and Defense, injuries, medical armor, mission
+assignment, enemy ballistics, first-person presentation, tactical AI,
+persistent war, Strategic Command, UI and field transport.
+The presentation check initially asked for the retired template
+gunshot. The setup script, C++ rifle and Blueprint now agree on
+`SW_FirstLight_WeaponFire`. Playback quality still needs a listening test.
+The updated runner parsed in both PowerShell 7 and Windows PowerShell
+5.1 and rejected failed runs and dedicated sessions as restore sources.
+
+The new player host above supplied two checkpoints. In
+`Recovery_ac839ee173d84f238d169ac60dbebb26` both players read the
+pending report and each continued once. In
+`Recovery_315b81d3586c4aab82642aab31863493` neither saw the cleared
+report. Both hosts recovered 55.65 HP and 30/83 rounds. Both squads
+walked at staging on turn one with 94 merit and the same cleared
+compound.
+
+The pre-fix save pair from `Coop_f0f274e5527340388931638f60c0cc63`
+already held different amounts of strategic time. The pending copy
+in `Recovery_f32d7f2d029c40ec92771a895e19286e` retained 98.1606
+seconds after both players continued. The acknowledged copy in
+`Recovery_d1850ba26bda4dda9a5544962831b510` retained 101.8231
+seconds. Both hosts recovered 45.40 HP and 30/79 rounds. Each
+guest joined with fresh equipment and shared world progress.
+All four restarts used offscreen clients on one machine. The logs
+showed no cleanup errors. Restoring a returning guest's own equipment,
+checking controls and listening to cues remain open.
+
+The 150% combat capture showed overlapping Security, objective
+and injury text. Strategic Command also cut off a medical warning
+when the medic was wounded and out of medkits. Those are the next
+A1 readability checks.
+
 ## First Light guest view on 2026-12-30
 
 On a player host, the guest in `Coop_919450f0137546a5a0d0ab21b1da916d`

@@ -24,6 +24,19 @@ def _require_fragments(relative_path, fragments):
                 "%s is missing: %s" % (relative_path, fragment)
             )
 
+
+def _require_steps(relative_path, function, *steps):
+    """Check source order within a top-level C++ definition, ignoring line wraps."""
+    _, found, body = _read(relative_path).partition(function)
+    if not found:
+        raise RuntimeError("%s is missing: %s" % (relative_path, function))
+    body = " ".join(body.partition("\n}")[0].split())
+    for step in steps:
+        _, found, body = body.partition(step)
+        if not found:
+            raise RuntimeError("%s missing or out of order: %s" % (function, step))
+
+
 def _reject_fragments(relative_path, fragments):
     source = _read(relative_path)
 
@@ -97,8 +110,9 @@ def _validate_reflection():
             "found %.2f" % float(engaged_interval)
         )
 
-    if int(save_defaults.get_editor_property("schema_version")) != 37:
-        raise RuntimeError("Persistent-war save schema is not version 37.")
+    schema = int(save_defaults.get_editor_property("schema_version"))
+    if schema != 66:
+        raise RuntimeError("Persistent-war save schema expected 66 but found %d." % schema)
 
     if bool(
         save_defaults.get_editor_property(
@@ -246,7 +260,7 @@ def _validate_reflection():
             "Physical convoy target movement is disabled."
         )
 
-    _log("PASS war subsystem and schema-v37 save fields are reflected.")
+    _log("PASS war subsystem and schema-v%d save fields are reflected." % schema)
     _log(
         "PASS ambient squads deploy %.0f cm apart with %.0f cm "
         "formation spacing and a %.0f s sector cooldown."
@@ -1437,6 +1451,38 @@ def _validate_simulation():
 
 
 def _validate_source_contract():
+    war = "Source/BrokenHorizon/Private/BHWarSubsystem.cpp"
+    _require_steps(
+        war,
+        "bool UBHWarSubsystem::IsStrategicClockHeld() const",
+        "return !HasCommittedOperation() && IsValid(World) &&",
+        'World->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox"));',
+    )
+    _require_steps(
+        war,
+        "void UBHWarSubsystem::Tick(float DeltaTime)",
+        "|| IsStrategicClockHeld()) { return; }",
+        "if (World->GetNetMode() == NM_Client)",
+        "SimulationAccumulator + SafeDeltaTime",
+        "UpdateCommittedConvoyOperationDeadline(SafeDeltaTime);",
+        "SimulationAccumulator += SafeDeltaTime;",
+        "while (SimulationAccumulator >= Interval)",
+        "AdvanceWarTurn();",
+    )
+    _require_steps(
+        "Source/BrokenHorizon/Private/BHSaveSubsystem.cpp",
+        "bool UBHSaveSubsystem::PrepareLoadProgress(",
+        "if (!IsValid(World) || IsClientCampaignWorld(World)) { return false; }",
+        "LoadBestSaveGame(&bUsedBackup)",
+        "return BeginPreparedLoad(",
+    )
+    _require_steps(
+        "Source/BrokenHorizon/Private/BHAmbientWarDirector.cpp",
+        "void ABHAmbientWarDirector::UpdateSupplyConvoyOpportunity(",
+        "if (IsValid(ConvoyRoute))",
+        "ConvoyTarget->SetRouteChoices( CompatibleRoutes, ConvoyRoute, DestinationLocation );",
+        "ConvoyTarget->SetTravelDestination(",
+    )
     _require_fragments(
         "Source/BrokenHorizon/Public/BHWarTypes.h",
         (
@@ -1512,6 +1558,7 @@ def _validate_source_contract():
             "float CommittedOperationSimulationIntervalSeconds = 180.0f;",
             "float GetCurrentSimulationIntervalSeconds() const;",
             "float GetSecondsUntilNextWarTurn() const;",
+            "bool IsStrategicClockHeld() const;",
             "bool ResolvePriorityMission(bool bFriendlySucceeded);",
             "bool SetCommittedOperation(",
             "void ClearCommittedOperation();",
@@ -1790,14 +1837,18 @@ def _validate_source_contract():
             "RecruitFactionManpower();",
             "void UBHWarSubsystem::RecruitFactionManpower()",
             "BH_MANPOWER_RECRUITED",
-            "ManpowerReserve -= ReinforcedTroops;",
+            "ReinforcementsByManpower + RallyReinforcements,",
+            "Garrison += ReinforcedTroops;",
+            "ManpowerReserve -= ReinforcementsByManpower;",
+            "ReinforcementsByManpower * GarrisonSupplyCostPerUnit;",
             "CalculateCombatSupplyFactor(",
             "CalculateReinforcementAmount(",
             "VisitedIndices",
             "GetSectorEffectiveStrength(",
             "Garrison * GarrisonStrengthPerUnit",
             "MinimumOccupationGarrison",
-            "DesiredOccupationGarrison",
+            "const int32 RequiredOccupationGarrison =",
+            "RequiredOccupationGarrison -",
             "OccupationGarrison",
             "SupplySource.FriendlyGarrison",
             "EnemySource.EnemyGarrison",
@@ -1865,14 +1916,15 @@ def _validate_source_contract():
             "BH_CAMPAIGN_BOOTSTRAP_SKIPPED_CLIENT",
             "BH_CAMPAIGN_SAVE_REJECTED_CLIENT",
             "BH_PLAYER_RESOURCE_SAVE_REJECTED_CLIENT",
-            "BH_CAMPAIGN_LOAD_REJECTED_CLIENT",
+            "return PrepareLoadProgress(RequestID, FBHLoadProgressCompletion()) && StartPreparedLoad(RequestID);",
             "BH_CHECKPOINT_RELOAD_REJECTED_CLIENT",
         ),
     )
     _require_fragments(
         "Source/BrokenHorizon/Public/BHSaveGame.h",
         (
-            "CurrentSchemaVersion = 37;",
+            "CurrentSchemaVersion = 66;",
+            "int32 SchemaVersion = BHSave::CurrentSchemaVersion;",
             "FName CargoDestinationSectorID = NAME_None;",
             "bool bCampaignEpilogueAcknowledged = false;",
             "bool bOperationDebriefAcknowledged = false;",
@@ -2015,7 +2067,10 @@ def _validate_source_contract():
             "SavedState.ObjectiveSecureProgress",
             "SavedState.DefenseBreachProgress",
             "SavedState.EnemyRoutedCount",
-            "SpawnFriendlySupport(LivingAllyCount);",
+            "const int32 RestoreCount = SavedState.DeployedSupportCount >= 0",
+            "FMath::Min3(SavedState.DeployedSupportCount, EffectiveFriendlySupportCount, StagedSupport.Num())",
+            ": LivingAllyCount;",
+            "SpawnFriendlySupport(RestoreCount);",
             "SpawnEnemies(LivingEnemyCount);",
             "FriendlyController->SetFollowTarget(",
             "CalculateFriendlyFormationOffset(Index)",
@@ -2085,7 +2140,9 @@ def _validate_source_contract():
     _require_fragments(
         "Source/BrokenHorizon/Private/BHRaidSabotageTarget.cpp",
         (
-            "Plant Demolition Charges",
+            "Press [F] to PLANT DEMOLITION CHARGES",
+            "Demolition Charges Armed",
+            "return BuildInteractionText(bSabotaged);",
             "BH_RAID_TARGET_SABOTAGED",
             "HandleRaidTargetSabotaged(this)",
             "SetActorEnableCollision(false)",
@@ -2163,12 +2220,21 @@ def _validate_source_contract():
             "ServerInteract(TargetActor);",
         ),
     )
-    _reject_fragments(
-        "Source/BrokenHorizon/BHCharacter.cpp",
-        (
-            "SaveSubsystem->SaveProgressForCharacter(this);",
-        ),
+    # Keep generic checkpoints on the shared save path. A recovered site order
+    # alone needs the redeployed player's new insertion written explicitly.
+    character = "Source/BrokenHorizon/BHCharacter.cpp"
+    recovery_save = "SaveSubsystem->SaveProgressForCharacter(this);"
+    _require_steps(
+        character,
+        "void ABHCharacter::RespawnAfterDeath()",
+        "OpenWorldOperationDirector->IsOperationActivated()",
+        "const bool bRedeployed = ApplyRapidOperationRedeployment(!bContinueSiteOrder);",
+        "if (bRedeployed && bContinueSiteOrder)",
+        "const bool bSaved = IsValid(SaveSubsystem) && " + recovery_save,
+        "BH_OPERATION_RECOVERY_CHECKPOINT",
     )
+    if "".join(_read(character).split()).count(recovery_save) != 1:
+        raise RuntimeError("Unexpected character-specific checkpoint outside site recovery.")
     _require_fragments(
         "Source/BrokenHorizon/BHCharacter.h",
         (
@@ -2337,6 +2403,8 @@ def _validate_source_contract():
             "WarSubsystem->InterdictSupplyConvoy(ConvoyID)",
             "SaveSubsystem->SaveProgress()",
             "MoveAlongRoute(DeltaSeconds);",
+            "void ABHSupplyConvoyTarget::SetRouteChoices(",
+            "SetTravelRoute(InitiallySelectedRoute, NewTravelDestination);",
             "BH_CONVOY_ROUTE_ASSIGNED",
             "TravelRoute->GetWorldLocationAtDistance(",
             "TravelRoute->GetWorldDirectionAtDistance(",
@@ -2415,8 +2483,10 @@ def _validate_source_contract():
         "Source/BrokenHorizon/Private/BHCombatStatusWidget.cpp",
         (
             "int32 DrawConvoyWaypoint(",
-            "FRIENDLY CONVOY // %.0f SUPPLY //",
-            "HOSTILE CONVOY // %.0f SUPPLY //",
+            "FRIENDLY CONVOY // %s%s // %.0f SUPPLY //",
+            "HOSTILE CONVOY // %s // %.0f SUPPLY //",
+            "VariationLabel,",
+            "*DeadlineLabel,",
             "%d%% INTEGRITY // %s // DEFEND",
             "%d%% INTEGRITY // %s // INTERDICT",
             "ConvoyWaypointOwner",
@@ -2554,18 +2624,26 @@ def _validate_source_contract():
             "OnGarrisonRedeployRequested.Broadcast(",
             "GetIncomingGarrisonTransferCount(",
             "GetSectorMilitiaMobilizationCount(",
-            '" // [R] RALLY %s +%d MILITIA (%.0f SUPPLY)"',
-            '" // [T] MOVE %d FROM %s "',
-            '"INTEL %.0f%% // HOSTILES UNKNOWN // RECON "',
+            '"[R] RALLY %s +%d MILITIA (%.0f SUPPLY)"',
+            "[T] MOVE %d FROM %s ",
+            "if (IntelConfidence < 45.0f)",
+            '"INTEL {0}% // HOSTILES UNKNOWN // RECON ADVISED // {1}"',
             "GetSectorEnemyAdaptationSummary(",
-            '" // COUNTER +%d"',
-            'bConfirmedIntel ? TEXT("CONFIRMED") : TEXT("ESTIMATED")',
+            "Preview.EnemyPatternPreparationLevel > 0",
+            '" // COUNTER +{0}"',
+            "const bool bConfirmedIntel = IntelConfidence >= 80.0f;",
+            "const FText IntelLabel = bConfirmedIntel",
+            '? NSLOCTEXT("BrokenHorizon", "WarMapIntelConfirmed", "CONFIRMED")',
+            ': NSLOCTEXT("BrokenHorizon", "WarMapIntelEstimated", "ESTIMATED")',
             "Key == EKeys::H",
             "OnCivilianAidRequested.Broadcast(",
-            '" // [H] AID NETWORK"',
+            "WarSubsystem->CanDeliverCivilianAid(",
+            "[H] AID NETWORK",
             "EBHWarPriorityType::Raid",
-            '"[A/D] SELECT OPERATION // "',
-            '? TEXT("RAID")',
+            "[A/D] SELECT OPERATION",
+            "[ENTER] DEPLOY",
+            "[M / ESC] RETURN",
+            'case EBHWarPriorityType::Raid: return NSLOCTEXT("BrokenHorizon", "MapOpRaid", "RAID");',
         ),
     )
     _require_fragments(
@@ -2604,7 +2682,7 @@ def _validate_source_contract():
             "ConvoyRouteConnectionTolerance",
             "bSourceConnected",
             "bDestinationConnected",
-            "SetTravelRoute(",
+            "ConvoyTarget->SetRouteChoices(",
             "ConvoyTarget->SetTravelDestination(",
             "PresentedSupplyConvoyIDs.Add(",
             "SpawnSupplyConvoyEscorts(",
@@ -2796,7 +2874,8 @@ def _validate_source_contract():
             "WeaponComponent->AddReserveAmmo(AmmoRequest)",
             "InjuryComponent->AddMedicalSupplies(",
             "InjuryComponent->RepairArmor(",
-            "SaveSubsystem->SaveProgress()",
+            "const bool bCheckpointSaved =",
+            "SaveSubsystem->SaveProgressForCharacter(Character);",
             '"CHECKPOINT UPDATED\\n\\n"',
             '"[F] Resupply / Vehicle Support // [C] Recruit Fireteam"',
             '"SECTOR RESUPPLY COMPLETE\\n\\n"',
@@ -2843,7 +2922,9 @@ def _validate_source_contract():
             "WarSubsystem->GetPriorityType();",
             "WarSubsystem->ResolvePriorityMission(true)",
             "OpenWorldOperationDirector->RestoreOperationState(",
-            "StartOpenWorldOperationDirector(true);",
+            "if (!bSavedMissionComplete && !bSavedMissionFailed)",
+            "StartOpenWorldOperationDirector(SavedOpenWorldOperationState.bHasSnapshot);",
+            "if (!bOperationRestored)",
             '"WarMissionCompleteMessage"',
             '"WarMissionFailedMessage"',
             "WarSubsystem->ApplyMissionResult(",

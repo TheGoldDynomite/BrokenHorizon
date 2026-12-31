@@ -1005,6 +1005,9 @@ public:
     )
     float GetSecondsUntilNextWarTurn() const;
 
+    // First Light and order selection must not spend a turn while the squad waits.
+    bool IsStrategicClockHeld() const;
+
     bool RestoreWarState(
         const TArray<FBHWarSectorState>& SavedSectorStates,
         const TArray<FBHWarSupplyConvoyState>&

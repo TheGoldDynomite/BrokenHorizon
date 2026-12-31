@@ -497,6 +497,9 @@ protected:
     void OnAimPresentationChanged(bool bNewIsAiming);
 
 private:
+    // The server's shot and noise checks must not depend on a rendered hand animation.
+    TOptional<FTransform> SquadmateMuzzleOffset;
+    FTransform GetGameplayMuzzleTransform() const;
     void PlayFirePresentation(
         const FHitResult& HitResult,
         bool bHadBlockingHit

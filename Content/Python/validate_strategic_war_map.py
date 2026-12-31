@@ -51,6 +51,13 @@ def _validate_reflection():
 
 def _validate_source_contract():
     _require_fragments(
+        "Source/BrokenHorizon/Private/BHWarSubsystem.cpp",
+        (
+            "float UBHWarSubsystem::GetPriorityOperationSupplyCost() const",
+            "return GetOperationSupplyCost(PrioritySectorID, PriorityType);",
+        ),
+    )
+    _require_fragments(
         "Source/BrokenHorizon/Public/BHWarMapWidget.h",
         (
             "void InitializeWarMap(UBHWarSubsystem* InWarSubsystem);",
@@ -109,8 +116,13 @@ def _validate_source_contract():
             "FriendlyLogisticsHubCount",
             "FriendlySupplyStockpile",
             '"LOGISTICS %d/%d // CUT OFF %d // HUBS %d "',
-            '"NEXT UPDATE %s // %s TEMPO"',
             "WarSubsystem->GetSecondsUntilNextWarTurn()",
+            "const FString StrategicPulseText = IsValid(WarSubsystem) && WarSubsystem->IsStrategicClockHeld()",
+            '? NSLOCTEXT("BrokenHorizon", "StrategicClockHeld", "ON HOLD").ToString()',
+            ': FString::Printf(TEXT("%02d:%02d"), StrategicPulseSeconds / 60, StrategicPulseSeconds % 60)',
+            "UPDATE {3} // {4} // MERIT {5}",
+            "NEXT UPDATE {4} // {5} TEMPO",
+            "FText::FromString(StrategicPulseText)",
             "WarSubsystem->OnWarStateChanged.AddDynamic(",
             "WarSubsystem->GetSectorSupplyChangePerTurn(",
             "GetSectorIsolationAttritionPerTurn(",
@@ -118,7 +130,7 @@ def _validate_source_contract():
             "GetSectorReinforcementPerTurn(",
             "WarSubsystem->IsLogisticsHubSector(",
             "IsSectorConnectedToFactionLogistics(",
-            "WarSubsystem->GetPriorityOperationSupplyCost()",
+            "WarSubsystem->GetOperationSupplyCost(",
             "WarSubsystem->GetOperationSupplySource(",
             "GetOperationSupplyRoute(",
             "const TArray<FName> SupplyRoute =",
@@ -135,6 +147,9 @@ def _validate_source_contract():
             'TEXT("LOGISTICS HUB")',
             "WarSubsystem->CanFundOperation(",
             "RefreshOperationChoices();",
+            "Key == EKeys::A ||",
+            "Key == EKeys::D ||",
+            "Key == EKeys::Enter ||",
             "SelectOperationOffset(-1);",
             "SelectOperationOffset(1);",
             "TryDeploySelectedOperation();",
@@ -146,15 +161,31 @@ def _validate_source_contract():
             "OnWithdrawRequested.Broadcast();",
             '"[BACKSPACE] CONFIRM WITHDRAWAL // "',
             '"[BACKSPACE] WITHDRAW OPERATION     "',
-            '"[A/D] SELECT OPERATION // "',
-            '"[ENTER] DEPLOY %s AT %s "',
-            '"// STAGING %s // ROUTE %d HOPS"',
+            'FooterText = NSLOCTEXT("BrokenHorizon", "MapDeploymentKeys",',
+            "[A/D] SELECT OPERATION",
+            "[ENTER] DEPLOY",
+            "[M / ESC] RETURN",
+            'UserSettings->GetInputBindingPrompt(FName(TEXT("WarMap")))',
+            'UserSettings->GetInputBindingPrompt(FName(TEXT("Pause")))',
+            "FooterText.ReplaceInline(",
+            "DeploymentTitle = FText::Format(",
+            "OperationName(SelectedOperationType),",
+            "WarSubsystem->GetSectorState(SelectedSectorID).DisplayName.ToUpper()",
+            "DeploymentSupply = FText::Format(",
+            "STAGING {2}",
+            "{3} {3}|plural(one=HOP,other=HOPS)",
+            "FMath::RoundToInt(OperationCost), Source.DisplayName.ToUpper()",
+            "FMath::Max(0, SupplyRoute.Num() - 1)",
+            "DeploymentTitle, HeaderFont",
+            "DeploymentSupply, SmallFont",
+            "FooterText, SmallFont",
+            "DeploymentActions, SmallFont",
             "BHWarOperationRules::BuildForcePackage(",
             "BuildDeploymentForcePreviewText(",
-            '"%s // HOSTILES %dx%d // SUPPORT %d // GARRISON %d"',
-            '"%s // HOSTILES %d + %dx%d // SUPPORT %d // GARRISON %d"',
+            '"{0} // HOSTILES {1}x{2} // SUPPORT {3} // GARRISON {4}{5}"',
+            '"{0} // HOSTILES {1} + {2}x{3} // SUPPORT {4} // GARRISON {5}{6}"',
             "BuildDeploymentReadinessText(",
-            '"OCC %d/%d // REAR GAR %d%s"',
+            "OCC {3}/{4} // REAR GAR {5}{6}",
             '" // OCCUPATION SHORTFALL"',
             '" // REAR EXPOSED"',
             "HasDeploymentManpowerRisk(",
@@ -184,14 +215,19 @@ def _validate_source_contract():
             "GetEstimatedRangeKilometers()",
             "GetEstimatedTravelMinutes(",
             "BHWarOperationRules::GetMobilizationSectorID(",
-            "WarSubsystem->MobilizeSectorMilitia(SectorID)",
-            '" // [R] RALLY %s +%d MILITIA (%.0f SUPPLY)"',
+            "Key == EKeys::R &&",
+            "OnMilitiaRequested.Broadcast(SectorID);",
+            '"[R] RALLY %s +%d MILITIA (%.0f SUPPLY)"',
             '? TEXT("LOCAL")',
             ': TEXT("STAGING"),',
             "Key == EKeys::T",
-            "WarSubsystem->RedeploySectorGarrison(",
-            '"RESERVES EN ROUTE // %s > %s // %d TROOPS "',
-            '" // [T] MOVE %d FROM %s "',
+            "OnGarrisonRedeployRequested.Broadcast(",
+            '"REDEPLOYMENT REQUEST SENT // AWAITING COMMAND"',
+            "RedeploymentCount,",
+            "*RedeploymentSourceName,",
+            "RedeploymentCost,",
+            "RedeploymentTurns",
+            "[T] MOVE %d FROM %s ",
             '"(%.0f SUP // %dT)"',
             "GetSectorGarrisonRedeploymentTurns(",
             "GetIncomingGarrisonTransferCount(",
@@ -234,6 +270,11 @@ def _validate_source_contract():
             "WarMapWidget->OnCloseRequested.AddDynamic(",
             "WarMapWidget->OnWithdrawRequested.AddDynamic(",
             "WarMapWidget->OnWithdrawRequested.RemoveDynamic(",
+            "WarMapWidget->OnMilitiaRequested.AddDynamic(",
+            "WarMapWidget->OnGarrisonRedeployRequested.AddDynamic(",
+            "WarSubsystem->MobilizeSectorMilitia(SectorID)",
+            "WarSubsystem->RedeploySectorGarrison(",
+            '"RESERVES DISPATCHED\\n\\n"',
             "SaveSubsystem->DeployOperation(",
             "PlayerController->SetIgnoreMoveInput(true);",
             "WarMapWidget->SetKeyboardFocus();",
@@ -251,6 +292,12 @@ def _validate_source_contract():
         ),
     )
 
+    widget = _read("Source/BrokenHorizon/Private/BHWarMapWidget.cpp")
+    for layout in ("WarMapCampaignHeaderWide", "WarMapCampaignHeaderCompact"):
+        header = widget.partition('"' + layout + '"')[2].partition(").ToString()")[0]
+        if "FText::FromString(StrategicPulseText)" not in header:
+            raise RuntimeError("%s does not display the strategic clock." % layout)
+
     _log("PASS M opens the map and M/Escape close it.")
     _log("PASS map locks field controls and takes keyboard focus.")
     _log(
@@ -262,6 +309,7 @@ def _validate_source_contract():
     _log("PASS isolated sectors are marked CUT OFF.")
     _log("PASS isolated low-supply sectors report force attrition.")
     _log("PASS command header summarizes the friendly logistics network.")
+    _log("PASS the next update displays ON HOLD or the running strategic countdown.")
     _log("PASS route colors distinguish logistics and frontline states.")
     _log("PASS in-transit supply convoys are summarized and highlighted.")
     _log("PASS sector cards report inbound and outbound convoy cargo.")

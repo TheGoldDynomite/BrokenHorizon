@@ -22,6 +22,16 @@
   network roles, recovery amounts, shared results and return to shelter.
   `Saved/Logs/Codex/Coop_*.json` records process arguments and profile
   paths for the screenshots.
+- Add `-Casualty` to start the First Light medical check. For example,
+  run `Tools/TestFirstLightCoop.ps1 -Topology Listen -Casualty` and
+  repeat with `-Topology Dedicated`. The server applies two controlled
+  hits to A. B must aim, read the treatment prompts and use Interact.
+  After the respawn both wait until server time passes the default
+  two-minute strategic interval. They must still be on turn zero.
+  They continue through Security to extraction and Command.
+  A passing listen run with
+  `scenario=RescueRoute` or `scenario=Route` supplies both checkpoints
+  for `-ResumeFrom`.
 - Add `-PackageRoot <test-copy>` to run both views from a local Win64
   Development build. Use a disposable copy of the folder containing
   `BrokenHorizon.exe` and `BrokenHorizon/Binaries/Win64`. Test profiles,
