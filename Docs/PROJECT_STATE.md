@@ -3,6 +3,22 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## First Light contact warnings on 2026-12-31
+
+**Verified in UE 5.9 PIE.** The armor warning used to sit under the
+boarding prompt at 150% scale. A separate row below the vitals now
+carries its range and bearing. A grenade adds a countdown above it.
+[Two player views](Production/Alpha_Progress.md#reading-the-landing)
+show both rows with the boarding prompt and weapon panel. One machine
+ran each pair. The ultrawide run also showed a video memory warning.
+
+`Tools/BuildEditor.ps1`, `Tools/Validate.ps1 -RequireTests` and
+`validate_ui_polish.main()` passed. `AutomationReport-20261231-100440`
+recorded 198 clean passes, six with warnings and no failures.
+The isolated build matched all 1,933 staged inputs with the original
+tracked level. `AutomationReport-20261231-101345` recorded the same
+204 passes with no tests skipped.
+
 ## First Light patrol and rescue on 2026-12-31
 
 **Verified in UE 5.9 on one PC.** The saved local level reopened with

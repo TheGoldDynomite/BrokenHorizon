@@ -1,5 +1,16 @@
 # Broken Horizon - Test Matrix
 
+## Contact warnings
+
+- Run `Tools/Validate.ps1 -RequireTests`. The two tests under
+  `BrokenHorizon.UI.Contacts` check screen and safe-area bounds, room for
+  the boarding prompt and waypoint, four bearings and the steady accent.
+- [Repeat the landing check](EDITOR_HANDOFF.md#check-the-warnings-at-the-landing)
+  at both aspect ratios. Confirm the two alerts and prompt can be read
+  together, that detonation removes the grenade row and that the partner
+  keeps their own scale. Confirm that each player can tell where the
+  threat is without relying on red or yellow.
+
 ## Patrol, smoke and rescue
 
 - `.\Tools\Validate.ps1 -RequireTests` runs

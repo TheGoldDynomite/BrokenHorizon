@@ -1,5 +1,6 @@
 #include "BHCombatStatusWidget.h"
 #include "BHDefenseAMultiplayerTest.h"
+#include "BHContactWarningLayout.h"
 #include "BHFieldKitLayout.h"
 #include "BHTransportWaypointLayout.h"
 #include "BHOperationDestination.h"
@@ -2359,7 +2360,7 @@ int32 UBHCombatStatusWidget::NativePaint(
         );
     }
 
-    // These two native panels share the same safe right column below the rendered vitals.
+    // Warnings and field status share the safe right column below the rendered vitals.
     FSlateRect StatusSafeRect(NativeSafeInset.X, NativeSafeInset.Y,
         NativeSize.X - NativeSafeInset.X, NativeSize.Y - NativeSafeInset.Y);
     const auto LocalRenderedBounds = [&AllottedGeometry](const UWidget* Widget, FSlateRect& OutRect)
@@ -2406,6 +2407,79 @@ int32 UBHCombatStatusWidget::NativePaint(
         StatusColumnTop = StatusPanels.Bottom + 12.f;
         return Position;
     };
+
+    const FGrenadeThreatState* ActiveGrenade = nullptr;
+    for (const FGrenadeThreatState& Threat : GrenadeThreats)
+    {
+        if (!Threat.SourceActor.IsValid()) { continue; }
+        if (!ActiveGrenade || Threat.TimeUntilDetonation < ActiveGrenade->TimeUntilDetonation ||
+            (FMath::IsNearlyEqual(Threat.TimeUntilDetonation, ActiveGrenade->TimeUntilDetonation, 0.05f) &&
+                Threat.DistanceCentimeters < ActiveGrenade->DistanceCentimeters))
+        {
+            ActiveGrenade = &Threat;
+        }
+    }
+    const FArmoredThreatState* ActiveArmor = nullptr;
+    for (const FArmoredThreatState& Threat : ArmoredThreats)
+    {
+        if (Threat.SourceActor.IsValid() && (!ActiveArmor || Threat.DistanceCentimeters < ActiveArmor->DistanceCentimeters))
+        {
+            ActiveArmor = &Threat;
+        }
+    }
+
+    if ((ActiveGrenade || ActiveArmor) && NativeSize.X > 1.0 && NativeSize.Y > 1.0)
+    {
+        const FBHContactWarningLayout Layout = FBHContactWarningLayout::Resolve(StatusSafeRect, HUDScale);
+        const FSlateFontInfo WarningFont = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), Layout.FontSize);
+        const bool bContrast = IsValid(UserSettings) && UserSettings->IsHighContrastHUDEnabled();
+        const bool bSteady = bContrast || (IsValid(UserSettings) && UserSettings->IsReducedMotionEnabled());
+        const auto DrawWarning = [&](const FString& Label, float Angle, bool bGrenade)
+        {
+            const float Pulse = FBHContactWarningLayout::Emphasis(
+                bGrenade ? GrenadeWarningPulseTime : ArmoredThreatPulseTime, bGrenade, bSteady);
+            const FLinearColor Accent = bGrenade ? FLinearColor(1.f, 0.22f, 0.09f, Pulse) :
+                FLinearColor(1.f, 0.62f, 0.08f, Pulse);
+            MaxLayer = DrawDirectionChevron(AllottedGeometry, OutDrawElements, MaxLayer + 1, Angle, Accent);
+            if (Layout.LabelWidth() < Layout.FontSize * 3.f) { return; }
+
+            const FWrappedHUDText Lines = WrapHUDText(Label, WarningFont, Layout.LabelWidth(), PaintScale, PaintScale);
+            const FVector2D Size = Layout.PanelSize(Lines.Height());
+            const FVector2D Origin = PlaceStatusPanel(Size);
+            const FSlateBrush* White = FCoreStyle::Get().GetBrush(TEXT("WhiteBrush"));
+            FSlateDrawElement::MakeBox(OutDrawElements, MaxLayer + 1,
+                AllottedGeometry.ToPaintGeometry(Size, FSlateLayoutTransform(Origin)), White,
+                ESlateDrawEffect::None, FLinearColor(0.011f, 0.016f, 0.016f, bContrast ? 1.f : 0.94f));
+            FSlateDrawElement::MakeBox(OutDrawElements, MaxLayer + 2,
+                AllottedGeometry.ToPaintGeometry(FVector2D(5.f * Layout.Scale, Size.Y), FSlateLayoutTransform(Origin)),
+                White, ESlateDrawEffect::None, Accent);
+
+            // The world chevron can pass behind the boarding prompt. Keep a
+            // second, local bearing on the same row as its range or timer.
+            const FVector2D Center = Origin + FVector2D(26.f * Layout.Scale, Size.Y * 0.5);
+            const FVector2D Forward = FBHContactWarningLayout::Bearing(Angle) * (10.f * Layout.Scale);
+            const FVector2D Side(-Forward.Y, Forward.X);
+            DrawPolyline(AllottedGeometry, OutDrawElements, MaxLayer + 2,
+                {Center - Forward * 0.6 - Side, Center + Forward, Center - Forward * 0.6 + Side},
+                Accent, 4.f * Layout.Scale);
+            DrawWrappedHUDText(AllottedGeometry, OutDrawElements, MaxLayer + 2, Lines,
+                Origin + FVector2D(Layout.LabelLeft(), (Size.Y - Lines.Height()) * 0.5), WarningFont,
+                bContrast ? FLinearColor::White : FLinearColor(1.f, 0.94f, 0.79f, 1.f));
+            MaxLayer += 2;
+        };
+
+        if (ActiveGrenade)
+        {
+            DrawWarning(FString::Printf(TEXT("GRENADE // %.0f M // %.1f S"),
+                ActiveGrenade->DistanceCentimeters / 100.0f, ActiveGrenade->TimeUntilDetonation),
+                ActiveGrenade->DirectionAngleRadians, true);
+        }
+        if (ActiveArmor)
+        {
+            DrawWarning(BuildArmoredThreatWarningLabel(ActiveArmor->DistanceCentimeters),
+                ActiveArmor->DirectionAngleRadians, false);
+        }
+    }
 
     if (bStrategicSituationVisible)
     {
@@ -2843,208 +2917,6 @@ int32 UBHCombatStatusWidget::NativePaint(
             ReadinessColor
         );
         MaxLayer += 3;
-    }
-
-    const FArmoredThreatState* ActiveArmoredThreat = nullptr;
-
-    for (const FArmoredThreatState& Threat : ArmoredThreats)
-    {
-        if (!Threat.SourceActor.IsValid())
-        {
-            continue;
-        }
-
-        if (!ActiveArmoredThreat ||
-            Threat.DistanceCentimeters <
-                ActiveArmoredThreat->DistanceCentimeters)
-        {
-            ActiveArmoredThreat = &Threat;
-        }
-    }
-
-    if (ActiveArmoredThreat)
-    {
-        const FVector2D WidgetSize =
-            AllottedGeometry.GetLocalSize();
-        const float Pulse =
-            0.5f +
-            (0.5f * FMath::Sin(ArmoredThreatPulseTime * 7.0f));
-        const FLinearColor WarningColor(
-            1.0f,
-            FMath::Lerp(0.28f, 0.62f, Pulse),
-            0.02f,
-            FMath::Lerp(0.82f, 1.0f, Pulse)
-        );
-
-        MaxLayer = DrawDirectionChevron(
-            AllottedGeometry,
-            OutDrawElements,
-            MaxLayer + 1,
-            ActiveArmoredThreat->DirectionAngleRadians,
-            WarningColor
-        );
-
-        if (WidgetSize.X > 1.0f && WidgetSize.Y > 1.0f)
-        {
-            const FVector2D PanelSize(360.0f, 46.0f);
-            const FVector2D PanelPosition(
-                (WidgetSize.X - PanelSize.X) * 0.5f,
-                WidgetSize.Y * 0.55f
-            );
-            const FString WarningLabel =
-                BuildArmoredThreatWarningLabel(
-                    ActiveArmoredThreat->DistanceCentimeters
-                );
-
-            FSlateDrawElement::MakeBox(
-                OutDrawElements,
-                MaxLayer + 1,
-                AllottedGeometry.ToPaintGeometry(
-                    PanelSize,
-                    FSlateLayoutTransform(PanelPosition)
-                ),
-                FCoreStyle::Get().GetBrush(TEXT("WhiteBrush")),
-                ESlateDrawEffect::None,
-                FLinearColor(0.10f, 0.035f, 0.0f, 0.86f)
-            );
-            DrawPolyline(
-                AllottedGeometry,
-                OutDrawElements,
-                MaxLayer + 2,
-                {
-                    PanelPosition,
-                    PanelPosition +
-                        FVector2D(PanelSize.X, 0.0f),
-                    PanelPosition + PanelSize,
-                    PanelPosition +
-                        FVector2D(0.0f, PanelSize.Y),
-                    PanelPosition
-                },
-                WarningColor,
-                3.0f
-            );
-            FSlateDrawElement::MakeText(
-                OutDrawElements,
-                MaxLayer + 3,
-                AllottedGeometry.ToPaintGeometry(
-                    FVector2D(324.0f, 28.0f),
-                    FSlateLayoutTransform(
-                        PanelPosition + FVector2D(18.0f, 10.0f)
-                    )
-                ),
-                WarningLabel,
-                FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 18),
-                ESlateDrawEffect::None,
-                WarningColor
-            );
-            MaxLayer += 3;
-        }
-    }
-
-    const FGrenadeThreatState* ActiveGrenadeThreat = nullptr;
-
-    for (const FGrenadeThreatState& Threat : GrenadeThreats)
-    {
-        if (!Threat.SourceActor.IsValid())
-        {
-            continue;
-        }
-
-        if (!ActiveGrenadeThreat ||
-            Threat.TimeUntilDetonation <
-                ActiveGrenadeThreat->TimeUntilDetonation ||
-            (
-                FMath::IsNearlyEqual(
-                    Threat.TimeUntilDetonation,
-                    ActiveGrenadeThreat->TimeUntilDetonation,
-                    0.05f
-                ) &&
-                Threat.DistanceCentimeters <
-                    ActiveGrenadeThreat->DistanceCentimeters
-            ))
-        {
-            ActiveGrenadeThreat = &Threat;
-        }
-    }
-
-    if (ActiveGrenadeThreat)
-    {
-        const FVector2D WidgetSize =
-            AllottedGeometry.GetLocalSize();
-        const float Pulse =
-            0.5f +
-            (0.5f * FMath::Sin(GrenadeWarningPulseTime * 12.0f));
-        const FLinearColor WarningColor(
-            1.0f,
-            FMath::Lerp(0.12f, 0.48f, Pulse),
-            0.02f,
-            FMath::Lerp(0.78f, 1.0f, Pulse)
-        );
-
-        MaxLayer = DrawDirectionChevron(
-            AllottedGeometry,
-            OutDrawElements,
-            MaxLayer + 1,
-            ActiveGrenadeThreat->DirectionAngleRadians,
-            WarningColor
-        );
-
-        if (WidgetSize.X > 1.0f && WidgetSize.Y > 1.0f)
-        {
-            const FVector2D PanelSize(330.0f, 46.0f);
-            const FVector2D PanelPosition(
-                (WidgetSize.X - PanelSize.X) * 0.5f,
-                WidgetSize.Y * 0.62f
-            );
-            const FString WarningLabel = FString::Printf(
-                TEXT("GRENADE // %.0f M // %.1f S"),
-                ActiveGrenadeThreat->DistanceCentimeters / 100.0f,
-                ActiveGrenadeThreat->TimeUntilDetonation
-            );
-
-            FSlateDrawElement::MakeBox(
-                OutDrawElements,
-                MaxLayer + 1,
-                AllottedGeometry.ToPaintGeometry(
-                    PanelSize,
-                    FSlateLayoutTransform(PanelPosition)
-                ),
-                FCoreStyle::Get().GetBrush(TEXT("WhiteBrush")),
-                ESlateDrawEffect::None,
-                FLinearColor(0.08f, 0.01f, 0.0f, 0.84f)
-            );
-            DrawPolyline(
-                AllottedGeometry,
-                OutDrawElements,
-                MaxLayer + 2,
-                {
-                    PanelPosition,
-                    PanelPosition +
-                        FVector2D(PanelSize.X, 0.0f),
-                    PanelPosition + PanelSize,
-                    PanelPosition +
-                        FVector2D(0.0f, PanelSize.Y),
-                    PanelPosition
-                },
-                WarningColor,
-                3.0f
-            );
-            FSlateDrawElement::MakeText(
-                OutDrawElements,
-                MaxLayer + 3,
-                AllottedGeometry.ToPaintGeometry(
-                    FVector2D(294.0f, 28.0f),
-                    FSlateLayoutTransform(
-                        PanelPosition + FVector2D(18.0f, 10.0f)
-                    )
-                ),
-                WarningLabel,
-                FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 18),
-                ESlateDrawEffect::None,
-                WarningColor
-            );
-            MaxLayer += 3;
-        }
     }
 
     if (NearMissFeedbackRemaining > 0.0f)

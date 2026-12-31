@@ -1,5 +1,32 @@
 # Alpha progress
 
+## Reading the landing
+
+**31 December 2026.** The boat prompt could cover the armor warning at
+150% HUD scale. The new warning sits beneath health and stamina. It
+has its own arrow, so the direction remains readable when the larger
+world chevron falls behind a prompt. The [sight picture](FirstLight/82-Patrol-Sight.png)
+stayed clear at both 100% and 150%.
+
+| Local view at 150% with reduced motion | Grenade | Patrol | Boat |
+| --- | --- | --- | --- |
+| [Client at 1280 × 720](FirstLight/83-Landing-Warnings.png) | 2 m, 1.2 s | 5 m | 15 supplies |
+| [Listen host at 3434 × 1402](FirstLight/84-Host-Warnings.png) | 3 m, 0.9 s | 5 m | 15 supplies |
+
+Both pairs ran in UE 5.9 on one PC. For repeatable views, the script
+placed the players, paused guard movement and extended the interval
+between patrol shots in PIE. An existing guard threw a live grenade.
+The smaller view retained the armor row after the countdown cleared.
+High contrast at 75% kept the label visible. A smoke throw left the
+shooter at zero and the partner at one on the server and both clients.
+
+The ultrawide window showed a memory warning behind the objective.
+A later **stat unit** capture in the same session showed a 337.51 ms
+frame and 331.10 ms GPU time. That single sample needs a longer run.
+See `HUDAccess.json` and `HUDHost.json` under `Saved/AlphaPlan-20261231`.
+[Check with two players](../EDITOR_HANDOFF.md#check-the-warnings-at-the-landing)
+before signing off on readability.
+
 ## Under fire at Rally
 
 **31 December 2026.** A [parked vehicle](FirstLight/77-Patrol.png)

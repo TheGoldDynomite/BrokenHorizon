@@ -4,6 +4,23 @@ These items remain pending because C++ build and NullRHI automation cannot
 prove Blueprint assignments, binary asset wiring, rendered layout, navigation,
 interaction feel, or client/server presentation.
 
+## Check the warnings at the landing
+
+1. Use the two PIE modes in [Check the patrol at Rally](#check-the-patrol-at-rally).
+   The change is in the native HUD. Use the existing Combat Status
+   widget without changing its Blueprint, bindings or level.
+2. With the other player behind cover, approach the patrol. Aim down the
+   sight, then face away and look at the launch until **Press [F] to board**
+   appears. The range and yellow bearing belong under health and stamina.
+   The label must leave the optic, cargo prompt and weapon readout clear.
+3. Repeat on the other screen. In **Settings** try HUD scale 100% and
+   150%, then reduced motion and high contrast. In either mode the
+   warning stays steady. Check 75% on the smaller display.
+4. With an enemy grenade nearby, the amber contact should move below
+   the countdown. Compare both bearings, then let the grenade expire
+   behind cover. Only the remaining contact should be listed. Break
+   contact with smoke. Restore settings and stop PIE.
+
 ## Check the patrol at Rally
 
 1. Open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`. On a fresh

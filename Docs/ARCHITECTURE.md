@@ -1,5 +1,19 @@
 # Broken Horizon - Architecture
 
+## Direction and countdown
+
+`UBHCombatStatusWidget::NativePaint` chooses one imminent grenade and
+the nearest armored contact from valid sources. It measures both labels
+at the local HUD scale and DPI. The grenade goes first. The combined
+bounds feed the same column as Local AO and squad status, and the
+transport marker avoids the occupied area.
+
+[BHContactWarningLayout.h](../Source/BrokenHorizon/Private/BHContactWarningLayout.h)
+sizes each row and turns the relative angle into a bearing. The row
+includes its own arrow because a centered prompt can hide the world
+chevron. High contrast and reduced motion keep both accents steady.
+The weapon, server contact rules and countdown use their existing events.
+
 ## The patrol at Rally
 
 `ABHArmoredThreat::ConfigureFirstLightPatrol` recognizes the First Light map
