@@ -66,9 +66,12 @@ people and stock, then reload and have each player explain what changed.
 Try a supply delivery and an aid order with limited stock. A report must
 account for the actual debit, route and availability of the next order.
 
-[The art register](FirstLight_Fab.md) covers 45 free listings for the local
-level, including the rifle, uniforms, stores and riverbank. Use documented
-scans or artist-made content. Exclude AI-generated media.
+[The art register](FirstLight_Fab.md) covers 47 free listings for the local
+level, including the rifle, uniforms, stores, riverbank and patrol at Rally.
+[The rescue under smoke](Alpha_Progress.md#under-fire-at-rally) passed in
+a scripted pair. Ask new players to identify the patrol from each lane and
+describe what changes when its gun drops. Use documented scans or
+artist-made content. Exclude AI-generated media.
 Recheck the sight, moving limbs and apparent cover at play distance.
 Keep a GPU warning or a misleading cover edge open until reproduced and fixed.
 

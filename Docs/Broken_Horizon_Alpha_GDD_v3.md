@@ -1,6 +1,6 @@
 # Broken Horizon game design for the two-player alpha
 
-**Version 3.3, 31 December 2026.** First Light and the six-sector resistance campaign. Pre-alpha on Unreal Engine 5.9 for Windows. The [design modules](GDD_Modules/Broken_Horizon_Modular_GDD_Index.docx) hold the wider scope.
+**Version 3.4, 31 December 2026.** First Light and the six-sector resistance campaign. Pre-alpha on Unreal Engine 5.9 for Windows. The [design modules](GDD_Modules/Broken_Horizon_Modular_GDD_Index.docx) hold the wider scope.
 
 ## A foothold at Korona
 
@@ -20,16 +20,16 @@ Aim for **15–25 minutes from staging to the first report** with a new pair. Ti
 
 ## First Light, from the shelter to Rally
 
-One objective, two useful jobs. One fighter can check a route, watch an exposed angle or bring aid while the other works a lock or reloads. Switch jobs as conditions change. Controls below use the default bindings.
+Trade roles as you move. One fighter covers the approach while the other opens the door, reloads or gives aid. The controls below use default bindings.
 
 | Landmark | Player taking the lead | Partner and shared result |
 | --- | --- | --- |
 | 01 Admin | Look down by the divider. Take the red card from the wooden crate with F. | Cover the entrance. Both players see Security become the next objective. |
 | 02 Security | The other player opens the door with F. Step aside so the pair can pass. | Try the lock early on a repeat run. Refusal leaves the card available and the route recoverable. |
 | 03 Comms | Clear the three guards. Check the helmet, plate and medical supplies. Decide who needs the 30 rounds by the switchboards. | Watch the other approach. Account for each threat and call the reload. Both players draw from one cache. |
-| 04 Rally | Turn toward Security. Take either outside lane around the wall. | Watch the vehicle and regroup in the marked zone. Compare the first report before continuing. |
+| 04 Rally | Turn toward Security. Take either outside lane around the wall. | Watch the roof gun. Regroup in the marked zone and compare the first report. |
 
-The end wall is solid. Use a lane beyond Security. Rally waits for a downed partner to stand or be replaced. If both leave to give aid, return to finish.
+Use smoke to cover a rescue and move before it clears. Rally waits for both fighters to stand in the zone. Regroup there after a replacement.
 
 ### The second trip changes the stakes
 
@@ -134,11 +134,11 @@ A lost bridge or an empty store is a setback while the force still holds headqua
 
 At first light the occupied compound should look like a place people worked in yesterday. Use wired fencing, numbered doors, a radio desk and weathered stores. The tower and warm entrance lights guide the return. A moving head must stand out against the slope. Clothing and posture should identify a partner at a glance.
 
-![A cargo launch at the edge of the compound, facing the opposite quay. Captured in First Light.](Production/FirstLight/74-Riverbank.png)
+![The patrol at Rally after the gun drops. The launch beyond the pad is optional.](Production/FirstLight/81-Lowered.png)
 
-**Realism standard.** The [45 free Fab listings](Production/FirstLight_Fab.md) cover terrain, stores, uniforms, rifle, sight and the river crossing. Use documented scans, artist-made models and recorded or authored sound. Exclude AI-generated assets. Verify grip, sight alignment, footing, scale and cover under fire.
+**Realism standard.** The [47 free Fab listings](Production/FirstLight_Fab.md) cover the ground, stores, uniforms, rifle, sight, patrol vehicle and landing. Use documented scans, artist-made models and recorded or authored sound. Exclude AI-generated assets. Verify grip, sight alignment, footing, scale and cover under fire.
 
-**Readability.** Test at 1280 × 720 with the HUD at 100% and 150%. Check that the unlock notice clears the objective list, the vehicle label leaves space for Rally and the final report line stays reachable with the wheel or Page Up and Page Down. Keep Continue visible. Repeat with the supported controller layout.
+**Readability.** Test at 1280 × 720 with the HUD at 100% and 150%. Check that the unlock notice clears the objective list, the contact warning clears the sight and Rally instructions and the final report line stays reachable with the wheel or Page Up and Page Down. Keep Continue visible. Repeat with the supported controller layout.
 
 **Sound and motion.** Distinguish an empty rifle, nearby fire, a lock opening and a completed treatment. Pair each essential sound with text or animation. Check your partner’s stance, injury and recovery from both sides of a doorway. Repeat at reduced volume.
 
@@ -150,7 +150,7 @@ In the first usability session, observe when the players call out a threat, anno
 
 ## When to invite a second pair
 
-[Scripted checks](PROJECT_STATE.md) cover local co-op, recovery, the first order, contested ammunition and the river. Two people still need to complete the route with their own controls. A fresh pair must be able to recover from a mistake and reach the next decision using the game’s cues.
+[Scripted checks](PROJECT_STATE.md) cover local co-op, recovery, the first order, shared ammunition, a rescue under smoke and the river. Two people still need to complete the route with their own controls. A fresh pair must be able to recover from a mistake and reach the next decision using the game’s cues.
 
 | Checkpoint | Forecast at 20 hours per week | Evidence required |
 | --- | --- | --- |
