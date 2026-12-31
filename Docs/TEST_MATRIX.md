@@ -1,5 +1,18 @@
 # Broken Horizon - Test Matrix
 
+## Interrupted reloads
+
+Run `Tools/Validate.ps1 -RequireTests`. The
+[combat fixture](../Source/BrokenHorizon/Private/Tests/BHBleedingReloadAutomationTests.cpp)
+runs `BrokenHorizon.Combat.Reload` with a real weapon and a controlled
+timer. Check held and released aim during firing, a full stop followed
+by another reload, and a dry trigger after an emergency discard.
+`BrokenHorizon.Combat.BleedingReload` covers direct and ongoing damage.
+
+[Two-window check](EDITOR_HANDOFF.md#interrupt-a-reload) covers the
+animation and replication gap. Repeat with two people and recorded
+audio. The automated checks do not grade sound or grip.
+
 ## Between orders in First Light
 
 `Tools/Validate.ps1 -RequireTests` runs

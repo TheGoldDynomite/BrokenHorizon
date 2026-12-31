@@ -3,6 +3,20 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Rifle handling on 2026-12-31
+
+**Verified in UE 5.9 PIE.** Firing during a tactical reload returns to
+aim only if aim is still requested. Command, pause and a direct hit
+stop the reload. Both players see the magazine reset and the shorter
+emergency reload. [Test sequence and counts](Production/Alpha_Progress.md#rifle-handling-under-interruption).
+
+`Tools/BuildEditor.ps1`, `Tools/Validate.ps1 -RequireTests` and the
+weapon ballistics validator passed. `AutomationReport-20261231-062512`
+recorded 188 clean tests and six with warnings. A second build used the
+isolated branch files and original level. `Tools/RunTests.ps1` matched
+the count in `AutomationReport-20261231-063239`. Human timing, grip and
+sound remain open. Next compare cover with movement and impacts.
+
 ## Orders at the shelter on 2026-12-31
 
 **Verified in UE 5.9 PIE.** The [shelter prompt](Production/FirstLight/64-Shelter-Orders.png)

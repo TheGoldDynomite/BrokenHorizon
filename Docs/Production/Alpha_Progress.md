@@ -1,5 +1,34 @@
 # Alpha progress
 
+## Rifle handling under interruption
+
+**31 December 2026.** A guest opened Command while the magazine was moving.
+The weapon reported the reload had stopped. The magazine still moved
+for nine more samples on the guest and eight on the host. In a second
+run, holding aim and firing during a reload left the rifle at the hip.
+
+After the fix we sampled the magazine, bolt, aim and ammunition in both
+worlds. Eleven runs produced 1,310 paired samples at about 25 samples per
+second. In each run the magazine was at rest on the first sample out of
+reload. Firing still moved the bolt. The host saw the guest's shot and
+the guest saw the host's shot.
+
+| Guest action | Loaded | Spare | Observation |
+| --- | ---: | ---: | --- |
+| Fire once, reload, open Command | 29 | 90 | Both views stopped. |
+| Fire, reload, fire with aim held | 27 | 90 | Aim returned until release. |
+| Fire and finish a normal reload | 30 | 86 | Four rounds transferred. |
+| Fire, reload, release aim and fire | 28 | 86 | Rifle stayed at the hip. |
+| Fire, reload, take one point of damage | 27 | 86 | Health fell to 99. No refill. |
+| Fire, then double-tap reload | 30 | 56 | Both views switched to the faster action. The 26 remaining rounds were discarded. |
+| Fire, reload, pause | 29 | 56 | Only the guest had a menu. |
+
+This used Enhanced Input in two PIE windows. We gave the host 60 reserve
+rounds on the test copy for the reverse checks and applied one point of
+damage to each shooter on the server. The host completed a fast reload
+from 16 and 60 to 30 and 30. The guest's observer copy had no access to
+the host's ammo counts. [Repeat with real controls and audio](../EDITOR_HANDOFF.md#interrupt-a-reload).
+
 ## Orders at the shelter
 
 **31 December 2026.** The guest's Command panel used to show an empty

@@ -1,5 +1,19 @@
 # Broken Horizon - Architecture
 
+## Interrupted reloads
+
+[Weapon state](../Source/BrokenHorizon/Private/BHWeaponComponent.cpp)
+owns ammunition and the reload timer. A second tap changes the type of
+the current reload. The client listens for both state and type. Firing
+retains the current aim request. Stopping all actions clears it.
+
+[The rifle](../Source/BrokenHorizon/Private/BHRifle.cpp) tracks the
+active reload duration and a weak reference to its sound. Duplicate
+notifications for a single reload leave the motion in progress. A
+change of duration restarts it. The end of a reload puts the parts
+back at rest. A remote shot retires the reload first so that a later
+idle update cannot cancel the bolt movement.
+
 ## Between orders in First Light
 
 [ABHCharacter](../Source/BrokenHorizon/BHCharacter.cpp) refreshes the

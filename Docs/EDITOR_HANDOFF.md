@@ -39,6 +39,29 @@ Check the title at 1280 × 720 and at 3434 × 1402. The player's eyes and
 the objectives should stay clear of the controls. Inspect the partner's
 trigger hand and optic in motion. Retry a reload interrupted by damage.
 
+## Interrupt a reload
+
+Use [Host First Light](#host-first-light) and a fresh test profile on
+both machines. The dressed map has a moving magazine and bolt. The
+tracked fallback level can still test ammunition and aim. No Blueprint
+edits are required.
+
+1. With the assault kit, fire one round at an empty surface. Hold aim
+   and tap R once. Aim should return with 30 loaded and 89 spare.
+2. Fire one more shot. Start a reload and open Command with M while the
+   magazine is moving. Both views should stop the motion. Close Command,
+   wait three seconds and check for 29 loaded and 89 spare. Repeat with
+   Pause. The partner can keep moving.
+3. Hold aim, tap R and fire once during the reload. Check the bolt on
+   the partner's screen. Aim returns with 28 loaded and 89 spare. Repeat,
+   releasing aim before firing. Expect hip fire and 27 loaded.
+4. Double-tap R within 0.35 seconds. The old 27 are lost. Check for one
+   faster reload, 30 loaded and 59 spare. Repeat later under fire.
+   A direct hit interrupts a reload. A nonlethal bleeding tick alone
+   should allow it to finish.
+5. Swap the shooter and observer. Listen for a late magazine click after
+   cancellation and check hand contact. Record each screen and device.
+
 ## Check orders at the shelter
 
 Use [the two-window setup](#host-first-light). With no unsaved changes,

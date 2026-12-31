@@ -396,18 +396,25 @@ void UBHWeaponComponent::TickComponent(
 
 void UBHWeaponComponent::StartFiring()
 {
+    if (!CanOperateWeapon() || bWeaponOverheated)
+    {
+        return;
+    }
+
+    if (IsReloading())
+    {
+        // An interruption normally clears all input. A trigger press can
+        // take the shot with the aim the player is still requesting.
+        const bool bResumeAim = bWantsToAim;
+        InterruptReload(FName(TEXT("fire_input")));
+        if (bResumeAim)
+        {
+            StartAiming();
+        }
+    }
+
     if (!HasWeaponAuthority())
     {
-        if (!CanOperateWeapon() || bWeaponOverheated)
-        {
-            return;
-        }
-
-        if (WeaponState == EBHWeaponState::Reloading)
-        {
-            InterruptReload(FName(TEXT("fire_input")));
-        }
-
         if (GetMagazineAmmo() <= 0)
         {
             EquippedRifle->PlayDryFirePresentation();
@@ -419,16 +426,6 @@ void UBHWeaponComponent::StartFiring()
         TryPredictedFire();
         ServerStartFiring();
         return;
-    }
-
-    if (!CanOperateWeapon() || bWeaponOverheated)
-    {
-        return;
-    }
-
-    if (WeaponState == EBHWeaponState::Reloading)
-    {
-        InterruptReload(FName(TEXT("fire_input")));
     }
 
     bWantsToFire = true;
@@ -806,10 +803,6 @@ bool UBHWeaponComponent::InterruptReload(FName InterruptReason)
         return false;
     }
 
-    if (IsValid(EquippedRifle))
-    {
-        EquippedRifle->CancelReloadPresentation();
-    }
     StopAllActions();
     const FString Reason = InterruptReason.IsNone()
         ? TEXT("external")
@@ -1185,18 +1178,28 @@ void UBHWeaponComponent::OnRep_WeaponState()
     {
         ClearPredictedRounds();
     }
-    if (WeaponState == EBHWeaponState::Reloading &&
-        IsValid(EquippedRifle))
+    RefreshReloadPresentation();
+    OnWeaponStateChanged.Broadcast(WeaponState);
+}
+
+void UBHWeaponComponent::RefreshReloadPresentation()
+{
+    if (!IsValid(EquippedRifle))
     {
-        EquippedRifle->PlayReloadPresentation(
-            CalculateReloadDuration(
-                EquippedRifle->GetConfig().ReloadDuration,
-                ReloadType
-            )
-        );
+        return;
     }
 
-    OnWeaponStateChanged.Broadcast(WeaponState);
+    // The second tap changes reload type while the state stays Reloading.
+    if (IsReloading())
+    {
+        EquippedRifle->PlayReloadPresentation(
+            CalculateReloadDuration(EquippedRifle->GetConfig().ReloadDuration, ReloadType)
+        );
+    }
+    else
+    {
+        EquippedRifle->CancelReloadPresentation();
+    }
 }
 
 void UBHWeaponComponent::OnRep_IsAiming()
@@ -1983,7 +1986,12 @@ void UBHWeaponComponent::SetWeaponState(
         return;
     }
 
+    const bool bEndingReload = IsReloading();
     WeaponState = NewState;
+    if (bEndingReload && IsValid(EquippedRifle))
+    {
+        EquippedRifle->CancelReloadPresentation();
+    }
     OnWeaponStateChanged.Broadcast(WeaponState);
 }
 

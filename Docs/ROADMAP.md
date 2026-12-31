@@ -10,10 +10,11 @@ defines the gates after this run.
 **Immediate engineering work.** The [title route](EDITOR_HANDOFF.md#host-first-light)
 passed a scripted two-player run through the defense and a cold resume.
 Both players now see [the next order and support](Production/Alpha_Progress.md#orders-at-the-shelter)
-alongside their own ammunition. Check a reload interrupted by fire or
-Command. Verify that the magazine stops, the rifle returns to aim when
-requested and neither player gains rounds. Repeat with two people on
-separate PCs.
+alongside their own ammunition. [Reload interruptions](EDITOR_HANDOFF.md#interrupt-a-reload)
+passed in two local windows. Check the approach to Admin, the Security
+gate, Comms and Rally for cover that appears solid but lets people or
+shots through. Verify the edges with actual fire. Repeat with two people
+on separate PCs and listen for late reload sounds.
 
 ## 1. Fix the starting HUD and agree on the test setup
 

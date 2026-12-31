@@ -137,6 +137,89 @@ bool FBHReportWoundsTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBHFireDuringReloadTest,
+    "BrokenHorizon.Combat.Reload.TriggerRespectsAim",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FBHFireDuringReloadTest::RunTest(const FString& Parameters)
+{
+    for (const bool bReleaseAim : {false, true})
+    {
+        FBHBleedingReloadWorld Fixture;
+        if (!Fixture.Initialize(*this)) { return false; }
+        UBHWeaponComponent& Gun = *Fixture.Weapon;
+        if (!TestTrue(TEXT("Partial magazine restored"), Gun.RestoreAmmoState(5, 60))) { return false; }
+        Gun.StartAiming();
+        TestTrue(TEXT("Aiming before reload"), Gun.IsAiming());
+        if (!TestTrue(TEXT("Tactical reload started"), Gun.StartReload())) { return false; }
+        TestFalse(TEXT("Rifle lowers during reload"), Gun.IsAiming());
+        if (bReleaseAim)
+        {
+            Gun.StopAiming();
+        }
+        Gun.StartFiring();
+        Gun.StopFiring();
+        TestFalse(TEXT("Trigger cancels reload"), Gun.IsReloading());
+        TestEqual(TEXT("Only held aim returns"), Gun.IsAiming(), !bReleaseAim);
+        TestEqual(TEXT("One shot spent"), Gun.GetMagazineAmmo(), 4);
+        Fixture.AdvanceReloadTimer();
+        TestEqual(TEXT("Old timer cannot refill the weapon"), Gun.GetMagazineAmmo(), 4);
+        TestEqual(TEXT("Reserve remains unchanged"), Gun.GetReserveAmmo(), 60);
+        TestEqual(TEXT("Old timer cannot change aim"), Gun.IsAiming(), !bReleaseAim);
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBHStopDuringReloadTest,
+    "BrokenHorizon.Combat.Reload.StopClearsRequestAndTimer",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FBHStopDuringReloadTest::RunTest(const FString& Parameters)
+{
+    FBHBleedingReloadWorld Fixture;
+    if (!Fixture.Initialize(*this) || !Fixture.StartReload(*this)) { return false; }
+    UBHWeaponComponent& Gun = *Fixture.Weapon;
+    Gun.StartAiming();
+    Gun.StopAllActions();
+    Fixture.AdvanceReloadTimer();
+    TestFalse(TEXT("Stop ends the reload"), Gun.IsReloading());
+    TestEqual(TEXT("Tactical stop keeps the old magazine"), Gun.GetMagazineAmmo(), 5);
+    TestEqual(TEXT("Stopped reload spends no reserve"), Gun.GetReserveAmmo(), 60);
+
+    if (!TestTrue(TEXT("Can reload when play resumes"), Gun.StartReload())) { return false; }
+    Fixture.AdvanceReloadTimer();
+    TestFalse(TEXT("Cleared aim request never returns"), Gun.IsAiming());
+    TestEqual(TEXT("One normal refill conserves rounds"), Gun.GetMagazineAmmo() + Gun.GetReserveAmmo(), 65);
+    TestEqual(TEXT("New magazine full"), Gun.GetMagazineAmmo(), Gun.GetEquippedRifle()->GetConfig().MagazineSize);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBHInterruptedEmergencyReloadTest,
+    "BrokenHorizon.Combat.Reload.EmergencyRetainsDiscard",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FBHInterruptedEmergencyReloadTest::RunTest(const FString& Parameters)
+{
+    FBHBleedingReloadWorld Fixture;
+    if (!Fixture.Initialize(*this) || !Fixture.StartReload(*this)) { return false; }
+    UBHWeaponComponent& Gun = *Fixture.Weapon;
+    if (!TestTrue(TEXT("Second tap converts to emergency"), Gun.StartEmergencyReload())) { return false; }
+    TestTrue(TEXT("Emergency replaces tactical"), Gun.GetReloadType() == EBHReloadType::Emergency);
+    TestEqual(TEXT("Magazine discarded immediately"), Gun.GetMagazineAmmo(), 0);
+    TestFalse(TEXT("Third tap cannot restart"), Gun.StartEmergencyReload());
+    Gun.StartFiring();
+    Gun.StopFiring();
+    Fixture.AdvanceReloadTimer();
+    TestFalse(TEXT("Empty trigger interrupts"), Gun.IsReloading());
+    TestEqual(TEXT("Discard survives both old deadlines"), Gun.GetMagazineAmmo(), 0);
+    TestEqual(TEXT("Dry fire spends no reserve"), Gun.GetReserveAmmo(), 60);
+    if (!TestTrue(TEXT("Can load a new magazine"), Gun.StartReload())) { return false; }
+    Fixture.AdvanceReloadTimer();
+    TestEqual(TEXT("New magazine full"), Gun.GetMagazineAmmo(), Gun.GetEquippedRifle()->GetConfig().MagazineSize);
+    TestEqual(TEXT("No refund or duplicate debit"), Gun.GetMagazineAmmo() + Gun.GetReserveAmmo(), 60);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBHBleedingPreservesReloadTest,
     "BrokenHorizon.Combat.BleedingReload.BleedingPreservesReload",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

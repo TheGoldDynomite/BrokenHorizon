@@ -9,6 +9,7 @@ class ABHImpactEffect;
 class ABHWeaponCasing;
 class UAnimMontage;
 class UAnimSequenceBase;
+class UAudioComponent;
 class UCameraShakeBase;
 class UMaterialInterface;
 class UNiagaraSystem;
@@ -522,6 +523,8 @@ private:
     ) const;
 
     FTimerHandle MuzzleFlashLightTimerHandle;
+    TOptional<float> ActiveReloadDuration;
+    TWeakObjectPtr<UAudioComponent> ActiveReloadSound;
 
     mutable bool bHasMuzzleEnvironmentCache = false;
     mutable bool bCachedMuzzleEnvironmentEnclosed = false;

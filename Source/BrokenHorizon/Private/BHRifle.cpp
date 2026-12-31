@@ -12,6 +12,7 @@
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequenceBase.h"
 #include "Camera/CameraShakeBase.h"
+#include "Components/AudioComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -983,6 +984,9 @@ void ABHRifle::PlayFirePresentation(
     bool bHadBlockingHit
 )
 {
+    // A remote shot can arrive before the replicated exit from Reloading.
+    // Retire the old animation now so the later update cannot stop the shot.
+    CancelReloadPresentation();
     if (ABHCharacter* CharacterOwner =
         Cast<ABHCharacter>(GetOwner()))
     {
@@ -1236,27 +1240,27 @@ void ABHRifle::PlayDryFirePresentation()
 
 void ABHRifle::PlayReloadPresentation(float DurationOverride)
 {
+    const float Duration = DurationOverride > 0.f ? DurationOverride : RifleConfig.ReloadDuration;
+    // State and type can notify together. Restart only on a changed duration.
+    if (ActiveReloadDuration.IsSet() && FMath::IsNearlyEqual(ActiveReloadDuration.GetValue(), Duration))
+    {
+        return;
+    }
+    CancelReloadPresentation();
+    ActiveReloadDuration = Duration;
+
     if (auto* View = FindComponentByClass<UBHFirstLightRifleView>())
     {
-        View->PlayMotion(true, DurationOverride > 0.f ? DurationOverride : RifleConfig.ReloadDuration);
+        View->PlayMotion(true, Duration);
     }
-    if (ABHCharacter* CharacterOwner =
-        Cast<ABHCharacter>(GetOwner()))
+    if (ABHCharacter* CharacterOwner = Cast<ABHCharacter>(GetOwner()))
     {
-        CharacterOwner->PlayFirstPersonReloadMotion(
-            DurationOverride > 0.0f
-                ? DurationOverride
-                : RifleConfig.ReloadDuration
-        );
+        CharacterOwner->PlayFirstPersonReloadMotion(Duration);
     }
 
     if (IsValid(ReloadSound))
     {
-        UGameplayStatics::PlaySoundAtLocation(
-            this,
-            ReloadSound,
-            GetActorLocation()
-        );
+        ActiveReloadSound = UGameplayStatics::SpawnSoundAtLocation(this, ReloadSound, GetActorLocation());
     }
 
     if (!PlayFirstPersonMontage(FirstPersonReloadMontage))
@@ -1275,17 +1279,33 @@ void ABHRifle::PlayReloadPresentation(float DurationOverride)
 
 void ABHRifle::CancelReloadPresentation()
 {
+    if (!ActiveReloadDuration.IsSet())
+    {
+        return;
+    }
+    ActiveReloadDuration.Reset();
+    if (UAudioComponent* Sound = ActiveReloadSound.Get())
+    {
+        Sound->FadeOut(0.03f, 0.f);
+    }
+    ActiveReloadSound.Reset();
+    if (!GetWorld() || GetWorld()->bIsTearingDown)
+    {
+        return;
+    }
+
     if (auto* View = FindComponentByClass<UBHFirstLightRifleView>())
     {
         View->StopMotion();
     }
-    if (ABHCharacter* CharacterOwner = Cast<ABHCharacter>(GetOwner()))
+    if (ABHCharacter* CharacterOwner = Cast<ABHCharacter>(GetOwner()); IsValid(CharacterOwner))
     {
-        if (USkeletalMeshComponent* FirstPersonArms = CharacterOwner->GetFirstPersonArmsMesh())
+        USkeletalMeshComponent* Arms = CharacterOwner->GetFirstPersonArmsMesh();
+        if (IsValid(FirstPersonReloadMontage) && IsValid(Arms))
         {
-            if (UAnimInstance* AnimInstance = FirstPersonArms->GetAnimInstance())
+            if (UAnimInstance* AnimInstance = Arms->GetAnimInstance())
             {
-                AnimInstance->Montage_Stop(0.08f);
+                AnimInstance->Montage_Stop(0.08f, FirstPersonReloadMontage);
             }
         }
 
@@ -1298,6 +1318,7 @@ void ABHRifle::CancelReloadPresentation()
         RifleSkeletalMesh->Stop();
     }
 }
+
 void ABHRifle::SetAimPresentation(bool bNewIsAiming)
 {
     if (auto* View = FindComponentByClass<UBHFirstLightRifleView>())

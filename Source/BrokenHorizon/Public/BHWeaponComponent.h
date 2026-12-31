@@ -307,7 +307,7 @@ protected:
     )
     int32 MaxReserveAmmo = 180;
 
-    UPROPERTY(Replicated, VisibleInstanceOnly, BlueprintReadOnly, Category = "Weapon|Reload")
+    UPROPERTY(ReplicatedUsing = RefreshReloadPresentation, VisibleInstanceOnly, BlueprintReadOnly, Category = "Weapon|Reload")
     EBHReloadType ReloadType = EBHReloadType::Tactical;
 
     UPROPERTY(ReplicatedUsing = OnRep_WeaponHeat, VisibleInstanceOnly, BlueprintReadOnly, Category = "Weapon|Heat")
@@ -394,6 +394,9 @@ private:
 
     UFUNCTION()
     void OnRep_WeaponState();
+
+    UFUNCTION()
+    void RefreshReloadPresentation();
 
     UFUNCTION()
     void OnRep_IsAiming();
