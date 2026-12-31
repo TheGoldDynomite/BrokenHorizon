@@ -62,5 +62,9 @@ protected:
     FName ExtractionObjectiveId = NAME_None;
 
 private:
+    void TryExtraction(ABHCharacter* Character, bool bRechecking);
+    void RecheckRally();
+
+    FTimerHandle RallyRetryTimer;
     bool bCompletionTriggered = false;
 };

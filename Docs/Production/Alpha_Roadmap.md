@@ -19,7 +19,7 @@ or approval delays. It gives 283 hours to implementation and preparation,
 
 | Phase | Weeks | 2027 forecast | Hours | Exit decision |
 | --- | --- | --- | ---: | --- |
-| A0 | 1 | 4–8 Jan | 20 | Agree on the test matrix and first content choices. Resolve the smoke count and Western FOB HUD overlap. |
+| A0 | 1 | 4–8 Jan | 20 | Agree on the test matrix and first content choices. Confirm the smoke count and Western FOB HUD fixes on both screens. |
 | A1a | 2–4 | 11–29 Jan | 60 | Two humans complete the opening and defense, trade responsibilities and agree on the turn-two result. |
 | A1b, G2 | 5–8 | 1–26 Feb | 80 | Check both hosting modes, actual controls, reconnect, audio, visuals and performance in an approved build. |
 | A2, G3 | 9–13 | 1 Mar–2 Apr | 100 | Dovren, North Pass and Korona support Attack, Defense, Raid and a short eligible Resupply run. Save and restore a changed order. |

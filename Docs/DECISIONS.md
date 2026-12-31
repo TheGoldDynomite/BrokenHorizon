@@ -341,3 +341,12 @@ models, textures, animations and sound. Record each listing, source and use
 in the [register](Production/FirstLight_Fab.md). Keep acquired content and
 the dependent map out of public Git. The register covers this pass only.
 Review the older library and distribution separately.
+
+## D-028 - Keep the team in play during a rescue
+
+**Accepted 2026-12-31.** First Light waits for downed partners to stand
+or be replaced before resolving the shared opening. A stabilized casualty
+still needs a medkit. One player must remain in Rally or return after aid.
+This keeps the next deployment from stranding a partner in a death or
+treatment sequence. The separate defense return still counts both players
+and surviving support at staging.

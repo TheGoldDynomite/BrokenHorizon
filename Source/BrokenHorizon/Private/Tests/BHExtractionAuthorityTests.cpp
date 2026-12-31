@@ -1,5 +1,26 @@
 #include "BHExtractionZone.h"
+#include "BHFirstLightRally.h"
 #include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FBHFirstLightRallyTest,
+    "BrokenHorizon.FirstLight.Rally.CasualtyReadiness",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter
+)
+
+bool FBHFirstLightRallyTest::RunTest(const FString& Parameters)
+{
+    using namespace BHFirstLight;
+    (void)Parameters;
+    TestTrue(TEXT("A wounded walking player may finish"), MemberHold(true, false, false) == ERallyHold::None);
+    TestTrue(TEXT("A downed player at one HP requires aid"), MemberHold(true, true, false) == ERallyHold::Aid);
+    TestTrue(TEXT("A dressing alone cannot release Rally"), MemberHold(true, true, true) == ERallyHold::Medkit);
+    TestTrue(TEXT("A dead player is still waiting for a replacement"),
+        MemberHold(false, false, false) == ERallyHold::Replacement);
+    TestTrue(TEXT("Lethal damage takes precedence over a previous stabilization"),
+        MemberHold(false, true, true) == ERallyHold::Replacement);
+    return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
     FBHExtractionReadinessPolicyTest,

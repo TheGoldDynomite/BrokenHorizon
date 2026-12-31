@@ -53,6 +53,15 @@ void UBHInjuryComponent::BeginPlay()
         ? GetOwner()->FindComponentByClass<UBHHealthComponent>()
         : nullptr;
 
+    // Owner-only replication supplies the inventory, wounds and treatment
+    // progress. Running the same timers locally used to spend the kit again
+    // and request a client-side campaign checkpoint before the server finished.
+    if (GetOwner() && !GetOwner()->HasAuthority())
+    {
+        SetComponentTickEnabled(false);
+        return;
+    }
+
     ResetInjuries();
 }
 
@@ -78,7 +87,7 @@ void UBHInjuryComponent::TickComponent(
     if (const ABHCharacter* CharacterOwner =
             Cast<ABHCharacter>(GetOwner());
         IsValid(CharacterOwner) &&
-        CharacterOwner->IsPlayerIncapacitated())
+        (CharacterOwner->IsPlayerIncapacitated() || CharacterOwner->IsMissionComplete()))
     {
         CancelMedkitTreatment();
         return;

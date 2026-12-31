@@ -27,7 +27,7 @@ Give the pair one shared objective and two useful jobs. The closest player can i
 | 03 Comms | Clear three opening guards. Call a reload before breaking cover. | Watch the second angle, treat a wound and account for each threat. Rally becomes active once. |
 | 04 Rally | Turn toward Security. Take either outside lane around the wall. | Watch the vehicle and regroup in the marked zone. Compare the first report before continuing. |
 
-The end wall is solid. If both players follow the marker into the wall, improve the sightline from Comms to the outside lane before adding another HUD message.
+The end wall is solid. Take an outside lane. Rally waits for a downed partner to stand or be replaced. If both players leave to give aid, return to the zone to finish.
 
 ### The second trip changes the stakes
 

@@ -3,6 +3,27 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Rally, death and medical treatment on 2026-12-31
+
+**Verified in controlled UE 5.9 PIE on a dedicated server.** A player
+in Rally now waits for an incapacitated teammate to get up or be
+replaced. A dressing alone keeps the wait active. An empty Rally zone
+does not finish the mission. Both clients received the same report,
+one defense order costing 10 supply and control of their characters.
+The replacement moved and treated a wound from 42 to 87 HP. This spent
+one of two kits and produced one authoritative treatment checkpoint.
+
+`Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed.
+Report `AutomationReport-20261231-015831` recorded 178 passes and six
+passes with warnings. [Test conditions and images](Production/Alpha_Progress.md)
+include both occupied and vacated Rally cases.
+
+**Separate failure in task 04.** At 10:03 UTC, restarting that defense
+checkpoint returned true, then timed out waiting for a player. The PIE
+clients kept trying port 17777. The server had unloaded its driver and
+showed zero characters. Keep the connected restart open until a fresh
+run proves the same order, both kits and both connections survive.
+
 ## Comms cover and a turn-two return on 2026-12-31
 
 **Verified on a fresh UE 5.9 editor server with two rendered clients.**

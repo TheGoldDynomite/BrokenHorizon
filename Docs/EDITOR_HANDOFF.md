@@ -4,6 +4,24 @@ These items remain pending because C++ build and NullRHI automation cannot
 prove Blueprint assignments, binary asset wiring, rendered layout, navigation,
 interaction feel, or client/server presentation.
 
+## Check a casualty at Rally
+
+1. Open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`. Set Play to
+   **New Editor Window**, two players and **Play As Client**. Start
+   with a disposable campaign. Finish Comms before entering Rally.
+2. If a partner falls, keep one player inside the zone. Look for the
+   [request for aid](Production/FirstLight/40-Rally-Wait.png). Face the
+   casualty within three metres. Press **F** to stabilize. At 1 HP,
+   look for the [revive prompt](Production/FirstLight/41-Rally-Revive.png).
+   Press **F** again. Expect 35 HP and a single shared result.
+3. Repeat with a replacement. Leave the zone before the replacement
+   arrives. Check that both screens still show Rally until one person
+   returns. Continue on both screens and deploy once. Move and turn
+   with both characters. Treat an injured guest with **J** and compare
+   stock with the server. Repeat as **Play As Listen Server**.
+4. Stop PIE and restore the original play settings. No Blueprint,
+   asset or map edits are needed.
+
 ## Confirm the return from Comms
 
 Follow the [cover check](TEST_MATRIX.md) once the PIE server has built

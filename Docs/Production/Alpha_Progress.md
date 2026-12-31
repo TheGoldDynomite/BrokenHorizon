@@ -1,5 +1,25 @@
 # Alpha progress
 
+## Rally waits for a casualty on 2026-12-31
+
+Three staged checks used a dedicated editor server and two clients.
+The fixture placed players, removed the vehicle threat and applied
+damage. Interaction, treatment, the Rally overlap, respawn and map
+actions ran through the game. Use these checks for recovery behavior.
+They cannot establish how long a new pair takes to clear the site.
+
+| Run | What happened |
+| --- | --- |
+| A. Revive | The [wait notice](FirstLight/40-Rally-Wait.png) held the pair at Rally. The first F stabilized the casualty at 1 HP. The [second F](FirstLight/41-Rally-Revive.png) returned them at 35 HP. The helper spent one dressing and one medkit. |
+| B. Leave | The survivor left the zone. A second lethal hit brought a replacement to the shelter. No report appeared until someone re-entered Rally. |
+| C. Stay | The survivor stayed inside. The replacement arrived, the reports matched and the team paid once, from 80 to 70 supply. All four controller checks allowed movement and aim. The guest moved, used J and went from 42 to 87 HP with one kit left. Both screens agreed with authority. |
+
+Test C then hit a separate issue. Restart Checkpoint on the connected
+server returned true, but the new world had no players and the request
+ended in `player_timeout`. The clients kept sending packets to port
+17777 without a response. Retain this as a failed restart until retested.
+Local evidence is in `Saved/AlphaPlan-20261231/RallyRecovery.json`.
+
 ## Returned with the squad on 2026-12-31
 
 Two fresh dedicated PIE clients completed the route on the corrected

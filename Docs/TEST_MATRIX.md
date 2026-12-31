@@ -1,5 +1,22 @@
 # Broken Horizon - Test Matrix
 
+## Rally waits for a living team
+
+Run the [casualty steps](EDITOR_HANDOFF.md) with a partner before
+accepting the opening. Compare these outcomes with dedicated PIE.
+
+| Setup | Expected result |
+| --- | --- |
+| Down or stabilized at 1 HP | No report. A dressing keeps the partner alive. A medkit brings them back at 35 HP. |
+| Replacement while Rally is occupied | The server completes ReachExtraction once. Continue and deploy restore movement and aim for both players. |
+| Both leave before recovery | Nothing completes until someone re-enters. |
+| Guest treats an injury | A single medkit leaves the owner's stock. One server condition save and no rejected client save. |
+| A wound is still bleeding when the report opens | Damage pauses until play resumes. |
+
+Automated checks cover `FirstLight.Rally.CasualtyReadiness` and
+`Combat.Injury.ReportPreservesWound`. Exercise the real overlap,
+input and save paths in PIE in addition to those checks.
+
 ## First Light cover and the return path
 
 In First Light PIE, after the server finishes building navigation, run

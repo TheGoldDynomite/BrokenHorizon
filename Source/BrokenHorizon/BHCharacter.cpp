@@ -17578,6 +17578,8 @@ void ABHCharacter::SavePlayerConditionCheckpoint(
     FName Reason
 )
 {
+    if (!HasAuthority()) { return; }
+
     UBHSaveSubsystem* SaveSubsystem =
         GetGameInstance()
             ? GetGameInstance()->GetSubsystem<
@@ -18272,6 +18274,15 @@ void ABHCharacter::RespawnAfterDeath()
             );
         }
 
+        // ClientCompleteFieldRespawn clears the owning screen's input locks.
+        // Balance HandleDeath on the server's remote controller as well.
+        // Pop only the death lock so any other input restrictions survive.
+        if (bIsHandlingDeath && IsValid(PlayerController) && !PlayerController->GetLocalPlayer())
+        {
+            EnableInput(nullptr);
+            PlayerController->SetIgnoreMoveInput(false);
+            PlayerController->SetIgnoreLookInput(false);
+        }
         bIsHandlingDeath = false;
         GetWorldTimerManager().ClearTimer(RespawnTimerHandle);
         GetCharacterMovement()->SetMovementMode(MOVE_Walking);

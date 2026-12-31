@@ -1,5 +1,18 @@
 # Broken Horizon - Architecture
 
+## First Light recovery and Rally
+
+`ABHExtractionZone` checks the server's shared opening participants
+before finishing ReachExtraction. During a casualty it sets a one-shot
+half-second timer. Each retry uses current overlaps. An empty zone
+ends the retry. This leaves the solo and strategic return paths alone.
+
+`UBHInjuryComponent` runs treatment and bleeding on authority. Owning
+clients display replicated progress and stock. A finished mission pauses
+wounds through the report. `ABHCharacter` balances a remote controller's
+death locks on the server at respawn. The owner handles its own locks
+and the report still owns its separate input lock.
+
 ## First Light access and guidance
 
 `BHFirstLightGuidance.h` recognizes the four authored objective IDs in

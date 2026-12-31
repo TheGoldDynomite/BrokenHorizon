@@ -4,7 +4,10 @@
 #include "BHCharacter.h"
 #include "BHHealthComponent.h"
 #include "BHInjuryComponent.h"
+#include "BHMissionData.h"
+#include "BHObjectiveComponent.h"
 #include "BHWeaponComponent.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineGlobals.h"
 #include "Misc/AutomationTest.h"
@@ -27,7 +30,14 @@ struct FBHBleedingReloadWorld
 
     FBHBleedingReloadWorld()
         : World(UWorld::CreateWorld(EWorldType::Game, false))
-    {}
+    {
+        // The rifle is a real spawned actor. Its destruction consults the
+        // owning world's net drivers even in this isolated standalone test.
+        if (GEngine)
+        {
+            GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World.Get());
+        }
+    }
 
     ~FBHBleedingReloadWorld()
     {
@@ -37,6 +47,7 @@ struct FBHBleedingReloadWorld
             Component->RegisterAllComponentTickFunctions(false);
         }
         World->DestroyWorld(false);
+        if (GEngine) { GEngine->DestroyWorldContext(World.Get()); }
     }
 
     bool Initialize(FAutomationTestBase& Test)
@@ -94,6 +105,36 @@ struct FBHBleedingReloadWorld
     void StartBleeding(AActor* Causer)
     { Injury->RegisterBallisticHit(EBHPlayerHitZone::Torso, 10.0f, Causer); }
 };
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBHReportWoundsTest,
+    "BrokenHorizon.Combat.Injury.ReportPreservesWound",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FBHReportWoundsTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    FBHBleedingReloadWorld Fixture;
+    if (!Fixture.Initialize(*this)) { return false; }
+    auto* Objectives = Fixture.Character->FindComponentByClass<UBHObjectiveComponent>();
+    if (!TestNotNull(TEXT("Player has an objective component"), Objectives)) { return false; }
+    TArray<FBHObjectiveDefinition> Steps;
+    Steps.AddDefaulted_GetRef().ObjectiveID = BHObjectiveIds::ReachExtraction;
+    Objectives->StartRuntimeMission(Steps);
+    Fixture.StartBleeding(nullptr);
+    const float Health = Fixture.Health->GetCurrentHealth();
+    const int32 Dressings = Fixture.Injury->GetFieldDressingCount();
+    if (!TestTrue(TEXT("Final objective completes"),
+        Objectives->CompleteObjectiveByID(BHObjectiveIds::ReachExtraction))) { return false; }
+    Fixture.Injury->TickComponent(5.0f, LEVELTICK_All, nullptr);
+    TestEqual(TEXT("Report does not drain health"), Fixture.Health->GetCurrentHealth(), Health);
+    TestTrue(TEXT("The wound remains untreated"), Fixture.Injury->IsBleeding());
+    TestEqual(TEXT("No dressing spent during report"), Fixture.Injury->GetFieldDressingCount(), Dressings);
+    Objectives->ClearMissionState();
+    Fixture.Injury->TickComponent(2.0f, LEVELTICK_All, nullptr);
+    TestTrue(TEXT("Wound resumes in the field"), Fixture.Health->GetCurrentHealth() < Health);
+    TestTrue(TEXT("Normal field treatment remains available"), Fixture.Injury->UseFieldDressing());
+    return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBHBleedingPreservesReloadTest,

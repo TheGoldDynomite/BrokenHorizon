@@ -7,6 +7,11 @@ describes the experience. The [timeline](Production/outputs/01a2c9e4-a366-75c1-b
 holds the editable estimates and the [production roadmap](Production/Alpha_Roadmap.md)
 defines the gates after this run.
 
+**Immediate engineering work.** Restore both clients during a connected
+defense restart. The latest dedicated PIE run timed out after travel.
+Verify the order ID, one payment, individual supplies and restored control
+in both network modes before measuring a paired run.
+
 ## 1. Fix the starting HUD and agree on the test setup
 
 The initial smoke count now matches the kit. A standalone checkpoint kept
@@ -34,9 +39,9 @@ Check the [saved presentation](Production/FirstLight_Fab.md) in Play mode.
 
 ## 3. Finish the opening under fire
 
-Prioritize a casualty during extraction and a medkit on the guest. The first
-can block the next order. The second produced a rejected client save as well
-as the server checkpoint. See [observations](Production/Alpha_Progress.md).
+The [staged recovery checks](Production/Alpha_Progress.md) passed. Rally waits
+for a revive or replacement. The guest's medkit spends once. Repeat with two
+people, including a rescue that takes both players out of the zone.
 
 Fight the three Comms guards, reload, treat a partner and test replacement.
 Check the sight, hand contact, bolt, magazine and return to aim after a reload
