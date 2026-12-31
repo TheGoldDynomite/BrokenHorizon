@@ -3,6 +3,22 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Cover at Admin, Security and Rally on 2026-12-31
+
+**Verified on the local UE 5.9 level.** The [cover pass](Production/FirstLight_Fab.md#solid-cover)
+keeps all 644 actors. It enables collision on 21 ground props and makes ten
+elevated pieces respond to visibility traces. Keep the level together with
+its local assets on all machines. The public branch retains the original map.
+
+The route validator passed. [Rifle impacts and movement](Production/Alpha_Progress.md#checking-the-drums-outside-admin)
+agreed on the reopened map with a listen pair and two editor-server clients.
+The dedicated pair also completed a revive and returned from opposite lanes.
+`Tools/Validate.ps1 -RequireTests` passed with 188 clean tests, six with
+warnings and no failures in `AutomationReport-20261231-064721`.
+[Check real devices](EDITOR_HANDOFF.md#check-the-drums-outside-admin) on separate
+PCs. Next compare the controls advertised on the report and Command
+with what each player can actually do.
+
 ## Rifle handling on 2026-12-31
 
 **Verified in UE 5.9 PIE.** Firing during a tactical reload returns to

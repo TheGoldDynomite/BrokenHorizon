@@ -152,6 +152,13 @@ input and save paths in PIE in addition to those checks.
 
 ## First Light cover and the return path
 
+On a locally dressed level also run the [drum test](EDITOR_HANDOFF.md#check-the-drums-outside-admin).
+Use `validate_placements()` for the local assets and `validate()` for either
+level. The additional test uses complex visibility traces and the native
+player capsule. It checks all loaded copies and samples navigation on
+the server. A live round and a movement attempt exercise the full input
+and impact path.
+
 In First Light PIE, after the server finishes building navigation, run
 `import validate_first_light_cover as cover` and `print(cover.validate())`
 in **Output Log > Python**. Both Comms blocks must stop pawns and affect

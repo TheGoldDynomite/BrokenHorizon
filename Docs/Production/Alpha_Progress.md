@@ -1,5 +1,34 @@
 # Alpha progress
 
+## Checking the drums outside Admin
+
+**31 December 2026.** We staged the shooter at the same point and fired
+toward [the near drum](FirstLight/67-Approach-Drums.png). The pallet behind
+it used to take the impact. Walking straight ahead put the player two
+centimetres from the middle of the drum.
+
+| Run | First impact in level coordinates, cm | Distance from the drum center after walking |
+| --- | --- | ---: |
+| Original | 929, 680, 28 | 2 cm |
+| Preview | 925, 740, 55 | 64 cm |
+| Saved, listen pair | 926, 740, 52 on both screens | 64 cm |
+| Saved, two clients and editor server | 925, 740, 53 on both screens | 64 cm |
+
+On the saved level [the probes](../EDITOR_HANDOFF.md#check-the-drums-outside-admin)
+passed in all five worlds across both runs. The server paths detoured
+around the drums and the crate by Comms. Both approaches to Admin and
+both outside lanes to Rally remained open.
+
+After the staged shot the second client walked back. The pair used
+injected controls for the rest of the opening. The first lock attempt
+kept the card and both charges. The second client opened Security after
+the first took the card. At Comms the second player went down. One
+dressing and one medkit from the first player restored the second to
+35 HP. They cleared the three guards and split up. We recorded positions
+on opposite lanes at −11.1 m and +11.1 m from the center. Both received the
+turn-one report. They arrived at the shelter at 46 and 80 HP, with 30
+loaded each and 86 and 64 spare. Timer and human control checks remain open.
+
 ## Rifle handling under interruption
 
 **31 December 2026.** A guest opened Command while the magazine was moving.

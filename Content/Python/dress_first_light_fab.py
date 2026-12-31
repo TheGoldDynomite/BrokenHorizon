@@ -10,6 +10,7 @@ from pathlib import Path
 import shutil
 
 import unreal
+import first_light_cover as cover
 import first_light_scenery as scenery
 import first_light_uniforms as uniforms
 from import_first_light_fab import ROOT, require_clean_editor
@@ -276,6 +277,7 @@ def place(name, spec, loaded):
         comp.set_material(0, loaded[GLASS])
     comp.set_cast_shadow(scenery.use_shadows(name, path))
     comp.set_mobility(unreal.ComponentMobility.STATIC)
+    cover.configure(name, actor)
 
 
 def finish(label, actor, loaded):
@@ -312,7 +314,7 @@ def trim(loaded, apply):
                 check(part.get_material(index) == expected, "Material mismatch " + name)
 
 
-def inspect(folder):
+def inspect(folder, *, legacy_cover=False):
     folder = Path(folder)
     before = json.loads((folder / "before.json").read_text(encoding="utf-8"))
     baseline = before["actors"]
@@ -328,6 +330,8 @@ def inspect(folder):
     placed = {a.get_actor_label(): a for a in actors() if a.actor_has_tag(TAG)}
     check(len(placed) == len(PROPS) + len(PRACTICALS) + 3 and len(actors()) == len(baseline) + len(placed),
           "Dressing count mismatch")
+    if not legacy_cover:
+        cover.check_hulls(placed)
     routes = crossing(loaded, False)
     for name, (location, candelas, radius, _) in PRACTICALS.items():
         point = placed["FL_Fab_" + name]
@@ -385,12 +389,10 @@ def inspect(folder):
         path, location, yaw, roll, scale, pitch = dimensions(spec)
         actor = placed["FL_Fab_" + name]
         comp = actor.static_mesh_component
-        check(comp.static_mesh == loaded[path] and not actor.get_actor_enable_collision()
+        check(comp.static_mesh == loaded[path] and cover.matches(name, actor, legacy_cover)
               and (path != scenery.WINDOW or comp.get_material(0) == loaded[GLASS])
-              and comp.get_editor_property("cast_shadow") == scenery.use_shadows(name, path)
-              and comp.get_collision_enabled() == unreal.CollisionEnabled.NO_COLLISION
-              and not comp.get_editor_property("can_ever_affect_navigation")
-              and not comp.get_editor_property("generate_overlap_events"), "Invalid prop " + name)
+              and comp.get_editor_property("cast_shadow") == scenery.use_shadows(name, path),
+              "Invalid prop " + name)
         expected = unreal.Rotator(yaw=yaw, roll=roll, pitch=pitch)
         check((actor.get_actor_location() - unreal.Vector(*location)).length() < 0.1
               and (actor.get_actor_scale3d() - unreal.Vector(*scale)).length() < .001
@@ -399,6 +401,8 @@ def inspect(folder):
             "text_materials": len(labels), "lights": 1 + len(PRACTICALS), "water_volumes": routes,
             "retuned_lights": 2, "clouds": 1, "partner_outfit": 1, "player_rifle": 1,
             "cover_skins": len(COVERS) + len(GATE), "uniforms": len(guards), "postprocess": 1,
+            "ground_cover": 0 if legacy_cover else len(cover.GROUND),
+            "trace_cover": 0 if legacy_cover else len(cover.TOP),
             "map": MAP, "backup": str(folder), "priorHash": before["sha256"]}
 
 

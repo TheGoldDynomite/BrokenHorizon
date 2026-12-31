@@ -19,7 +19,7 @@ These are Unreal game views with staged positions. The pictures omit the HUD. Us
 
 ## What the saved map contains
 
-The [level check](../../Content/Python/dress_first_light_fab.py) compared the saved pass against the original 125 actors by GUID, transform, tags and recorded collision settings. The editor reloaded 644 actors. The 519 tagged additions comprise 509 mesh placements, eight lights, a cloud layer and a grading volume. In **World Outliner > First Light > Local Fab**, inspect the `BH_Fab_FirstLight_01` actors. Their meshes have no gameplay collision, overlap events or navigation influence. The level uses 43 finish assignments, two corrected sign materials, ten fitted covers and adjustments to the sun and skylight. The previous custom scenery meshes are unused.
+The [level check](../../Content/Python/dress_first_light_fab.py) compared the saved pass against the original 125 actors by GUID, transform, tags and recorded collision settings. The editor reloaded 644 actors. The 519 tagged additions comprise 509 mesh placements, eight lights, a cloud layer and a grading volume. In **World Outliner > First Light > Local Fab**, inspect the `BH_Fab_FirstLight_01` actors. The [cover check](#solid-cover) lists the exceptions to the default of cosmetic placement. All additions have overlap events disabled on the placed meshes. The level uses 43 finish assignments, two corrected sign materials, ten fitted covers and adjustments to the sun and skylight. The previous custom scenery meshes are unused.
 
 The [placement list](../../Content/Python/first_light_scenery.py) uses the original Fab content. UE supplies the sky, cloud and water materials. The [uniform setup](../../Content/Python/first_light_uniforms.py) fits Janxo3D's Skin2 on three opening guards and the five Attack A garrison actors. The existing character mesh owns animation and hit tests. `FL_PlayerStart` holds the alternate Skin3 partner, rifle, optic and the existing Infima Games fire and reload references. A level without this equipment uses the original player presentation.
 
@@ -119,12 +119,50 @@ print(info)
 print(dress.inspect(info["backup"]))
 ```
 
-5. Confirm 125 original actors, 519 additions, 43 finishes, two sign materials, eight uniforms, one partner outfit and one rifle setup. Check the route in the viewport. Only First Light should be dirty. If the inspection fails, preserve the backup and investigate before saving. Never rerun the import into a partial destination.
+5. Confirm 125 original actors, 519 additions, 43 finishes, two sign materials, eight uniforms, one partner outfit and one rifle setup, 21 ground props and ten pieces that block sight without changing navigation. Check the route in the viewport. Only First Light should be dirty. If the inspection fails, preserve the backup and investigate before saving. Never rerun the import into a partial destination.
 6. Run `print(dress.save_preview(info["backup"]))`. Reopen First Light from disk. Run `import dress_first_light_fab as dress` and `print(dress.inspect(r"FULL_BACKUP_DIRECTORY"))` with the recorded path. With no pending edits, run `import validate_first_light_graybox as route` then `print(route.validate())`. Expect a First Light route PASS and three opening guards. Reopen First Light if the validator switched levels.
 7. Add entries 31 and 32 at medium quality to the default `/Game/Fab/Megascans` folder. Run `import first_light_drops as drops`, then `print(drops.prepare_materials())`. This enables Nanite use on just the two local material instances where needed. Run `gear = drops.preview()` on the clean dressed map, then `print(gear)`. It creates a verified backup. Only the two blank equipment fields on FL_PlayerStart should change. Run `print(drops.save_preview(gear["folder"]))`. Reopen the saved map and run `print(drops.inspect())`. An already fitted map needs only `inspect()`. [Supply check](../../Content/Python/first_light_drops.py).
 8. Select **Play > Multiplayer Options > Number of Players = 2**, **Play As Listen Server**, then **New Editor Window (PIE)**. Repeat with **Play As Client** and two clients on the editor server. Use isolated test saves. Restore the previous settings afterward. Follow the [two-player route](../Broken_Horizon_Alpha_GDD_v3.md) and the [input checks](../EDITOR_HANDOFF.md). No Blueprint compile or Save All is needed.
 
 Keep `Content/Fab/`, `Content/Modern_Insurgent_7/`, `Content/PN_interactiveSpruceForest/`, `Content/BrokenHorizon/Environment/FirstLightFab/`, source downloads, backups and the dressed `Content/BrokenHorizon/Maps/L_FirstLight_Graybox.umap` local. The map is tracked. Inspect every staged path. This machine was upgraded in stages. The full sequence on a second fresh checkout remains untested.
+
+## Solid cover
+
+[The paired drums](FirstLight/67-Approach-Drums.png) sit on the right
+of the approach to Admin. A shot into the near drum should stop on its
+surface. A shot above it still reaches the pallet. Use the same dressed
+level on every machine. The public map has no drums or additional blockers.
+
+[Placement rules](../../Content/Python/first_light_cover.py) use the
+imported hulls on 21 ground props. These block movement, affect navigation
+and take impacts. Ten smaller pieces sit above existing solid cover. Only
+visibility traces hit these pieces. These changes affect the placed
+components. The source meshes and the 125 original actors are unchanged.
+
+### Upgrading a previous local installation
+
+Skip this section on a new installation and on the updated map. For an
+earlier fully dressed level with the two supply items, open First Light
+with no unsaved work. In **Output Log > Python**, set `original` to the
+directory containing the original `before.json` from step 4.
+
+```python
+import first_light_cover as cover
+import dress_first_light_fab as dress
+info = cover.preview(original)
+print(info)
+```
+
+Keep the new backup directory in `info["folder"]`. Run
+[the movement and impact checks](../EDITOR_HANDOFF.md#check-the-drums-outside-admin).
+Stop PIE. If they pass, run `print(cover.save_preview(info["folder"]))`.
+Open the main menu level, reopen First Light and run
+`print(dress.inspect(original))`. Check `ground_cover` is 21 and
+`trace_cover` is 10. Save only this level. No mesh rebuild is required.
+
+The local backup is in `Saved/FirstLightFab/20261231T143828311623Z/`.
+Its `cover-saved.json` records both hashes. The reopened map was
+`eb94704dd195ce7178f31bc8d721e77eec029945c075546cc7fa4377dd030bfe`.
 
 ## Evidence and remaining limits
 

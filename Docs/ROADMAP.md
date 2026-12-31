@@ -11,10 +11,12 @@ defines the gates after this run.
 passed a scripted two-player run through the defense and a cold resume.
 Both players now see [the next order and support](Production/Alpha_Progress.md#orders-at-the-shelter)
 alongside their own ammunition. [Reload interruptions](EDITOR_HANDOFF.md#interrupt-a-reload)
-passed in two local windows. Check the approach to Admin, the Security
-gate, Comms and Rally for cover that appears solid but lets people or
-shots through. Verify the edges with actual fire. Repeat with two people
-on separate PCs and listen for late reload sounds.
+passed in two local windows. [The cover checks](Production/Alpha_Progress.md#checking-the-drums-outside-admin)
+passed in both local multiplayer modes. Next check whether both players
+can identify their actual controls at the first report and on Command.
+Compare keyboard, remapped keys and controller prompts, including what
+the guest can do when only the host may commit a deployment. Repeat
+with two people on separate PCs and listen for late reload sounds.
 
 ## 1. Fix the starting HUD and agree on the test setup
 

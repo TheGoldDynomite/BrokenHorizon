@@ -39,6 +39,24 @@ Check the title at 1280 × 720 and at 3434 × 1402. The player's eyes and
 the objectives should stay clear of the controls. Inspect the partner's
 trigger hand and optic in motion. Retry a reload interrupted by damage.
 
+## Check the drums outside Admin
+
+1. All players and the server need the same [dressed level](Production/FirstLight_Fab.md#solid-cover).
+   Open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`. Set **Play >
+   Number of Players** to **2** and **Net Mode** to **Play As Listen Server**.
+   Choose **New Editor Window (PIE)**.
+2. Wait for the navigation build to finish. In **Output Log > Python**,
+   run `import validate_first_light_cover as cover` and
+   `print(cover.validate_placements())`. Expect 31 impact checks, 21
+   body sweeps, two clear traces per world and ten complete routes.
+3. Leave the shelter and take the right side of the first tarped load.
+   Fire at the nearer drum, then over the lid. Watch the strike on both
+   screens and walk into the drum. The player should stay outside it.
+   Repeat at the barrier by Admin. Check that the red card remains usable.
+4. Stop and repeat with **Play As Client** and two players. The check
+   should count three worlds. Return the Play settings to their previous
+   values. A separate machine and real devices still need a human check.
+
 ## Interrupt a reload
 
 Use [Host First Light](#host-first-light) and a fresh test profile on
