@@ -35,6 +35,10 @@ protected:
     virtual void NativeOnInitialized() override;
 
     virtual void NativeConstruct() override;
+    virtual void NativeDestruct() override;
+
+    UFUNCTION()
+    void RefreshContinuePrompt();
 
     virtual void NativeTick(
         const FGeometry& MyGeometry,
@@ -63,7 +67,10 @@ protected:
     TObjectPtr<UTextBlock> ContinuePrompt;
 
     FVector2D LastLayoutSize = FVector2D::ZeroVector;
+    FKey KeyboardCommand;
+    FKey GamepadCommand;
     bool bShowingScrollHint = false;
+    bool bLastScrollSample = false;
     bool bContinueInputArmed = false;
     bool bContinueRequestSent = false;
 };

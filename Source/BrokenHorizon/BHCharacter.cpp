@@ -11690,9 +11690,14 @@ bool ABHCharacter::ExecuteDeployOperationRequest(
         (BHOperationRoute::HasFirstLightVictory(GetWorld()) || BHOperationRoute::HasKoronaDefenseVictory(GetWorld())))
     {
         ABHCharacter* Host = BHPlayerResolver::Find(this);
-        if (!IsValid(Host) || !Host->IsLocallyControlled() || Host->bIsHandlingMissionComplete ||
+        if (!IsValid(Host) || !Host->IsLocallyControlled() ||
             bIsHandlingMissionComplete || bIsHandlingDeath || bRuntimeWarOperation)
         {
+            return false;
+        }
+        if (Host->bIsHandlingMissionComplete)
+        {
+            ClientHostReportPending();
             return false;
         }
         return Host->ExecuteDeployOperationRequest(SectorID, OperationType);
@@ -15709,6 +15714,14 @@ void ABHCharacter::ClientCompleteFieldRespawn_Implementation()
         PlayerController->SetIgnoreLookInput(false);
         PlayerController->SetInputMode(FInputModeGameOnly());
         PlayerController->bShowMouseCursor = false;
+    }
+}
+
+void ABHCharacter::ClientHostReportPending_Implementation()
+{
+    if (bWarMapOpen && bWarMapDeploymentMode && !bRuntimeWarOperation && IsValid(WarMapWidget))
+    {
+        WarMapWidget->ShowHostReportPending();
     }
 }
 

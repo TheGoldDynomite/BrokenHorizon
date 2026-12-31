@@ -39,6 +39,27 @@ Check the title at 1280 × 720 and at 3434 × 1402. The player's eyes and
 the objectives should stay clear of the controls. Inspect the partner's
 trigger hand and optic in motion. Retry a reload interrupted by damage.
 
+## Read the report and choose an order
+
+1. [Host First Light](#host-first-light) with disposable profiles. In
+   **Settings > Remap Controls**, assign **War Map** to N for one player and
+   a free gamepad button for the other. In **Input Prompts** try Auto and
+   Both. Use 1280 × 720 and 150% HUD scale. Finish the opening together.
+2. Compare the two reports and each footer. Each player must see the
+   assigned button. On long reports hold Page Down or D-pad Down. The
+   last line must be reachable without opening Command. Try the old M key.
+3. Guest opens Command first. Select **Defend Korona Crossroads**. Keep
+   the host on the report. Request defense. Expect a message to try again
+   after the host finishes. Check the source supply. Wait for the host
+   to open Command and verify the request did not run by itself.
+4. When short of ammunition, hold confirm through the warning. Check for
+   no charge. Change operation, return, then wait four seconds after the
+   next warning. The next press must ask again. Press and release again
+   within four seconds to send the request. Both players should arrive
+   on one defense with exactly 10 supply spent. Repeat with roles swapped.
+5. Restore the recorded bindings, prompts and HUD scale. No Blueprint
+   connections or map saves are needed.
+
 ## Check the drums outside Admin
 
 1. All players and the server need the same [dressed level](Production/FirstLight_Fab.md#solid-cover).

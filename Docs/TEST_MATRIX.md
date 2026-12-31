@@ -1,5 +1,15 @@
 # Broken Horizon - Test Matrix
 
+## Report and deployment controls
+
+`Tools/Validate.ps1 -RequireTests` runs
+[`BrokenHorizon.UI.FirstLight`](../Source/BrokenHorizon/Private/Tests/BHCommandInputTests.cpp).
+`ReportBindingPrompts` checks both devices, duplicates, scrolling keys
+and a one-frame delay in layout. `CommandInputSafety` checks which buttons
+repeat, overlapping bindings and the owner-only notification. Run
+[the two-player check](EDITOR_HANDOFF.md#read-the-report-and-choose-an-order)
+to verify actual input, order IDs, warning expiry and supply on both sides.
+
 ## Interrupted reloads
 
 Run `Tools/Validate.ps1 -RequireTests`. The

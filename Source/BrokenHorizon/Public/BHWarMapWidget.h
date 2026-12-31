@@ -60,6 +60,9 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Persistent War")
     void SetDeploymentMode(bool bEnabled);
 
+    // An early request is declined, never queued. Ignore a late response after changing orders.
+    void ShowHostReportPending();
+
     static FString BuildStrategicControlRejection(
         bool bHasStrategicAuthority,
         bool bOperationCommitted
@@ -139,6 +142,7 @@ private:
     void BindWarSubsystem();
     void UnbindWarSubsystem();
     bool IsDeploymentRiskConfirmationActive() const;
+    void CancelDeploymentWarning();
     bool IsWithdrawalConfirmationActive() const;
     bool IsStrategicActionFeedbackActive() const;
     void RefreshOperationChoices();

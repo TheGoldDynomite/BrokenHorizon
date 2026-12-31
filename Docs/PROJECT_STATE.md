@@ -3,6 +3,23 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Report controls and guest requests on 2026-12-31
+
+**Verified in UE 5.9.** The [report and Command](ARCHITECTURE.md#from-the-report-to-command)
+use each player's bindings. Repeating a button cannot confirm a warning.
+On a listen server, a guest can request Defend Korona after the host
+finishes the report. The [guest sees a reason to wait](Production/FirstLight/69-Wait-For-Report.png)
+if they try early. No supply moves until a fresh request succeeds.
+
+The [local replay](Production/Alpha_Progress.md#choosing-the-next-order)
+includes 60 frames per player at 150% HUD scale, one shared order and
+two different kits. `Tools/Validate.ps1 -RequireTests` passed in
+`AutomationReport-20261231-071427` with 190 clean tests, six warning-only
+and no failures. An isolated editor build of the staged source with the
+original map produced the same totals in `AutomationReport-20261231-072106`.
+Physical controllers and a separate PC remain untested.
+Next inspect the block-shaped cover at Comms and retry both lanes.
+
 ## Cover at Admin, Security and Rally on 2026-12-31
 
 **Verified on the local UE 5.9 level.** The [cover pass](Production/FirstLight_Fab.md#solid-cover)
@@ -16,8 +33,8 @@ The dedicated pair also completed a revive and returned from opposite lanes.
 `Tools/Validate.ps1 -RequireTests` passed with 188 clean tests, six with
 warnings and no failures in `AutomationReport-20261231-064721`.
 [Check real devices](EDITOR_HANDOFF.md#check-the-drums-outside-admin) on separate
-PCs. Next compare the controls advertised on the report and Command
-with what each player can actually do.
+PCs. Repeat the [report and Command checks](EDITOR_HANDOFF.md#read-the-report-and-choose-an-order)
+with both players present.
 
 ## Rifle handling on 2026-12-31
 

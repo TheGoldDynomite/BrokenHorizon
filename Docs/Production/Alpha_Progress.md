@@ -1,5 +1,37 @@
 # Alpha progress
 
+## Choosing the next order
+
+**31 December 2026.** Two local PIE windows used Host First Light and Join
+Campaign. We hosted from the second window to capture the guest directly.
+The guest took the card. The host opened Security. They took different
+lanes to Rally and got the same 94-merit report. The host had 30/62
+rounds, two dressings and one medkit. The guest had 30/87, three and two.
+
+- At 1280 × 720 and 150% HUD, the [guest report](FirstLight/68-Guest-Controls.png)
+  showed the remapped left shoulder. N opened Command for the host. The
+  old M did nothing. Prompts followed the device even while reading.
+- We repeated the body temporarily in both widgets to force overflow.
+  Page Down and D-pad Down were also bound to War Map. They scrolled to
+  831.4 and 96 Slate units respectively. Neither dismissed the report.
+  After restoring the original text, the host's combined footer changed
+  on 59 of 59 frame transitions before the fix. It changed on zero of 59
+  after the fix. The guest was stable over the same 60 frames.
+- An early guest request showed [why the team was waiting](FirstLight/69-Wait-For-Report.png).
+  Western FOB stayed at 80 through the host's Continue. A new guest
+  press gave both players one common order, 70 supply and the original
+  personal kits. The host owns the save.
+- In a separate turn-two resume the host had 19 rounds. Held confirmation
+  and repeated R, T and H made no order or purchase. Switching to North
+  Pass cleared the prior warning. Binding War Map to R closed Command
+  without rallying troops. A fresh confirmation moved supply from 70 to 60.
+
+These were injected Enhanced Input and Slate events. Use
+[real devices](../EDITOR_HANDOFF.md#read-the-report-and-choose-an-order)
+to check physical repeat, feel and timing. Local records are in
+`Saved/AlphaPlan-20261231` under `CommandTransition.json`,
+`EarlyGuestAndReport.json` and `ReportAndCommand.json`.
+
 ## Checking the drums outside Admin
 
 **31 December 2026.** We staged the shooter at the same point and fired

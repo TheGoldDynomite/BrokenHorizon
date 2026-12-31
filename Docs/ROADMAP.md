@@ -12,11 +12,11 @@ passed a scripted two-player run through the defense and a cold resume.
 Both players now see [the next order and support](Production/Alpha_Progress.md#orders-at-the-shelter)
 alongside their own ammunition. [Reload interruptions](EDITOR_HANDOFF.md#interrupt-a-reload)
 passed in two local windows. [The cover checks](Production/Alpha_Progress.md#checking-the-drums-outside-admin)
-passed in both local multiplayer modes. Next check whether both players
-can identify their actual controls at the first report and on Command.
-Compare keyboard, remapped keys and controller prompts, including what
-the guest can do when only the host may commit a deployment. Repeat
-with two people on separate PCs and listen for late reload sounds.
+passed in both local multiplayer modes. The [report and Command](Production/Alpha_Progress.md#choosing-the-next-order)
+passed a scripted listen pair with different bindings. Either player can
+request Defend Korona once the host has finished reading. The host saves.
+Next fit the Comms cover to its collision and repeat the two approaches.
+Retest controls and reload sounds with two people on separate PCs.
 
 ## 1. Fix the starting HUD and agree on the test setup
 

@@ -86,11 +86,11 @@ def _validate_readiness(widget):
     for step in (
         "BuildDeploymentLoadoutPreview(this, OperationType);",
         "if (LoadoutPreview.bMaterialRisk && !IsDeploymentRiskConfirmationActive())",
-        "DeploymentRiskConfirmationExpiresAt = World->GetTimeSeconds() + 4.0f;",
         "SetStrategicActionFeedback(",
-        "*LoadoutPreview.RiskSummary, *LoadoutPreview.RecoveryGuidance",
+        "*LoadoutPreview.RiskSummary, *LoadoutPreview.RecoveryGuidance ), 4.0f );",
+        "DeploymentRiskConfirmationExpiresAt = StrategicActionFeedbackExpiresAt;",
         "return false; }",
-        "DeploymentRiskConfirmationExpiresAt = -1.0f;",
+        "CancelDeploymentWarning();",
         "OnDeployRequested.Broadcast(TargetSectorID, OperationType);",
     ):
         _, found, deploy = deploy.partition(step)
@@ -262,10 +262,12 @@ def _validate_source_contract():
             "Player->GetOperationSupportRoster()",
             '"STAGED SUPPORT {0} // {1} ROUNDS REMAINING"',
             "IsDeploymentRiskConfirmationActive()",
-            '"READINESS WARNING // %s // %s "',
+            '"READINESS WARNING // %s // %s"',
             "FOLLOW GREEN RESUPPLY MARKER",
             "TREAT WOUNDS BEFORE DEPLOYING",
-            '"// PRESS ENTER AGAIN TO DEPLOY"',
+            '"PRESS [{0}] AGAIN TO DEPLOY        [{1}] RETURN"',
+            "BHCommandInput::Accept(Style)",
+            "CancelDeploymentWarning();",
             "DeploymentRiskConfirmationExpiresAt",
             '"FIELD PLAN // %.1f KM // WINDOW %.1f MIN "',
             '"// ETA %.1f MIN // RANGE %.0f KM // %s"',
@@ -306,7 +308,11 @@ def _validate_source_contract():
             '"DEPLOYMENT BLOCKED // NO VIABLE OPERATION"',
             '"NO FRIENDLY STAGING ROUTE"',
             '"DEPLOYMENT BLOCKED // INSUFFICIENT SUPPLY "',
-            "Key == EKeys::M || Key == EKeys::Escape",
+            "InKeyEvent.IsRepeat() && !BHCommandInput::CanRepeat(Key, bDeploymentMode)",
+            "BHCommandInput::BackKeys(Settings, bGamepad, bDeploymentMode)",
+            "if (Back.Contains(Key))",
+            "Settings->NotifyInputDeviceUsed(bGamepad);",
+            'BHCommandInput::Choose(Style, TEXT("A/D"), TEXT("D-PAD LEFT/RIGHT"))',
         ),
     )
     _require_fragments(

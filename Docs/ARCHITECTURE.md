@@ -1,5 +1,23 @@
 # Broken Horizon - Architecture
 
+## From the report to Command
+
+[Both screens](../Source/BrokenHorizon/Private/BHCommandInput.h) resolve
+the local device preference and field bindings. The report listens to
+`UBHUserSettingsSubsystem::OnInputBindingsChanged` while constructed.
+[The report](../Source/BrokenHorizon/Private/BHMissionCompleteWidget.cpp)
+lets the body take scroll keys immediately and waits for two matching
+layout measurements before changing the footer. Slate and controller
+polling share a latch for one Continue request.
+
+[Command](../Source/BrokenHorizon/Private/BHWarMapWidget.cpp) allows
+repeats for browsing orders. A new selection or new feedback cancels a
+pending readiness warning. Return takes precedence over a paid shortcut.
+For Defend Korona the [listen server](../Source/BrokenHorizon/BHCharacter.cpp)
+routes the guest request to the host's pawn. If the host is still reading,
+`ClientHostReportPending` replies only to the requester. No order is queued.
+The host remains the save owner.
+
 ## Interrupted reloads
 
 [Weapon state](../Source/BrokenHorizon/Private/BHWeaponComponent.cpp)

@@ -1023,6 +1023,9 @@ protected:
     void ClientCompleteFieldRespawn();
 
     UFUNCTION(Client, Reliable)
+    void ClientHostReportPending();
+
+    UFUNCTION(Client, Reliable)
     void ClientConfirmOperationDeployment(
         FName SectorID,
         FName SupplySourceSectorID,

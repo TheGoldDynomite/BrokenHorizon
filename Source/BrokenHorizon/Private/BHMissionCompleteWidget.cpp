@@ -1,6 +1,8 @@
 #include "BHMissionCompleteWidget.h"
 
+#include "BHCommandInput.h"
 #include "BHUIStyle.h"
+#include "Engine/GameInstance.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/CanvasPanel.h"
@@ -46,7 +48,7 @@ void UBHMissionCompleteWidget::NativeOnInitialized()
     BodySlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 20.0f));
     DebriefScrollBox->AddChild(MissionCompleteText);
     Layout->AddChildToVerticalBox(ContinuePrompt)->SetSize(FSlateChildSize(ESlateSizeRule::Automatic));
-    ContinuePrompt->SetText(NSLOCTEXT("BrokenHorizon", "DebriefContinueFooter", "[ENTER / M] OPEN STRATEGIC COMMAND"));
+    RefreshContinuePrompt();
     BHUIStyle::Apply(*this, EBHUIStyleContext::Overlay);
     RefreshDebriefLayout();
 }
@@ -90,6 +92,36 @@ void UBHMissionCompleteWidget::NativeConstruct()
     SetIsFocusable(true);
     bContinueInputArmed = false;
     bContinueRequestSent = false;
+    bLastScrollSample = false;
+    bShowingScrollHint = false;
+    if (auto* Settings = GetGameInstance() ? GetGameInstance()->GetSubsystem<UBHUserSettingsSubsystem>() : nullptr)
+    {
+        Settings->OnInputBindingsChanged.AddUniqueDynamic(this, &UBHMissionCompleteWidget::RefreshContinuePrompt);
+    }
+    RefreshContinuePrompt();
+}
+
+void UBHMissionCompleteWidget::NativeDestruct()
+{
+    if (auto* Settings = GetGameInstance() ? GetGameInstance()->GetSubsystem<UBHUserSettingsSubsystem>() : nullptr)
+    {
+        Settings->OnInputBindingsChanged.RemoveDynamic(this, &UBHMissionCompleteWidget::RefreshContinuePrompt);
+    }
+    Super::NativeDestruct();
+}
+
+void UBHMissionCompleteWidget::RefreshContinuePrompt()
+{
+    const auto* Settings = GetGameInstance() ? GetGameInstance()->GetSubsystem<UBHUserSettingsSubsystem>() : nullptr;
+    KeyboardCommand = BHCommandInput::ReportKey(
+        Settings ? Settings->GetInputBinding(TEXT("WarMap"), false) : EKeys::M, bShowingScrollHint);
+    GamepadCommand = BHCommandInput::ReportKey(
+        Settings ? Settings->GetInputBinding(TEXT("WarMap"), true) : EKeys::Gamepad_Special_Left, bShowingScrollHint);
+    if (IsValid(ContinuePrompt))
+    {
+        ContinuePrompt->SetText(BHCommandInput::ReportHint(
+            BHCommandInput::Mode(Settings), KeyboardCommand, GamepadCommand, bShowingScrollHint));
+    }
 }
 
 void UBHMissionCompleteWidget::NativeTick(
@@ -103,17 +135,13 @@ void UBHMissionCompleteWidget::NativeTick(
         ApplyDebriefLayout(MyGeometry.GetLocalSize());
     }
 
-    if (IsValid(DebriefScrollBox) && IsValid(ContinuePrompt))
+    const bool bCanScroll = IsValid(DebriefScrollBox) && DebriefScrollBox->GetScrollOffsetOfEnd() > 1.0f;
+    const bool bShowHint = BHCommandInput::ScrollHint(bShowingScrollHint, bLastScrollSample, bCanScroll);
+    bLastScrollSample = bCanScroll;
+    if (bShowingScrollHint != bShowHint)
     {
-        const bool bCanScroll = DebriefScrollBox->GetScrollOffsetOfEnd() > 1.0f;
-        if (bCanScroll != bShowingScrollHint)
-        {
-            bShowingScrollHint = bCanScroll;
-            ContinuePrompt->SetText(bCanScroll
-                ? NSLOCTEXT("BrokenHorizon", "DebriefScrollFooter",
-                    "[PGUP / PGDN] SCROLL     [ENTER / M] OPEN STRATEGIC COMMAND")
-                : NSLOCTEXT("BrokenHorizon", "DebriefContinueFooter", "[ENTER / M] OPEN STRATEGIC COMMAND"));
-        }
+        bShowingScrollHint = bShowHint;
+        RefreshContinuePrompt();
     }
 
     if (bContinueRequestSent)
@@ -128,25 +156,25 @@ void UBHMissionCompleteWidget::NativeTick(
         return;
     }
 
-    const FKey GamepadAccept =
-        EKeys::Virtual_Gamepad_Accept.GetVirtualKey();
-    const bool bContinueDown =
-        PlayerController->IsInputKeyDown(EKeys::Enter) ||
-        PlayerController->IsInputKeyDown(EKeys::SpaceBar) ||
-        PlayerController->IsInputKeyDown(EKeys::M) ||
-        PlayerController->IsInputKeyDown(GamepadAccept);
-
-    if (!bContinueDown)
+    const FKey GamepadAccept = EKeys::Virtual_Gamepad_Accept.GetVirtualKey();
+    const auto Down = [PlayerController](const FKey& Key)
+    {
+        return Key.IsValid() && PlayerController->IsInputKeyDown(Key);
+    };
+    if (!Down(EKeys::Enter) && !Down(EKeys::SpaceBar) && !Down(GamepadAccept) &&
+        !Down(KeyboardCommand) && !Down(GamepadCommand))
     {
         bContinueInputArmed = true;
         return;
     }
-
-    if (bContinueInputArmed &&
-        (PlayerController->WasInputKeyJustPressed(EKeys::Enter) ||
-         PlayerController->WasInputKeyJustPressed(EKeys::SpaceBar) ||
-         PlayerController->WasInputKeyJustPressed(EKeys::M) ||
-         PlayerController->WasInputKeyJustPressed(GamepadAccept)))
+    const auto Pressed = [PlayerController, bCanScroll](const FKey& Key)
+    {
+        // The scroll keys belong to the body immediately, including the first measured frame.
+        return Key.IsValid() && !(bCanScroll && BHCommandInput::IsScroll(Key)) &&
+            PlayerController->WasInputKeyJustPressed(Key);
+    };
+    if (bContinueInputArmed && (Pressed(EKeys::Enter) || Pressed(EKeys::SpaceBar) ||
+        Pressed(GamepadAccept) || Pressed(KeyboardCommand) || Pressed(GamepadCommand)))
     {
         RequestContinue();
     }
@@ -158,6 +186,10 @@ FReply UBHMissionCompleteWidget::NativeOnKeyDown(
 )
 {
     const FKey Key = InKeyEvent.GetKey();
+    if (auto* Settings = GetGameInstance() ? GetGameInstance()->GetSubsystem<UBHUserSettingsSubsystem>() : nullptr)
+    {
+        Settings->NotifyInputDeviceUsed(Key.IsGamepadKey());
+    }
 
     // Keep keyboard focus on the report and the Continue prompt in view.
     if (IsValid(DebriefScrollBox) && DebriefScrollBox->GetScrollOffsetOfEnd() > 1.0f)
@@ -180,9 +212,9 @@ FReply UBHMissionCompleteWidget::NativeOnKeyDown(
     if (Key == EKeys::Enter ||
         Key == EKeys::Virtual_Gamepad_Accept.GetVirtualKey() ||
         Key == EKeys::SpaceBar ||
-        Key == EKeys::M)
+        (Key.IsValid() && (Key == KeyboardCommand || Key == GamepadCommand)))
     {
-        RequestContinue();
+        if (!InKeyEvent.IsRepeat()) { RequestContinue(); }
         return FReply::Handled();
     }
 
@@ -196,6 +228,7 @@ void UBHMissionCompleteWidget::RequestContinue()
         return;
     }
 
+    bContinueInputArmed = false;
     bContinueRequestSent = true;
     OnContinueRequested.Broadcast();
 }

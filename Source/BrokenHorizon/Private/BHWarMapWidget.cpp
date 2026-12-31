@@ -2,6 +2,7 @@
 
 #include "BHCharacter.h"
 #include "BHCombatStatusWidget.h"
+#include "BHCommandInput.h"
 
 // Authored strategic-command markers retained beside localized display text.
 namespace BHStrategicCommandSourceContract
@@ -1364,6 +1365,18 @@ void UBHWarMapWidget::NativeTick(
     }
 }
 
+void UBHWarMapWidget::ShowHostReportPending()
+{
+    if (bDeploymentMode && HasSelectedOperation() &&
+        OperationSectorChoices[SelectedOperationIndex] == TEXT("KoronaCrossroads") &&
+        OperationTypeChoices[SelectedOperationIndex] == EBHWarPriorityType::Defend &&
+        !IsDeploymentRiskConfirmationActive())
+    {
+        SetStrategicActionFeedback(NSLOCTEXT("BrokenHorizon", "HostReportPending",
+            "HOST IS READING THE REPORT   /   TRY AGAIN WHEN THE HOST IS READY").ToString());
+    }
+}
+
 bool UBHWarMapWidget::TryDeploySelectedOperation()
 {
     if (!IsValid(WarSubsystem) || !HasSelectedOperation())
@@ -1429,27 +1442,19 @@ bool UBHWarMapWidget::TryDeploySelectedOperation()
     if (LoadoutPreview.bMaterialRisk &&
         !IsDeploymentRiskConfirmationActive())
     {
-        if (const UWorld* World = GetWorld())
-        {
-            DeploymentRiskConfirmationExpiresAt =
-                World->GetTimeSeconds() + 4.0f;
-        }
-
         SetStrategicActionFeedback(
             FString::Printf(
-                TEXT(
-                    "READINESS WARNING // %s // %s "
-                    "// PRESS ENTER AGAIN TO DEPLOY"
-                ),
+                TEXT("READINESS WARNING // %s // %s"),
                 *LoadoutPreview.RiskSummary,
                 *LoadoutPreview.RecoveryGuidance
             ),
             4.0f
         );
+        DeploymentRiskConfirmationExpiresAt = StrategicActionFeedbackExpiresAt;
         return false;
     }
 
-    DeploymentRiskConfirmationExpiresAt = -1.0f;
+    CancelDeploymentWarning();
     OnDeployRequested.Broadcast(TargetSectorID, OperationType);
     return true;
 }
@@ -1459,6 +1464,8 @@ void UBHWarMapWidget::SetStrategicActionFeedback(
     float DurationSeconds
 )
 {
+    // A different notice must never leave a hidden second confirmation armed.
+    DeploymentRiskConfirmationExpiresAt = -1.0f;
     StrategicActionFeedback = Feedback;
 
     if (const UWorld* World = GetWorld())
@@ -1505,22 +1512,36 @@ FReply UBHWarMapWidget::NativeOnKeyDown(
 )
 {
     const FKey Key = InKeyEvent.GetKey();
+    if (InKeyEvent.IsRepeat() && !BHCommandInput::CanRepeat(Key, bDeploymentMode))
+    {
+        return FReply::Handled();
+    }
+
+    auto* Settings = GetGameInstance() ? GetGameInstance()->GetSubsystem<UBHUserSettingsSubsystem>() : nullptr;
+    const bool bGamepad = Key.IsGamepadKey();
+    if (IsValid(Settings))
+    {
+        Settings->NotifyInputDeviceUsed(bGamepad);
+        Invalidate(EInvalidateWidgetReason::Paint);
+    }
+    const auto Back = BHCommandInput::BackKeys(Settings, bGamepad, bDeploymentMode);
+    if (Back.Contains(Key))
+    {
+        OnCloseRequested.Broadcast();
+        return FReply::Handled();
+    }
 
     // The outcome is read-only. Travel can be requested once from the
     // isolated battlefield, without reopening the deployment controls.
     if (!bDeploymentMode && IsValid(WarSubsystem) && WarSubsystem->IsCampaignResolved())
     {
-        const auto* Settings = GetGameInstance() ? GetGameInstance()->GetSubsystem<UBHUserSettingsSubsystem>() : nullptr;
-        const bool bGamepad = Key.IsGamepadKey();
-        const FKey MapKey = IsValid(Settings) ? Settings->GetInputBinding(TEXT("WarMap"), bGamepad)
-            : (bGamepad ? EKeys::Gamepad_Special_Left : EKeys::M);
         const FKey ReturnKey = IsValid(Settings) ? Settings->GetInputBinding(TEXT("Reload"), bGamepad)
             : (bGamepad ? EKeys::Gamepad_FaceButton_Left : EKeys::R);
-        if (Key == MapKey || Key == EKeys::Escape || Key == EKeys::Gamepad_FaceButton_Right)
+        if (Key == EKeys::Virtual_Gamepad_Back.GetVirtualKey() && Key != ReturnKey)
         {
             OnCloseRequested.Broadcast();
         }
-        else if (Key == ReturnKey && !InKeyEvent.IsRepeat() && OnReturnToShelter.IsBound())
+        else if (Key == ReturnKey && OnReturnToShelter.IsBound())
         {
             FText Failure;
             if (OnReturnToShelter.Execute(Failure))
@@ -1535,7 +1556,7 @@ FReply UBHWarMapWidget::NativeOnKeyDown(
         return FReply::Handled();
     }
 
-    if ((Key == EKeys::Left ||
+    if (bDeploymentMode && (Key == EKeys::Left ||
          Key == EKeys::A ||
          Key == EKeys::Gamepad_DPad_Left))
     {
@@ -1543,7 +1564,7 @@ FReply UBHWarMapWidget::NativeOnKeyDown(
         return FReply::Handled();
     }
 
-    if ((Key == EKeys::Right ||
+    if (bDeploymentMode && (Key == EKeys::Right ||
          Key == EKeys::D ||
          Key == EKeys::Gamepad_DPad_Right))
     {
@@ -1579,19 +1600,7 @@ FReply UBHWarMapWidget::NativeOnKeyDown(
 
         if (SectorID.IsNone())
         {
-            StrategicActionFeedback =
-                TEXT(
-                    "MOBILIZATION BLOCKED // "
-                    "NO FRIENDLY STAGING ROUTE"
-                );
-
-            if (const UWorld* World = GetWorld())
-            {
-                StrategicActionFeedbackExpiresAt =
-                    World->GetTimeSeconds() + 4.0f;
-            }
-
-            Invalidate(EInvalidateWidgetReason::Paint);
+            SetStrategicActionFeedback(TEXT("MOBILIZATION BLOCKED // NO FRIENDLY STAGING ROUTE"));
             return FReply::Handled();
         }
 
@@ -1850,13 +1859,6 @@ FReply UBHWarMapWidget::NativeOnKeyDown(
             Invalidate(EInvalidateWidgetReason::Paint);
         }
 
-        return FReply::Handled();
-    }
-
-    if (!bDeploymentMode &&
-        (Key == EKeys::M || Key == EKeys::Escape))
-    {
-        OnCloseRequested.Broadcast();
         return FReply::Handled();
     }
 
@@ -3525,12 +3527,10 @@ int32 UBHWarMapWidget::NativePaint(
     const UBHUserSettingsSubsystem* UserSettings = GameInstance
         ? GameInstance->GetSubsystem<UBHUserSettingsSubsystem>()
         : nullptr;
-    const FString WarMapPrompt = IsValid(UserSettings)
-        ? UserSettings->GetInputBindingPrompt(FName(TEXT("WarMap")))
-        : FString();
-    const FString PausePrompt = bDeploymentMode && IsValid(UserSettings)
-        ? UserSettings->GetInputBindingPrompt(FName(TEXT("Pause")))
-        : FString();
+    const auto Style = BHCommandInput::Mode(UserSettings);
+    const auto KeyboardBack = BHCommandInput::BackKeys(UserSettings, false, bDeploymentMode);
+    const auto PadBack = BHCommandInput::BackKeys(UserSettings, true, bDeploymentMode);
+    const FString BackPrompt = BHCommandInput::Choose(Style, KeyboardBack.Label(), PadBack.Label());
     if (bReviewingOutcome && OnReturnToShelter.IsBound() && !IsStrategicActionFeedbackActive())
     {
         const FString ReturnKey = IsValid(UserSettings)
@@ -3539,20 +3539,42 @@ int32 UBHWarMapWidget::NativePaint(
             "[{0}] RETURN TO STAGING AND SAVE      [M / ESC] STAY IN THE FIELD"),
             FText::FromString(ReturnKey.IsEmpty() ? TEXT("R") : ReturnKey)).ToString();
     }
-    FooterText.ReplaceInline(
-        TEXT("[M / ESC]"),
-        *FString::Printf(TEXT("[%s / %s]"),
-            WarMapPrompt.IsEmpty() ? TEXT("M") : *WarMapPrompt,
-            PausePrompt.IsEmpty() ? TEXT("ESC") : *PausePrompt),
-        ESearchCase::CaseSensitive
-    );
-    if (!WarMapPrompt.IsEmpty())
+    FooterText.ReplaceInline(TEXT("[M / ESC]"), *FString::Printf(TEXT("[%s]"), *BackPrompt), ESearchCase::CaseSensitive);
+    if (bDeploymentMode)
     {
-        FooterText.ReplaceInline(
-            TEXT("[M]"),
-            *FString::Printf(TEXT("[%s]"), *WarMapPrompt),
-            ESearchCase::CaseSensitive
-        );
+        const FString Select = BHCommandInput::Choose(Style, TEXT("A/D"), TEXT("D-PAD LEFT/RIGHT"));
+        const FString Confirm = BHCommandInput::Accept(Style);
+        FooterText.ReplaceInline(TEXT("[A/D]"), *FString::Printf(TEXT("[%s]"), *Select), ESearchCase::CaseSensitive);
+        FooterText.ReplaceInline(TEXT("[ENTER]"), *FString::Printf(TEXT("[%s]"), *Confirm), ESearchCase::CaseSensitive);
+        if (IsDeploymentRiskConfirmationActive())
+        {
+            DeploymentActions = FText::Format(NSLOCTEXT("BrokenHorizon", "ConfirmDeploymentRisk",
+                "PRESS [{0}] AGAIN TO DEPLOY        [{1}] RETURN"),
+                FText::FromString(Confirm), FText::FromString(BackPrompt)).ToString();
+        }
+        else if (DeploymentActions.Contains(TEXT("[")))
+        {
+            // These optional, paid requests currently have keyboard shortcuts only.
+            for (const FKey& Shortcut : {EKeys::R, EKeys::T, EKeys::H})
+            {
+                if (KeyboardBack.Contains(Shortcut))
+                {
+                    const FString Label = FString::Printf(TEXT("[%s]"), *Shortcut.ToString());
+                    DeploymentActions.ReplaceInline(*Label, TEXT("[KEY IN USE]"), ESearchCase::CaseSensitive);
+                }
+            }
+            if (Style == EBHInputPromptMode::Gamepad)
+            {
+                DeploymentActions = TEXT("KEYBOARD     ") + DeploymentActions;
+            }
+        }
+    }
+    else if (IsValid(UserSettings))
+    {
+        const FString WarMapPrompt = UserSettings->GetInputBindingPrompt(FName(TEXT("WarMap")));
+        const FString PausePrompt = UserSettings->GetInputBindingPrompt(FName(TEXT("Pause")));
+        FooterText.ReplaceInline(TEXT("[M]"), *FString::Printf(TEXT("[%s]"), *WarMapPrompt), ESearchCase::CaseSensitive);
+        FooterText.ReplaceInline(TEXT("[ESC]"), *FString::Printf(TEXT("[%s]"), *PausePrompt), ESearchCase::CaseSensitive);
     }
 
     if (bDeploymentMode)
@@ -3909,6 +3931,7 @@ void UBHWarMapWidget::RefreshOperationChoices()
 
     if (OperationSectorChoices.IsEmpty())
     {
+        CancelDeploymentWarning();
         return;
     }
 
@@ -3922,8 +3945,19 @@ void UBHWarMapWidget::RefreshOperationChoices()
             OperationTypeChoices[Index] == PreviousOperationType)
         {
             SelectedOperationIndex = Index;
-            break;
+            return;
         }
+    }
+    CancelDeploymentWarning();
+}
+
+void UBHWarMapWidget::CancelDeploymentWarning()
+{
+    if (DeploymentRiskConfirmationExpiresAt >= 0.0f)
+    {
+        DeploymentRiskConfirmationExpiresAt = -1.0f;
+        StrategicActionFeedbackExpiresAt = -1.0f;
+        StrategicActionFeedback.Reset();
     }
 }
 
@@ -3938,7 +3972,7 @@ void UBHWarMapWidget::SelectOperationOffset(int32 Offset)
         (SelectedOperationIndex + Offset +
          OperationSectorChoices.Num()) %
         OperationSectorChoices.Num();
-    DeploymentRiskConfirmationExpiresAt = -1.0f;
+    CancelDeploymentWarning();
     Invalidate(EInvalidateWidgetReason::Paint);
 }
 
