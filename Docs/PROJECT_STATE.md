@@ -3,6 +3,24 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Comms cover and a turn-two return on 2026-12-31
+
+**Verified on a fresh UE 5.9 editor server with two rendered clients.**
+The two static cover blocks stopped characters but were missing from
+Recast. `ABHWarGameState::BeginPlay` now includes solid First Light
+geometry in navigation on authority. `repair_first_light_navigation.py`
+keeps both blocks enabled in future rebuilds. No map rewrite was needed.
+
+The [live test](Production/Alpha_Progress.md) reached one report at
+Rally, one defense charge and a [shared turn-two report](Production/FirstLight/39-Defense-Report.png).
+Both support fighters returned on foot without help. The server and clients
+agreed on the next priority, Defend Korona, with no committed order.
+The editor build, `Validate.ps1 -RequireTests` and the [cover path check](TEST_MATRIX.md)
+passed. `AutomationReport-20261231-014020` recorded 173 clean passes and
+nine passes with warnings. No console errors in the fresh session.
+Check casualty timing at Rally and client medical saves next. A listen
+restart, human controls and performance still need separate evidence.
+
 ## Shared First Light access on 2026-12-31
 
 **Verified in UE 5.9 PIE with two dedicated clients.** The opening HUD now

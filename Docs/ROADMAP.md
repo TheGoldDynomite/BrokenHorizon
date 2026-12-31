@@ -46,6 +46,10 @@ Time a new pair from staging to the first report. Target 15–25 minutes.
 
 ## 4. Return together
 
+The dedicated PIE [return](Production/Alpha_Progress.md) now passes with
+both fighters navigating around solid cover. Repeat after a connected
+restart on a listen host and confirm both personal kits on arrival.
+
 Commit Defend Korona Crossroads once. Keep the guest connected through a
 checkpoint restart. Hold for eight seconds after two waves and return with
 surviving support. At one player in the shelter, verify 1/2 on both screens.

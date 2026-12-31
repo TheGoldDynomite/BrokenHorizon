@@ -1,11 +1,12 @@
 """Rebuild serialized First Light navigation without replacing map content."""
 
 import importlib.util
+import os
 import unreal
 
 
 MAP_PATH = "/Game/BrokenHorizon/Maps/L_FirstLight_Graybox"
-BUILDER_PATH = "C:/UnrealProjects/BrokenHorizon/Content/Python/build_first_light_graybox.py"
+BUILDER_PATH = os.path.join(unreal.Paths.project_content_dir(), "Python", "build_first_light_graybox.py")
 LOCAL_NAV_LABEL = "FL_AttackA_NavigationLocal"
 
 
@@ -30,26 +31,16 @@ def _ensure_attack_a_navigation(world):
     except Exception:
         pass
 
+    # Cover and floor both block movement. Omitting cover sends followers
+    # straight into the south barricade on the walk back to Security.
     for actor in actors:
         label = actor.get_actor_label()
-        if label in ("FL_CompoundFloor", "FL_CompoundRoad"):
+        if label in ("FL_CompoundFloor", "FL_CompoundRoad", "FL_CompoundCoverSouth", "FL_CompoundCoverNorth"):
             component = actor.get_editor_property("static_mesh_component")
-            try:
+            if not component.get_editor_property("can_ever_affect_navigation"):
                 component.set_editor_property("can_ever_affect_navigation", True)
-            except Exception as error:
-                unreal.log_warning(
-                    "BH_FIRST_LIGHT_NAV_REPAIR nav-affecting property unavailable actor=%s error=%s"
-                    % (actor.get_actor_label(), error)
-                )
-        elif label in ("FL_CompoundCoverSouth", "FL_CompoundCoverNorth"):
-            component = actor.get_editor_property("static_mesh_component")
-            try:
-                component.set_editor_property("can_ever_affect_navigation", False)
-            except Exception as error:
-                unreal.log_warning(
-                    "BH_FIRST_LIGHT_NAV_REPAIR cover nav property unavailable actor=%s error=%s"
-                    % (label, error)
-                )
+            if not component.get_editor_property("can_ever_affect_navigation"):
+                raise RuntimeError("Navigation must include " + label)
 
 
 def main():

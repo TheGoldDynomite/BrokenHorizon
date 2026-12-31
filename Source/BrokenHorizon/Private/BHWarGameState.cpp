@@ -33,11 +33,13 @@
 #include "BHWarMapWidget.h"
 #include "BHUserSettingsSubsystem.h"
 #include "BHWeaponComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Channel.h"
 #include "Engine/NetConnection.h"
 #include "Engine/NetDriver.h"
 #include "Engine/PackageMapClient.h"
+#include "Engine/StaticMeshActor.h"
 #include "HAL/PlatformTime.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
@@ -272,6 +274,20 @@ void ABHWarGameState::BeginPlay()
     {
         if (GetWorld()->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox")))
         {
+            // Older copies of the level exclude both Comms barricades from
+            // Recast. Only include solid map geometry, never decorative props.
+            static const FName FirstLightGeometry(TEXT("BH_Auto_FirstLight"));
+            for (TActorIterator<AStaticMeshActor> It(GetWorld()); It; ++It)
+            {
+                if (!It->ActorHasTag(FirstLightGeometry) || !It->GetActorEnableCollision()) { continue; }
+                UStaticMeshComponent* Block = It->GetStaticMeshComponent();
+                if (IsValid(Block) && !Block->CanEverAffectNavigation() &&
+                    Block->GetMobility() == EComponentMobility::Static && Block->IsQueryCollisionEnabled() &&
+                    Block->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block)
+                {
+                    Block->SetCanEverAffectNavigation(true);
+                }
+            }
             for (TActorIterator<ABHEnemySoldier> It(GetWorld()); It; ++It)
             {
                 if (It->IsFirstLightRouteGuard()) { ++FirstLightGuardCount; }

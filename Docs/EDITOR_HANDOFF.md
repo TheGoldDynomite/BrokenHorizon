@@ -4,6 +4,17 @@ These items remain pending because C++ build and NullRHI automation cannot
 prove Blueprint assignments, binary asset wiring, rendered layout, navigation,
 interaction feel, or client/server presentation.
 
+## Confirm the return from Comms
+
+Follow the [cover check](TEST_MATRIX.md) once the PIE server has built
+navigation. Expect **PASS two complete routes around solid Comms cover**.
+The fix runs on authority when the level starts. No Build Paths, Blueprint
+compile or map save is needed. After defending Korona, take the squad
+back through the open Security door. Wait outside the shelter until the
+lead player enters. Compare [1/2](Production/FirstLight/38-Regroup.png)
+and then the [shared result](Production/FirstLight/39-Defense-Report.png).
+Allow for different damage, remaining ammunition and squad casualties.
+
 ## Check shared access on the dressed level
 
 1. Use **Content > BrokenHorizon > Maps > L_FirstLight_Graybox** with isolated

@@ -1,5 +1,19 @@
 # Broken Horizon - Test Matrix
 
+## First Light cover and the return path
+
+In First Light PIE, after the server finishes building navigation, run
+`import validate_first_light_cover as cover` and `print(cover.validate())`
+in **Output Log > Python**. Both Comms blocks must stop pawns and affect
+navigation. The south probe starts at the observed stall (5514, −380).
+The north probe starts at (5780, 390). Each path to Security must be
+complete and avoid both physical footprints. The script is read-only.
+
+Then hold Korona and walk the pair home. Compare players and support on
+both clients. Check 1/2, then 2/2 with no early report when support is
+behind. Confirm the report appears when the last survivor arrives. Do
+not treat path existence alone as proof of a successful squad return.
+
 ## First Light with two players
 
 Run `Tools/TestFirstLightCoop.ps1 -EngineRoot <engine>` and repeat with

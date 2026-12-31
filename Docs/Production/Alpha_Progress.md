@@ -1,5 +1,25 @@
 # Alpha progress
 
+## Returned with the squad on 2026-12-31
+
+Two fresh dedicated PIE clients completed the route on the corrected
+navigation. Each needed one replacement at Security. They kept access,
+cleared Comms, took opposite lanes and compared identical turn-one reports.
+The test used Enhanced Input, scripted view rotation and the bound report
+and map actions. It did not overwrite navigation, health or positions.
+
+| Check | Recorded result |
+| --- | --- |
+| Deploy | Both retained 64 and 82 HP, with 30/64 and 30/75 rounds respectively. Western FOB supplied one order for 10, leaving 70. |
+| [Counterattack](FirstLight/37-Second-Wave.png) | The second player entered first. Each wave sent two attackers. Four were lost, none routed and both support fighters survived an eight-second hold. |
+| [Regroup](FirstLight/38-Regroup.png) | Both clients and the server read 1/2 players. At 2/2 players and 0/2 support, neither client had a report. The pair waited for the supporting fighters. |
+| [Report](FirstLight/39-Defense-Report.png) | The reports matched in full at 2/2 players and 2/2 support. Turn two, +97 score, 191 merit, six supply recovered, 142 support rounds and 80 HP on the weaker fighter. The players retained 30/55 and 30/61 rounds. |
+
+After acknowledgement, both clients saw Defend Korona again. Neither
+had a committed order. Local evidence is in
+`Saved/AlphaPlan-20261231/CoverReturn.json`. This run had no connected
+restart and cannot settle human pacing or the listen-host test.
+
 ## From Admin to the counterattack on 2026-12-31
 
 These were two rendered clients on one editor server. The test drove
