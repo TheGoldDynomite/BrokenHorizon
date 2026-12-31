@@ -3,6 +3,49 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Returning from the compound on 2026-12-30
+
+`Tools/TestFirstLightCoop.ps1 -Topology Listen -FinishDefense` passed
+in the Editor (`Coop_52761db777bf4747b8ea38c18e3cb6d2`). The private
+Win64 Development build added `-Casualty` in
+`Coop_2a42cc9d91a74babbe81141b39a35270`. The medic brought the host
+back at 35 HP. After field replacement, both players completed First
+Light. The host deployed the squad, reloaded and paid once. Western FOB
+retained 70 supply. The host returned at 64 HP with 30/88 rounds and the
+guest at 46 HP with 30/73. Each retained their remaining supplies.
+
+`ABHOpenWorldOperationDirector` counted four enemy losses across two
+waves and an eight-second hold. The guest returned through Security
+first. The report stayed closed at one of two players. Both players
+and both support soldiers reached staging. `ABHCharacter` delivered
+one shared victory (9564BFFA), 97 new merit, 191 total and turn 2.
+Both players reached orders. The survivors carried 142 rounds, with
+70 HP on the more injured soldier. Korona still had 45% enemy response.
+The next order was Operation Safehouse.
+
+The first cook omitted the character mesh. Rescue failed in
+`Coop_44eb14c02718491bbc1e786fb307469e`. The pass without a
+casualty in `Coop_60605d1f7c1c48fe8bcb20d7c0522b9e` could not
+establish that players could see each other. `Config/DefaultGame.ini`
+now cooks the mannequin meshes. The rebuilt package passed the rescue
+and the full mission path. `PackageDevelopment-20261230-174940.log`
+records the private archive `Packaged/A1-ReturnSquad-c9e3a81`.
+The test ran on a hash-verified copy. Two packaged clients also passed
+First Light on an Editor server in `Coop_7c5720cd6d82410a9b68b0e633387252`.
+Fresh packaged processes loaded the opening report before Continue
+(`Recovery_03b44550292445b58225aeed7967d88b`) and afterward
+(`Recovery_98bc0658251443088207f5af84cae29c`). The first required
+two acknowledgements and the second none. Both restored turn 1,
+94 merit, the card, 64 host HP and 30/88 rounds. These recovery runs
+used the opening checkpoint, separate from the live defense restart.
+
+The UE 5.9.0 override passed `Validate.ps1 -RequireTests` in
+`AutomationReport-20261230-174904` with 170 clean passes, nine with
+warnings and no failures. All five `FirstLightReturn_*` checks passed
+for defense, assignment, AI, war and map.
+The project association remains 5.8. No human controls, audio, public
+release or off-machine connections were part of these runs.
+
 ## A squad order after First Light on 2026-12-30
 
 `Tools/TestFirstLightCoop.ps1 -Topology Listen -ContinueDefense` passed

@@ -65,6 +65,12 @@ struct BROKENHORIZON_API FBHActiveOperationSnapshot
     int32 SupportAtStaging = 0;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Persistent War|Operation")
+    int32 PlayersAtStaging = 0;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Persistent War|Operation")
+    int32 PlayersReturning = 0;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Persistent War|Operation")
     FBHOpenWorldOperationState OperationState;
 
     bool IsActive() const

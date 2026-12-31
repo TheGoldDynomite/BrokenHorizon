@@ -2721,7 +2721,7 @@ protected:
     bool bPresentedStabilized = false;
     bool bMissionPresentationReady = false;
     bool bIsHandlingMissionComplete = false;
-    bool bDeferringSharedExtraction = false;
+    bool bDeferringSharedResult = false;
     bool bCampaignEpilogueAcknowledged = false;
     bool bOperationDebriefAcknowledged = false;
 

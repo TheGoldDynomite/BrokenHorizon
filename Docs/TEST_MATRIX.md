@@ -82,6 +82,24 @@ Optionally add `-Casualty`, `-MaxPlayerAHUDScale` or a Development
   `defense` field. Both players must reach wave one on the same order.
   A new connection and a fresh host process are separate recovery cases.
 
+## Hold Comms and regroup after the counterattack
+
+Use `Tools/TestFirstLightCoop.ps1 -EngineRoot <engine> -Topology Listen -FinishDefense`.
+The longer route includes the defense restart above. It exercises
+weapon fire, treatment when needed, the wave interval, the final
+hold and the physical return to staging. It reads the active operation
+snapshot and uses the same input path as the opening encounter.
+
+- Compare `DefenseWave2.png`, `DefenseHold.png` and `DefenseReturn.png`.
+  Verify the hold completes after the last attackers are gone.
+- Check `DefenseRegroup.png` on both views. B arrives first while A
+  waits outside the shelter. The operation must still be active.
+- Compare `DefenseReport.png` and `DefenseOrders.png`. Expect the same
+  report, one campaign result for the defense, two successful missions
+  in all, one result save and two acknowledgements. Confirm the new
+  priority and earned merit agree. Inspect `returnToStaging` under
+  `Saved/Logs/Codex/Coop_<id>.json`.
+
 ## First Light teammate aid and field respawn
 
 Run `Tools/TestFirstLightCoop.ps1 -EngineRoot <engine> -Casualty` and

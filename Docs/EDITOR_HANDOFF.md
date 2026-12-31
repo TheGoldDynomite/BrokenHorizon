@@ -171,7 +171,19 @@ cannot prove player traversal or feel.
     guest connected. Verify the original equipment and one deployment
     charge. Move both players with **W**, then move only the guest
     inside the perimeter. Both should enter the first counterattack
-    together. Record the enemy count and stop play.
+    together. Record the enemy count. Keep playing for the return check.
+15. Split the two approaches to Comms and repel each wave. Stay
+    inside the defensive line until the hold finishes. The objective
+    should switch to **Staging Shelter**. Check the support troops
+    start following again. Walk both players back through Security,
+    opening the door with **F** if needed.
+16. Let the guest enter the shelter first. Keep the host at least
+    10 m away. Check both players see **PLAYERS 1/2** and can still
+    move and fire. Bring the host within 4.5 m of the shelter and
+    surviving support within 7.5 m. Check both reports match. Press
+    **M** on the guest and **Enter** on the host. Compare the next
+    priority and the campaign total on both maps, then stop play.
+    No new assets or Blueprint changes are needed.
 
 **PIE verification:** The four objective IDs advance exactly once in order;
 the locked door does not open without the required credential; the correct

@@ -1,5 +1,6 @@
 // Included inside FFirstLightCoopProbe. The core ticker survives travel; world-owned objects do not.
-    enum class EDefense { Off, Orders, Deploy, Paid, Travel, Restored, Walk, CloseIn, Contact };
+    enum class EDefense { Off, Orders, Deploy, Paid, Travel, Restored, Walk, CloseIn, Contact,
+        Battle, Return, Passage, Shelter, Report, Acknowledge, NextOrders, Complete };
     EDefense Defense = EDefense::Off;
     TWeakObjectPtr<UNetConnection> DefenseConnection;
     TWeakObjectPtr<APlayerController> GuestController;
@@ -212,7 +213,7 @@
     bool PollDefense()
     {
         const double Now = FPlatformTime::Seconds();
-        if (Now - DefenseStart > 75 || !RecoveryGame.IsValid() || !DefenseConnection.IsValid())
+        if (Now - DefenseStart > (bFinishDefense ? 240 : 75) || !RecoveryGame.IsValid() || !DefenseConnection.IsValid())
         { return Finish(TEXT("defense_timeout_or_disconnect")); }
         if (!Shot.IsEmpty())
         {
@@ -220,7 +221,7 @@
             Shot.Reset();
         }
         if (!bA && Defense == EDefense::Paid) { Defense = EDefense::Travel; }
-        if (Defense == EDefense::Contact) { return Finish(TEXT("first_light_defense"), true); }
+        if (Defense == EDefense::Contact && !bFinishDefense) { return Finish(TEXT("first_light_defense"), true); }
         UWorld* Current = RecoveryGame->GetWorld();
         const bool bSample = Now >= NextLog;
         if (bSample) { NextLog = Now + 2.0; }
@@ -250,6 +251,14 @@
         const auto* War = RecoveryGame->GetSubsystem<UBHWarSubsystem>();
         auto* State = Current->GetGameState<ABHWarGameState>();
         if (!IsValid(War) || !IsValid(State)) { return Finish(TEXT("defense_missing_state")); }
+        if (bFinishDefense && Defense >= EDefense::Restored)
+        {
+            if (Tap.IsValid() && World->GetTimeSeconds() >= ReleaseAt) { Key(Tap, false); Tap = FKey(); }
+            if (Me->IsMissionFailed() || Me->IsPlayerIncapacitated() || Peer->IsPlayerIncapacitated() ||
+                Me->GetHealthComponent()->IsDead() || Peer->GetHealthComponent()->IsDead())
+            { return Finish(TEXT("defense_casualty_or_failure")); }
+            if (Defense >= EDefense::Contact) { return FinishDefense(*War, *State, Now, bSample); }
+        }
         if (Defense == EDefense::Orders)
         {
             if (!PadViewComplete(PeerFolder / TEXT("Command.png"))) { return true; }
@@ -297,6 +306,22 @@
         if (Defense == EDefense::Restored)
         {
             if (!PadViewComplete(PeerFolder / TEXT("DefenseRestored.png"))) { return true; }
+            if (bFinishDefense)
+            {
+                if (DefenseTreatment(Now, true)) { return true; }
+                Marker = Widget<UBHHitMarkerWidget>();
+                if (!Marker.IsValid()) { return Finish(TEXT("defense_no_marker")); }
+                Marker->OnHitPresentedForTest.AddSP(AsShared(), &FFirstLightCoopProbe::HitPresented);
+                Hits = Kills = 0;
+                Target.Reset();
+                Guards.Reset();
+                InitialAmmo = Me->GetWeaponComponent()->GetMagazineAmmo() + Me->GetWeaponComponent()->GetReserveAmmo();
+                for (TActorIterator<ABHDoor> It(Current); It; ++It)
+                {
+                    if (It->GetPersistenceID() == TEXT("FirstLightSecurityDoor")) { Gate = *It; }
+                }
+                if (!Gate.IsValid() || !Gate->IsUnlocked()) { return Finish(TEXT("defense_gate_not_restored")); }
+            }
             FieldStart = Me->GetActorLocation();
             Defense = EDefense::Walk;
         }

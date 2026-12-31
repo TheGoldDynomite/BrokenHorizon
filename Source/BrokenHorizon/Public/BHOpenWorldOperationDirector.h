@@ -340,6 +340,7 @@ private:
     void BeginReturnToStaging();
     void UpdateReturnToStaging();
     int32 CountSupportAtStaging() const;
+    int32 CountPlayersAtStaging(int32& OutRequired) const;
     void RestoreRouteGuards();
     void ReportFriendlySupportCasualties();
     void UpdateAttackObjectiveSecuring(float DeltaSeconds);

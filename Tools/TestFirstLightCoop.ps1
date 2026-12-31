@@ -8,6 +8,7 @@ param(
     [ValidateSet('Dedicated','Listen')][string]$Topology = 'Dedicated',
     [Parameter(ParameterSetName='Play')][switch]$Casualty,
     [Parameter(ParameterSetName='Play')][switch]$ContinueDefense,
+    [Parameter(ParameterSetName='Play')][switch]$FinishDefense,
     [Parameter(Mandatory,ParameterSetName='Resume')]
     [ValidatePattern('^Coop_[0-9a-f]{32}$')][string]$ResumeFrom,
     [Parameter(ParameterSetName='Resume')]
@@ -23,6 +24,7 @@ $project = Get-BHUProject -ProjectRoot $root
 $logs = Get-BHLogRoot -ProjectRoot $root
 $resume = $PSCmdlet.ParameterSetName -eq 'Resume'
 if ($resume) { $Topology = 'Listen' }
+if ($FinishDefense) { $ContinueDefense = $true }
 if ($ContinueDefense -and $Topology -ne 'Listen') { throw 'ContinueDefense needs -Topology Listen.' }
 
 # Each rendered process verifies its profile against its own ProjectDir.
@@ -71,7 +73,7 @@ $serverRole = if ($Topology -eq 'Listen') { 'A' } else { 'Host' }
 $summary = [ordered]@{
     run=$run; topology=$Topology; serverRole=$serverRole
     maxPlayerAHUDScale=[bool]$MaxPlayerAHUDScale
-    continueDefense=[bool]$ContinueDefense
+    continueDefense=[bool]$ContinueDefense; finishDefense=[bool]$FinishDefense
     scenario=$(if ($resume) { 'Recovery' } elseif ($Casualty) { 'RescueRoute' } else { 'Route' })
     runtime=$(if (!$game) { 'Editor' } elseif ($Topology -eq 'Listen') { 'Packaged' } else { 'EditorServerPackagedClients' })
     result='Failed'; roles=$roles; failure=''; cleanupErrors=@()
@@ -125,6 +127,7 @@ function Start-BHCoopRole {
         if ($Role -eq 'B') { $overrides += ',[/Script/Engine.UserInterfaceSettings]:ApplicationScale=1.5' }
         if ($Role -eq 'A' -and $MaxPlayerAHUDScale) { $arguments += '-BHTestHUDScale=1.5' }
         if ($ContinueDefense) { $arguments += '-BHContinueDefense' }
+        if ($FinishDefense) { $arguments += '-BHFinishDefense' }
         $probe = if ($resume) { 'BH.TestFirstLightRecovery' }
                  elseif ($Casualty) { 'BH.TestFirstLightCasualty' }
                  else { 'BH.TestFirstLightCoop' }
@@ -202,8 +205,9 @@ function Test-BHCoopRoute {
             }
         }
     }
+    $playSeconds = if ($FinishDefense) { 450 } else { 270 }
     foreach ($role in 'A','B') {
-        Wait-BHCoopMarker $role "BH_TEST_FIRST_LIGHT_COOP role=$role result=success\b" 270
+        Wait-BHCoopMarker $role "BH_TEST_FIRST_LIGHT_COOP role=$role result=success\b" $playSeconds
     }
     $server = Get-Content -Raw -LiteralPath $roles[$serverRole].log
     $completeServerLog = $server
@@ -341,6 +345,7 @@ function Assert-BHCoopDefense {
     if ($kits.Count -ne 2 -or $kits[0].Groups[1].Value -ne 'deploy' -or $kits[1].Groups[1].Value -ne 'restore' -or
         $kits[0].Groups[2].Value -cne $kits[1].Groups[2].Value) { throw 'The authority did not restore the original guest kit.' }
 
+    $completed = if ($FinishDefense) { 'first_light_return' } else { 'first_light_defense' }
     $members = @{}
     foreach ($role in 'A','B') {
         $log = Get-Content -Raw -LiteralPath $roles[$role].log
@@ -366,7 +371,7 @@ function Assert-BHCoopDefense {
         }
         if ($log -notmatch ($prefix + 'defense_walk distance_cm=[\d.]+ grounded=1 controls=1\b') -or
             $log -notmatch ($prefix + "defense_contact operation=$id wave=1 living=[1-9]\d*\b") -or
-            $log -notmatch "role=$role result=success detail=first_light_defense\b") {
+            $log -notmatch "role=$role result=success detail=$completed\b") {
             throw "Missing post-travel movement or first contact on $role"
         }
         foreach ($name in 'Defense','DefenseRestored','DefenseWalk','DefenseContact') {
@@ -376,6 +381,64 @@ function Assert-BHCoopDefense {
     if ($members.A.player -ne $members.B.peer -or $members.B.player -ne $members.A.peer -or
         $members.A.gear -ceq $members.B.gear) { throw 'Both original operators must retain distinct kits.' }
     $summary['defense'] = [ordered]@{ operation=$operation; cost=$cost; remaining=$balance; members=$members }
+    if ($FinishDefense) { Assert-BHCoopReturn $ServerLog $operation }
+}
+
+function Assert-BHCoopReturn {
+    param([string]$ServerLog, [string]$Operation)
+    $id = [regex]::Escape($Operation)
+    $start = $ServerLog.IndexOf("role=A phase=defense_contact operation=$Operation ")
+    if ($start -lt 0) { throw 'Missing combat after the checkpoint.' }
+    $fight = $ServerLog.Substring($start)
+    foreach ($event in 'BH_OPERATION_DEFENSE_HOLD_CONFIRMED sector=KoronaCrossroads ',
+        'BH_OPERATION_RETURN_STARTED sector=KoronaCrossroads ',
+        'BH_OPERATION_RETURN_COMPLETE sector=KoronaCrossroads players=2 ',
+        'BH_SHARED_OBJECTIVE_COMPLETED objective=EliminateGuard players=2 ',
+        'BH_OPERATION_RESULT_CHECKPOINT_SAVED\b') {
+        if ([regex]::Matches($fight, $event).Count -ne 1) { throw "Expected a single $event" }
+    }
+    if ([regex]::Matches($fight, 'BH_OPERATION_RESULT_CHECKPOINT_CONFIRMED\b').Count -ne 2 -or
+        $fight.IndexOf('BH_OPERATION_RETURN_COMPLETE') -ge $fight.IndexOf('BH_OPERATION_RESULT_CHECKPOINT_SAVED')) {
+        throw 'Expected one result after regrouping and two acknowledgements.'
+    }
+
+    $outcome = $null
+    $shots = 0
+    $hits = 0
+    foreach ($role in 'A','B') {
+        $log = Get-Content -LiteralPath $roles[$role].log -Raw
+        $prefix = "BH_TEST_FIRST_LIGHT_COOP role=$role phase=defense_"
+        foreach ($sample in 'wave wave=2 living=[1-9]\d*','wait wave=1 living=0','hold wave=\d+ progress=',
+            'return players=2 staged=0','crossing [^\r\n]*grounded=1 open=1','regroup players=2 staged=1 report=0') {
+            if ($log -notmatch ($prefix + $sample)) { throw "Missing $sample on $role" }
+        }
+        $combat = [regex]::Match($log, $prefix + 'return [^\r\n]*spent=(\d+) hits=(\d+) kills=\d+')
+        if (!$combat.Success) { throw "Missing combat counts on $role" }
+        $shots += [int]$combat.Groups[1].Value
+        $hits += [int]$combat.Groups[2].Value
+        $report = [regex]::Match($log, $prefix + "report operation=$id turn=(\d+) hash=([A-F0-9]{8}) completed=2 successful=2 merit=(\d+)")
+        $orders = [regex]::Match($log, $prefix + 'orders turn=(\d+) sector=(\S+) type=(\d+) merit=(\d+)')
+        if (!$report.Success -or !$orders.Success -or $report.Groups[1].Value -ne $orders.Groups[1].Value -or
+            [int]$report.Groups[1].Value -lt 2 -or $report.Groups[3].Value -ne $orders.Groups[4].Value -or
+            $orders.Groups[2].Value -eq 'None' -or [int]$orders.Groups[3].Value -lt 1) {
+            throw "Expected a second victory and next priority on $role"
+        }
+        $result = [ordered]@{
+            turn=[int]$report.Groups[1].Value; hash=$report.Groups[2].Value; merit=[int]$report.Groups[3].Value
+            sector=$orders.Groups[2].Value; type=[int]$orders.Groups[3].Value
+        }
+        if ($outcome -and ($result | ConvertTo-Json -Compress) -cne ($outcome | ConvertTo-Json -Compress)) {
+            throw 'The two defense reports or the next orders disagree.'
+        }
+        $outcome = $result
+        foreach ($name in 'DefenseWave2','DefenseHold','DefenseReturn','DefenseRegroup','DefenseReport','DefenseOrders') {
+            if (!(Get-Item -LiteralPath (Join-Path $roles[$role].profile "$name.png")).Length) { throw "Empty $name on $role" }
+        }
+    }
+    if ($shots -le 0 -or $hits -le 0) { throw 'Players must shoot and hit the counterattack force.' }
+    $outcome['shots'] = $shots
+    $outcome['hits'] = $hits
+    $summary['returnToStaging'] = $outcome
 }
 
 function Assert-BHCoopCasualty {

@@ -387,6 +387,18 @@ on each surviving `UNetConnection`. `RestoreSquadDefense` gives each
 replacement character its own equipment and rejoins the commander's
 operation. See D-024 for lifetime limits.
 
+For the networked defense, `PrepareAttackEntry` locates Security and
+the staging shelter. After the final hold, `BeginReturnToStaging`
+recalls surviving support. The server publishes player and support
+arrival counts with the shelter waypoint. `UpdateReturnToStaging`
+waits for the living players on foot within 4.5 m and surviving
+support within 7.5 m. The return flag uses the existing saved field.
+At the shelter `ABHCharacter::CompleteSharedObjective` completes the
+defense objectives with each callback deferred. The commander alone
+applies the result, builds the roster and requests the checkpoint.
+The director sends the same report to the other players. Each
+participant keeps their own acknowledgement and input state.
+
 `UBHWarSubsystem::RecalculatePriority` checks the restored war log for
 a `CounterinsurgencyBroken` event at the same sector this turn. That
 event removes the completed sweep from automatic recommendations.

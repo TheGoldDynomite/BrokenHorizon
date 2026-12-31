@@ -34,6 +34,13 @@ Window (PIE). Keep the map closed until the opening mission is complete.
    host. Stay connected. Walk the guest into the ring first and check
    both players see the counterattack. Leaving and joining again is a
    separate recovery path.
+7. Cover the flanks at **03 / Comms**. Treat wounds during breaks
+   between waves. When the last attack breaks, stay inside the hold
+   area until **Staging Shelter** replaces the defense marker.
+8. Return through the same Security door. Let the guest reach the
+   shelter first and watch the player and support counts. Bring the
+   host and surviving support in for the report. Press **M** on the
+   guest and **Enter** on the host to compare the next order.
 
 ## Launch the separate Attack A operation from the title screen
 

@@ -41,6 +41,10 @@
   the Korona defense in Command, restarts the checkpoint and waits for
   the teammate to cross the perimeter. The run keeps `BeforeDefense.sav`
   as the acknowledged checkpoint for a separate `-ResumeFrom` replay.
+- Use `-Topology Listen -FinishDefense` for the full round trip.
+  It includes `-ContinueDefense`. The players hold Comms, return
+  through Security and wait for separate arrivals at the shelter.
+  Look for `returnToStaging` in the run summary.
 - Add `-PackageRoot <test-copy>` to run both views from a local Win64
   Development build. Use a disposable copy of the folder containing
   `BrokenHorizon.exe` and `BrokenHorizon/Binaries/Win64`. Test profiles,

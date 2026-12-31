@@ -10,8 +10,10 @@ Editor and in Win64 Development. Both packaged players ran on a
 player host and again on a separate Editor server. Both hosting modes
 passed the extended Editor check with field aid, a replacement at the
 shelter and a wait through the previous strategic deadline. The listen
-host also deployed both players to the captured compound, restarted the
-checkpoint and reached wave one with both players' original kits. See
+host also deployed both players to the captured compound and restarted
+the checkpoint with their original kits. In the Editor and a private
+Windows build, both players held Comms, led the survivors home through
+Security and received the same result and new order on turn 2. See
 [Alpha Progress](Alpha_Progress.md) for evidence and limits.
 The lighting map edit remains blocked. All three earlier package captures
 missed at least one provisional performance budget. G2 is still open.

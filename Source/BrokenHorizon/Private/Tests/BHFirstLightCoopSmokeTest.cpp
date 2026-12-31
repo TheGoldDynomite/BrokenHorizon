@@ -112,7 +112,7 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
     FString OriginalReport;
     float Extent = 0, PageOffset = 0, Bottom = 0;
     bool bRecovery = false, bAcknowledged = false, bHostReady = false;
-    bool bContinueDefense = false, bAmmoSeparated = false;
+    bool bContinueDefense = false, bFinishDefense = false, bAmmoSeparated = false;
     TWeakObjectPtr<UGameInstance> RecoveryGame;
     TWeakObjectPtr<UWorld> SourceWorld;
     TStrongObjectPtr<UBHSaveGame> Expected;
@@ -138,6 +138,8 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
         FString Suffix;
         bRecovery = bRestart;
         bContinueDefense = FParse::Param(Args, TEXT("BHContinueDefense"));
+        bFinishDefense = FParse::Param(Args, TEXT("BHFinishDefense"));
+        if (bFinishDefense && !bContinueDefense) { return false; }
         bAcknowledged = FParse::Param(Args, TEXT("BHRecoveryAcknowledged"));
         if (!FParse::Value(Args, TEXT("BHFirstLightRole="), Role)) { return false; }
         bCasualty = bTestAid;
@@ -433,7 +435,7 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
 
     void HitPresented(bool bLethal)
     {
-        if (Step == EStep::Fight && Marker.IsValid() && Marker->IsVisible())
+        if ((Step == EStep::Fight || (bFinishDefense && Defense == EDefense::Battle)) && Marker.IsValid() && Marker->IsVisible())
         {
             ++Hits;
             if (bLethal) { ++Kills; }
@@ -1460,6 +1462,7 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
     }
 
 #include "BHFirstLightCoopDefense.inl"
+#include "BHFirstLightCoopReturn.inl"
 
     bool Poll()
     {

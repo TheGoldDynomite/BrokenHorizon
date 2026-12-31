@@ -5302,7 +5302,7 @@ void ABHCharacter::UpdateOperationWaypointHUD()
     FText OperationStatusText;
     FBHCounterattackDisplay Counterattack;
 
-    if (bSnapshotHasWaypoint && bOperationActivated && IsValid(OpenWorldOperationDirector) &&
+    if (bSnapshotHasWaypoint && bOperationActivated && !bReturning && IsValid(OpenWorldOperationDirector) &&
         (OperationSnapshot.OperationState.bDefendingCapturedCompound || OperationSnapshot.OperationState.bDefendingCapturedBridge ||
             OperationSnapshot.OperationState.bDefendingCapturedDepot))
     {
@@ -5421,6 +5421,18 @@ void ABHCharacter::UpdateOperationWaypointHUD()
                 const FString Key = IsValid(Settings) ? Settings->GetInputBindingPrompt(TEXT("Interact")) : TEXT("F");
                 OperationStatusText = FText::Format(NSLOCTEXT("BrokenHorizon", "PassSignalWaypoint",
                     "CHECKPOINT HELD // REPORT IN\n[{0}] BLUE RADIO BELOW THE MAST"), FText::FromString(Key));
+                break;
+            }
+            if (bReturning && ReplicatedOperationState.bDefendingCapturedCompound)
+            {
+                OperationStatusText = FText::Format(
+                    ReplicatedOperationState.bFriendlySupportHolding
+                        ? NSLOCTEXT("BrokenHorizon", "DefenseRecallForDebrief",
+                            "RECALL SUPPORT // REGROUP AT SHELTER\nPLAYERS {0}/{1}   SUPPORT {2}/{3}")
+                        : NSLOCTEXT("BrokenHorizon", "DefenseRegroupForDebrief",
+                            "RETURN THROUGH SECURITY\nAT SHELTER // PLAYERS {0}/{1}   SUPPORT {2}/{3}"),
+                    FText::AsNumber(OperationSnapshot.PlayersAtStaging), FText::AsNumber(OperationSnapshot.PlayersReturning),
+                    FText::AsNumber(OperationSnapshot.SupportAtStaging), FText::AsNumber(ReplicatedOperationState.LivingAllyCount));
                 break;
             }
             if (bReturning)
@@ -8693,7 +8705,10 @@ bool ABHCharacter::CompleteSharedObjective(FName ObjectiveID)
     // per player. Finish every participant before saving the host's state.
     const bool bShareExtraction = ObjectiveID == BHObjectiveIds::ReachExtraction &&
         GetNetMode() != NM_Standalone && !bRuntimeWarOperation;
-    if (bShareExtraction && (!IsPlayerControlled() || GetCurrentObjectiveID() != ObjectiveID))
+    const bool bShareDefense = ObjectiveID == BHObjectiveIds::EliminateGuard &&
+        GetNetMode() != NM_Standalone && bRuntimeWarOperation && IsValid(OpenWorldOperationDirector) &&
+        OpenWorldOperationDirector->IsDefendingCapturedCompound();
+    if ((bShareExtraction || bShareDefense) && (!IsPlayerControlled() || GetCurrentObjectiveID() != ObjectiveID))
     {
         return false;
     }
@@ -8707,12 +8722,13 @@ bool ABHCharacter::CompleteSharedObjective(FName ObjectiveID)
         if (!IsValid(PlayerCharacter) ||
             !PlayerCharacter->IsPlayerControlled() ||
             PlayerCharacter->GetCurrentObjectiveID() != ObjectiveID ||
-            (bShareExtraction && PlayerCharacter->bRuntimeWarOperation))
+            (bShareExtraction && PlayerCharacter->bRuntimeWarOperation) ||
+            (bShareDefense && PlayerCharacter->OpenWorldOperationDirector != OpenWorldOperationDirector))
         {
             continue;
         }
 
-        TGuardValue<bool> DeferResult(PlayerCharacter->bDeferringSharedExtraction, bShareExtraction);
+        TGuardValue<bool> DeferResult(PlayerCharacter->bDeferringSharedResult, bShareExtraction || bShareDefense);
         const bool bCompleted =
             PlayerCharacter->CompleteObjective(ObjectiveID);
         if (bCompleted)
@@ -8729,7 +8745,14 @@ bool ABHCharacter::CompleteSharedObjective(FName ObjectiveID)
         }
     }
 
-    if (bShareExtraction && bInitiatingCharacterCompleted && IsMissionComplete())
+    if (bShareDefense && bInitiatingCharacterCompleted && IsMissionComplete())
+    {
+        // The director distributes the completed commander's report to every
+        // participant. Only the commander changes the campaign and saves it.
+        ApplyMissionVictory();
+        EnterMissionCompleteState(true);
+    }
+    else if (bShareExtraction && bInitiatingCharacterCompleted && IsMissionComplete())
     {
         ApplyMissionVictory();
         for (const auto& Participant : Extracted)
@@ -16074,7 +16097,7 @@ bool ABHCharacter::StartOpenWorldOperationDirector(
 
 void ABHCharacter::OnMissionCompleted()
 {
-    if (!bDeferringSharedExtraction)
+    if (!bDeferringSharedResult)
     {
         ApplyMissionVictory();
         EnterMissionCompleteState(true);
@@ -16643,7 +16666,9 @@ void ABHCharacter::ApplyMissionVictory()
                         "STAGING SHELTER // SQUAD RETURNED {0} // LOSSES {1}\n{2}"),
                     FText::AsNumber(OpenWorldOperationDirector->GetLivingFriendlySupportCount()),
                     FText::AsNumber(FriendlySupportLosses), MissionCompleteMessage);
-                if (GetLivingFieldSquadCount() == 0)
+                // A captured-compound defense adds the surviving roster with
+                // its actual health and ammunition when the report is frozen.
+                if (GetLivingFieldSquadCount() == 0 && !OpenWorldOperationDirector->IsDefendingCapturedCompound())
                 {
                     MissionCompleteMessage = FText::Format(
                         NSLOCTEXT("BrokenHorizon", "AttackSupportReturning",
@@ -16703,8 +16728,10 @@ void ABHCharacter::EnterMissionCompleteState(
         const bool bCompoundWithdrawal = AssignedWarPriorityType == EBHWarPriorityType::Attack &&
             AssignedWarSectorID == TEXT("KoronaCrossroads") && OpenWorldOperationDirector->IsCompoundOperation() &&
             IsMissionFailed() && GetLivingFieldSquadCount() == 0;
-        if (bCompoundWithdrawal || OpenWorldOperationDirector->IsDefendingCapturedCompound() ||
-            OpenWorldOperationDirector->UsesFirstLightSite())
+        const bool bSharedDefenseReport = !bSaveProgress && GetNetMode() != NM_Standalone &&
+            OpenWorldOperationDirector->IsDefendingCapturedCompound();
+        if (!bSharedDefenseReport && (bCompoundWithdrawal || OpenWorldOperationDirector->IsDefendingCapturedCompound() ||
+            OpenWorldOperationDirector->UsesFirstLightSite()))
         {
             int32 Rounds = 0;
             int32 LowestHealth = MAX_int32;

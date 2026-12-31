@@ -1149,6 +1149,7 @@ void ABHOpenWorldOperationDirector::PublishOperationSnapshot(
         {
             Snapshot.StagingLocation = StagingShelter->GetActorLocation();
             Snapshot.SupportAtStaging = CountSupportAtStaging();
+            Snapshot.PlayersAtStaging = CountPlayersAtStaging(Snapshot.PlayersReturning);
         }
     }
 
@@ -1669,6 +1670,12 @@ void ABHOpenWorldOperationDirector::Tick(float DeltaSeconds)
             );
         }
 
+        return;
+    }
+
+    if (bDefendingCapturedCompound && bReturningToStaging)
+    {
+        UpdateReturnToStaging();
         return;
     }
 
@@ -2818,6 +2825,13 @@ void ABHOpenWorldOperationDirector::PrepareAttackEntry(bool bRestoringWave)
     UWorld* World = GetWorld();
     if (HasAuthority() && IsValid(World) && bDefendingCapturedCompound)
     {
+        // Use the same Security passage for the return and a reloaded return.
+        if (GetNetMode() != NM_Standalone)
+        {
+            ABHDoor* Door = nullptr;
+            StagingShelter = BHOperationRoute::FindStagingShelter(World, OperationCenter, Door);
+            EntryDoor = Door;
+        }
         // Level travel recreates the original assault defenders. Only the
         // counterattack waves can fight and contest this defense.
         for (TActorIterator<ABHEnemySoldier> It(World); It; ++It)
@@ -3862,6 +3876,22 @@ int32 ABHOpenWorldOperationDirector::CountSupportAtStaging() const
     return Returned;
 }
 
+int32 ABHOpenWorldOperationDirector::CountPlayersAtStaging(int32& OutRequired) const
+{
+    const TArray<ABHCharacter*> Participants = GetLivingPlayerParticipants();
+    OutRequired = Participants.Num();
+    int32 Present = 0;
+    for (const ABHCharacter* Participant : Participants)
+    {
+        if (StagingShelter.IsValid() && !Participant->IsPlayerIncapacitated() &&
+            IsAtStaging(*Participant, *StagingShelter, StagingPlayerRadius))
+        {
+            ++Present;
+        }
+    }
+    return Present;
+}
+
 void ABHOpenWorldOperationDirector::BeginReturnToStaging()
 {
     bReturningToStaging = true;
@@ -3881,21 +3911,11 @@ void ABHOpenWorldOperationDirector::UpdateReturnToStaging()
     {
         return;
     }
-    const TArray<ABHCharacter*> Participants = GetLivingPlayerParticipants();
-    if (Participants.IsEmpty())
-    {
-        return;
-    }
-    for (const ABHCharacter* Participant : Participants)
-    {
-        if (Participant->IsPlayerIncapacitated() ||
-            !IsAtStaging(*Participant, *StagingShelter, StagingPlayerRadius))
-        {
-            return;
-        }
-    }
+    int32 Required = 0;
+    const int32 Present = CountPlayersAtStaging(Required);
+    if (Present == 0 || Present != Required) { return; }
     UE_LOG(LogTemp, Display, TEXT("BH_OPERATION_RETURN_COMPLETE sector=%s players=%d support=%d"),
-        *SectorID.ToString(), Participants.Num(), GetLivingAllyCount());
+        *SectorID.ToString(), Present, GetLivingAllyCount());
     CompleteOperation();
 }
 
@@ -4113,6 +4133,11 @@ void ABHOpenWorldOperationDirector::
         *SectorID.ToString(),
         ObjectiveSecureProgress
     );
+    if (bDefendingCapturedCompound && StagingShelter.IsValid())
+    {
+        BeginReturnToStaging();
+        return;
+    }
     CompleteOperation();
 }
 
