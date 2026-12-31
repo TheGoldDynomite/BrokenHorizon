@@ -735,7 +735,7 @@ struct FSoloCampaignProbe : TSharedFromThis<FSoloCampaignProbe>
         }
         if (bVictory ? (!Copy.Contains(TEXT("CAMPAIGN VICTORY // KORONA LIBERATED")) || Copy.Contains(TEXT("NEXT DEPLOYMENT")) ||
                 !Copy.Contains(FString::Printf(TEXT("FINAL ROSTER // SURVIVING SUPPORT %d"), Support))) :
-            (Support != 2 || !Copy.Contains(TEXT("STAGING SHELTER // SQUAD RETURNED 2 // LOSSES 0")) ||
+            (Support != 2 || !Copy.Contains(TEXT("STAGING SHELTER // PLAYERS 1/1 // SUPPORT 2 HOME, 0 LOST")) ||
                 !Copy.Contains(TEXT("NEXT DEPLOYMENT // RETURNING SUPPORT 2"))))
         {
             return Finish(TEXT("wrong_report_text"));

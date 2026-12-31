@@ -16620,9 +16620,12 @@ void ABHCharacter::ApplyMissionVictory()
 
             if (IsValid(OpenWorldOperationDirector) && OpenWorldOperationDirector->IsReturningToStaging())
             {
+                int32 PlayersReturning = 0;
+                const int32 PlayersHome = OpenWorldOperationDirector->CountPlayersAtStaging(PlayersReturning);
                 MissionCompleteMessage = FText::Format(
-                    NSLOCTEXT("BrokenHorizon", "AttackSquadReturned",
-                        "STAGING SHELTER // SQUAD RETURNED {0} // LOSSES {1}\n{2}"),
+                    NSLOCTEXT("BrokenHorizon", "StagingReturnCounts",
+                        "STAGING SHELTER // PLAYERS {0}/{1} // SUPPORT {2} HOME, {3} LOST\n{4}"),
+                    FText::AsNumber(PlayersHome), FText::AsNumber(PlayersReturning),
                     FText::AsNumber(OpenWorldOperationDirector->GetLivingFriendlySupportCount()),
                     FText::AsNumber(FriendlySupportLosses), MissionCompleteMessage);
                 // A captured-compound defense adds the surviving roster with

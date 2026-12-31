@@ -48,6 +48,11 @@ void UBHMissionCompleteWidget::NativeOnInitialized()
     Layout->AddChildToVerticalBox(ContinuePrompt)->SetSize(FSlateChildSize(ESlateSizeRule::Automatic));
     ContinuePrompt->SetText(NSLOCTEXT("BrokenHorizon", "DebriefContinueFooter", "[ENTER / M] OPEN STRATEGIC COMMAND"));
     BHUIStyle::Apply(*this, EBHUIStyleContext::Overlay);
+    RefreshDebriefLayout();
+}
+
+void UBHMissionCompleteWidget::RefreshDebriefLayout()
+{
     ApplyDebriefLayout(UWidgetLayoutLibrary::GetViewportSize(this) /
         FMath::Max(0.01f, UWidgetLayoutLibrary::GetViewportScale(this)));
 }
@@ -199,8 +204,7 @@ void UBHMissionCompleteWidget::SetMissionCompleteText(const FText& NewText)
 {
     BHUIStyle::Apply(*this, EBHUIStyleContext::Overlay);
     if (IsValid(MissionCompleteText)) { MissionCompleteText->SetText(NewText); }
-    ApplyDebriefLayout(UWidgetLayoutLibrary::GetViewportSize(this) /
-        FMath::Max(0.01f, UWidgetLayoutLibrary::GetViewportScale(this)));
+    RefreshDebriefLayout();
     if (IsValid(DebriefScrollBox)) { DebriefScrollBox->ScrollToStart(); }
 }
 

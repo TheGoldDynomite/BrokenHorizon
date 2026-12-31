@@ -25,6 +25,9 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Mission")
     void ResetContinueRequest();
 
+    // Reflow the existing report without resetting its text, input or scroll position.
+    void RefreshDebriefLayout();
+
     UPROPERTY(BlueprintAssignable, Category = "Mission")
     FBHOnMissionContinueRequested OnContinueRequested;
 

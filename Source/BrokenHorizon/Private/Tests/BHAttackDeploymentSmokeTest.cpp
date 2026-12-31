@@ -740,7 +740,7 @@ struct FAttackDeploymentProbe : TSharedFromThis<FAttackDeploymentProbe>
             Report.EnemyRouted == State.EnemyRoutedCount;
         const bool bSaved = Save->HasValidSaveGame();
         const bool bMission = Player->IsMissionComplete() && !Player->IsMissionFailed() &&
-            VictoryMessage.Contains(TEXT("STAGING SHELTER // SQUAD RETURNED 2 // LOSSES 0")) &&
+            VictoryMessage.Contains(TEXT("STAGING SHELTER // PLAYERS 1/1 // SUPPORT 2 HOME, 0 LOST")) &&
             VictoryMessage.Contains(TEXT("NEXT DEPLOYMENT // RETURNING SUPPORT 2"));
         const double PlayerDistance = FVector::Dist2D(Player->GetActorLocation(), StartLocation);
         int32 Returned = 0;

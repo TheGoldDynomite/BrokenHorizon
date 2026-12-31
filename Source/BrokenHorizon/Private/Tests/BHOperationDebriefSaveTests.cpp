@@ -16,7 +16,7 @@ bool FBHOperationDebriefSaveTest::RunTest(const FString& Parameters)
     auto* Save = NewObject<UBHSaveGame>();
     Save->OpenWorldOperationState.bReturningToStaging = true;
     Save->OperationDebrief = FText::FromString(
-        TEXT("STAGING SHELTER // SQUAD RETURNED 2 // LOSSES 0\n\nATTACK // Korona Crossroads"));
+        TEXT("STAGING SHELTER // PLAYERS 2/2 // SUPPORT 0 HOME, 2 LOST\n\nATTACK // Korona Crossroads"));
     TArray<uint8> Bytes;
     if (!TestTrue(TEXT("Serialize operation to memory"), UGameplayStatics::SaveGameToMemory(Save, Bytes)))
     {

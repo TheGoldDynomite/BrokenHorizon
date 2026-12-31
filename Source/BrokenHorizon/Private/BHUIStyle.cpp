@@ -1,5 +1,6 @@
 #include "BHUIStyle.h"
 
+#include "BHMissionCompleteWidget.h"
 #include "BHUserSettingsSaveGame.h"
 #include "BHUserSettingsSubsystem.h"
 
@@ -531,6 +532,11 @@ void BHUIStyle::RefreshAll(UWorld& World)
         {
             StyledWidgets.Remove(Widget);
             Apply(*Widget, Entry.Value);
+            // The debrief scales its text inside a fixed scroll area.
+            if (auto* Report = Cast<UBHMissionCompleteWidget>(Widget))
+            {
+                Report->RefreshDebriefLayout();
+            }
         }
     }
 }

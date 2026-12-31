@@ -1,5 +1,16 @@
 # Broken Horizon - Test Matrix
 
+## Return counts and text size
+
+`BrokenHorizon.Save.OperationDebriefRoundTrip` covers the stored text.
+The solo, attack and co-op smoke checks now expect separate player and
+support counts on a new report. Run the [live return](EDITOR_HANDOFF.md)
+with two casualties among support. Check 2/2 players, 0 home and
+2 lost on both screens. Exercise each scale separately. Verify the
+complete result by scrolling before opening the map. The scripted PIE
+check covers the Slate keys, scroll limits and one acknowledgement
+per player. The smoke fixtures still need their own runs.
+
 ## Korona connection ownership
 
 Run `.\Tools\Validate.ps1 -RequireTests`.

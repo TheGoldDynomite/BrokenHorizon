@@ -3,6 +3,21 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Player and support counts on 2026-12-31
+
+**Verified in UE 5.9 PIE.** A successful shelter return now distinguishes
+the players who reached staging from support survivors and losses.
+Both clients showed 2/2 players and zero support home with two lost.
+The report followed each client's HUD scale when it changed on screen.
+[Captures and inputs](Production/Alpha_Progress.md) include the footer,
+scroll limits and separate Continue actions at 1280 × 720.
+
+`Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed
+with 180 clean and six warning results in `AutomationReport-20261231-025917`.
+`BHCharacter.cpp` formats the director's counts. `BHUIStyle.cpp` refreshes
+the open `UBHMissionCompleteWidget` on accessibility changes.
+Saved reports keep their original wording.
+
 ## Connected Korona checkpoints on 2026-12-31
 
 **Verified in local UE 5.9 PIE.** Both a listen host with one guest

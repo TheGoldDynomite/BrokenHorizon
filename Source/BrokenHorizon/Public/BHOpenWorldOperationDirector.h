@@ -117,6 +117,7 @@ public:
     int32 GetLivingFriendlySupportCount() const;
     TArray<FBHFieldSquadMemberState> CaptureSupportRoster() const;
     bool IsReturningToStaging() const { return bReturningToStaging; }
+    int32 CountPlayersAtStaging(int32& OutRequired) const;
 
     FBHOpenWorldOperationState CaptureSaveState() const;
 
@@ -340,7 +341,6 @@ private:
     void BeginReturnToStaging();
     void UpdateReturnToStaging();
     int32 CountSupportAtStaging() const;
-    int32 CountPlayersAtStaging(int32& OutRequired) const;
     void RestoreRouteGuards();
     void ReportFriendlySupportCasualties();
     void UpdateAttackObjectiveSecuring(float DeltaSeconds);

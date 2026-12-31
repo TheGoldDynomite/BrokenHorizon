@@ -1,5 +1,14 @@
 # Broken Horizon - Architecture
 
+## Shelter report
+
+`ABHCharacter::ApplyMissionVictory` uses the director's
+`CountPlayersAtStaging` for the player fraction and the support roster
+and casualties for the other counts. The frozen message is shared and
+saved. `BHUIStyle::RefreshAll` asks `UBHMissionCompleteWidget` to
+recalculate the scroll area and type sizes when local settings change.
+This leaves the original message and Continue handler in place.
+
 ## Connected Korona restarts
 
 `UBHSaveSubsystem::StartPreparedLoad` uses relative server travel with

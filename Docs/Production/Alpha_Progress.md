@@ -1,5 +1,33 @@
 # Alpha progress
 
+## Who reached the shelter on 2026-12-31
+
+The listen run below exposed a misleading zero on the report. Two
+dedicated PIE clients repeated a controlled two-loss case. Scripted
+damage and positioning isolated the result. The server and both clients
+went from 1/2 to 2/2 players home. Each report showed **PLAYERS 2/2 //
+SUPPORT 0 HOME, 2 LOST**, four hostile losses, +81 merit and turn two.
+
+- [100% scale](FirstLight/42-Return-Counts.png) fits the full result.
+- [150% scale](FirstLight/43-Return-Large.png) keeps the return count
+  and scroll controls visible. Body and footer sizes went from 24/20
+  to 36/30 in the selected window. The other stayed at 24/20.
+- [End of report](FirstLight/44-Return-Scroll.png) shows remaining
+  support and the fixed Continue prompt after Page Down.
+
+These are Unreal window captures with a 1280 × 720 play area.
+Changing the setting in the local game instance refreshed the open
+report. The two clients swapped scales. Unreal's virtual Slate users
+sent Page Up and Page Down on one client and Home and End on the other.
+M opened one map while the partner still had the report. Enter opened
+the second map. Both showed turn two and no active order.
+
+Use M to return from the map in PIE. Escape ended the editor test.
+The field readiness panel showed bleeding when health loss resumed
+after Continue. Check that the team sees this before it plans another
+order. Local evidence is `Saved/AlphaPlan-20261231/ScaleAndCounts.json`.
+Physical keys and player comprehension remain open.
+
 ## Restarting the same paid defense on 2026-12-31
 
 **Dedicated PIE, connected.** The two original connections survived

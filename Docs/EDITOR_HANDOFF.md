@@ -4,6 +4,18 @@ These items remain pending because C++ build and NullRHI automation cannot
 prove Blueprint assignments, binary asset wiring, rendered layout, navigation,
 interaction feel, or client/server presentation.
 
+## Check the shelter report on each screen
+
+In two-player First Light, use **Settings > Audio, Display + Accessibility** to try
+100% and 150% HUD scale at 1280 × 720. Repeat with the players'
+settings exchanged. After defense, wait outside the shelter to check
+1/2. Enter together. Compare the player count with the number of
+support fighters home and lost. At 150%, use Page Down or End to see
+the last line and Page Up or Home to return. The Continue prompt must
+remain visible. Press M on one report and Enter on the other. Check
+both maps. Press M to get back to the field if bleeding is shown.
+Escape can stop PIE. Restore the original settings after testing.
+
 ## Retest the paid Korona defense
 
 1. Open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`. Save any

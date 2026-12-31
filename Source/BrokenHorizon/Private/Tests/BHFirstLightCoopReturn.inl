@@ -207,7 +207,8 @@
                 Final.EnemyCasualties != Last.EnemyCasualties || Final.EnemyRoutedCount != Last.EnemyRouted ||
                 Final.FriendlySupportCasualties != Last.FriendlyCasualties) { return true; }
             if (!Text.Contains(TEXT("COUNTERATTACK REPELLED")) || !Text.Contains(TEXT("MISSION COMPLETE")) ||
-                !Text.Contains(FString::Printf(TEXT("STAGING SHELTER // SQUAD RETURNED %d"), Snapshot.SupportAtStaging)) ||
+                !Text.Contains(FString::Printf(TEXT("STAGING SHELTER // PLAYERS 2/2 // SUPPORT %d HOME, %d LOST"),
+                    Snapshot.SupportAtStaging, Last.FriendlyCasualties)) ||
                 !Text.Contains(FString::Printf(TEXT("HOSTILE LOSSES %d //"), Last.EnemyCasualties)) ||
                 !Text.Contains(FString::Printf(TEXT("SCORE +%d // MERIT %d"), Last.TotalScore, Progress.CampaignMerit)))
             { return Finish(TEXT("defense_report_content")); }
