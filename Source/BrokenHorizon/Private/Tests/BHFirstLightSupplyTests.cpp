@@ -1,6 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "BHAmmoSupply.h"
+#include "BHArmorSupply.h"
 #include "BHFirstLightSite.h"
 #include "BHMedicalSupply.h"
 #include "BHSupplyBase.h"
@@ -13,6 +14,7 @@
 #include "Misc/ScopeExit.h"
 #include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
+#include "UObject/UnrealType.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBHFirstLightSupplyTest,
     "BrokenHorizon.FirstLight.Supplies.CorridorDrops",
@@ -111,6 +113,64 @@ bool FBHFirstLightSupplyTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("A remote site keeps its existing offsets"),
         ABHFirstLightSite::SupplyDropLocation(*Origin, true).Equals(FVector(15000, 29000, 272)) &&
         ABHFirstLightSite::SupplyDropLocation(*Origin, false).Equals(FVector(15018, 29000, 272)));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBHFirstLightPlacedStoreTest,
+    "BrokenHorizon.FirstLight.Supplies.PlacedDefaults",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FBHFirstLightPlacedStoreTest::RunTest(const FString& Parameters)
+{
+    TStrongObjectPtr<UWorld> World(UWorld::CreateWorld(EWorldType::Game, false));
+    if (!TestNotNull(TEXT("Placed store fixture"), World.Get())) { return false; }
+    if (GEngine) { GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World.Get()); }
+    ON_SCOPE_EXIT
+    {
+        World->DestroyWorld(false);
+        if (GEngine) { GEngine->DestroyWorldContext(World.Get()); }
+    };
+
+    // Reproduce the stale serialized values without editing the map or CDO.
+    auto* HelmetClass = LoadClass<ABHArmorSupply>(nullptr, TEXT("/Game/BrokenHorizon/Core/BP_HelmetSupply.BP_HelmetSupply_C"));
+    auto* MedicalClass = LoadClass<ABHMedicalSupply>(nullptr, TEXT("/Game/BrokenHorizon/Core/BP_MedicalSupply.BP_MedicalSupply_C"));
+    if (!TestNotNull(TEXT("Project helmet"), HelmetClass) || !TestNotNull(TEXT("Project medicine"), MedicalClass))
+    {
+        return false;
+    }
+
+    const auto* ID = FindFProperty<FNameProperty>(ABHSupplyBase::StaticClass(), TEXT("PersistenceID"));
+    const auto* Text = FindFProperty<FTextProperty>(ABHSupplyBase::StaticClass(), TEXT("InteractionText"));
+    const auto* Helmet = FindFProperty<FFloatProperty>(ABHArmorSupply::StaticClass(), TEXT("HelmetDurabilityAmount"));
+    const auto* Vest = FindFProperty<FFloatProperty>(ABHArmorSupply::StaticClass(), TEXT("BodyArmorDurabilityAmount"));
+    if (!TestTrue(TEXT("Expected placed fields"), ID && Text && Helmet && Vest)) { return false; }
+    const auto Check = [&](FName Key, float Body, bool bFix)
+    {
+        auto* Item = World->SpawnActor<ABHArmorSupply>(HelmetClass);
+        if (!TestNotNull(TEXT("Armor fixture"), Item)) { return; }
+        ID->SetPropertyValue_InContainer(Item, Key);
+        Text->SetPropertyValue_InContainer(Item, FText::FromString(TEXT("Install Armor Plate")));
+        Helmet->SetPropertyValue_InContainer(Item, 0.0f);
+        Vest->SetPropertyValue_InContainer(Item, Body);
+        Item->DispatchBeginPlay();
+        TestEqual(TEXT("Only the obsolete helmet restores helmet durability"),
+            Helmet->GetPropertyValue_InContainer(Item), bFix ? 45.0f : 0.0f);
+        TestEqual(TEXT("The helmet never grants a plate"),
+            Vest->GetPropertyValue_InContainer(Item), bFix ? 0.0f : Body);
+        TestEqual(TEXT("Prompt agrees with equipment"), Item->GetInteractionText_Implementation().BuildSourceString(),
+            bFix ? FString(TEXT("Replace Helmet")) : FString(TEXT("Install Armor Plate")));
+    };
+    Check(TEXT("FirstLightHelmetSupply"), 50.0f, true);
+    Check(TEXT("FirstLightArmorPlateSupply"), 50.0f, false);
+    Check(TEXT("FirstLightHelmetSupply"), 25.0f, false);
+
+    auto* Aid = World->SpawnActor<ABHMedicalSupply>(MedicalClass);
+    if (!TestNotNull(TEXT("Medical fixture"), Aid)) { return false; }
+    ID->SetPropertyValue_InContainer(Aid, FName(TEXT("FirstLightMedicalSupply")));
+    Text->SetPropertyValue_InContainer(Aid, FText::FromString(TEXT("Apply Field Dressing")));
+    Aid->DispatchBeginPlay();
+    TestEqual(TEXT("Medical prompt describes restocking"),
+        Aid->GetInteractionText_Implementation().BuildSourceString(), FString(TEXT("Restock Medical Supplies")));
     return true;
 }
 #endif

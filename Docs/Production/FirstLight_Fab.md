@@ -19,7 +19,7 @@ These are Unreal game views with staged positions. The pictures omit the HUD. Us
 
 ## What the saved map contains
 
-The [level check](../../Content/Python/dress_first_light_fab.py) compared the saved pass against the original 125 actors by GUID, transform, tags and recorded collision settings. The editor reloaded 644 actors. The 519 tagged additions comprise 509 mesh placements, eight lights, a cloud layer and a grading volume. In **World Outliner > First Light > Local Fab**, inspect the `BH_Fab_FirstLight_01` actors. The [cover check](#solid-cover) lists the exceptions to the default of cosmetic placement. All additions have overlap events disabled on the placed meshes. The level uses 43 finish assignments, two corrected sign materials, ten fitted covers and adjustments to the sun and skylight. The previous custom scenery meshes are unused.
+The [level check](../../Content/Python/dress_first_light_fab.py) compared the saved pass against the original 125 actors by GUID, transform, tags and recorded collision settings. The editor reloaded 708 actors. The 583 tagged additions comprise 573 mesh placements, eight lights, a cloud layer and a grading volume. In **World Outliner > First Light > Local Fab**, inspect the `BH_Fab_FirstLight_01` actors. The [cover check](#solid-cover) lists the exceptions to the default of cosmetic placement. All additions have overlap events disabled on the placed meshes. The level uses 43 finish assignments, two corrected sign materials, fourteen fitted covers and adjustments to the sun and skylight. The previous custom scenery meshes are unused.
 
 The [placement list](../../Content/Python/first_light_scenery.py) uses the original Fab content. UE supplies the sky, cloud and water materials. The [uniform setup](../../Content/Python/first_light_uniforms.py) fits Janxo3D's Skin2 on three opening guards and the five Attack A garrison actors. The existing character mesh owns animation and hit tests. `FL_PlayerStart` holds the alternate Skin3 partner, rifle, optic and the existing Infima Games fire and reload references. A level without this equipment uses the original player presentation.
 
@@ -50,6 +50,28 @@ The game reuses the Infima Games rifle and grip from the level's guards.
 No new download or change to the map is needed for reinforcements on an
 already dressed level. [Check both player views](../EDITOR_HANDOFF.md#inspect-the-counterattack-in-play-mode)
 after restarting a paid defense.
+
+## The stores at Comms
+
+Approach the [relay cabinets](FirstLight/70-Comms.png) from the side path. The
+four original cover actors still block shots, players and navigation. The
+[layout](../../Content/Python/first_light_comms.py) fits 68 pieces to their
+surfaces, reusing the four old relay actors. Steel lockers close the ends,
+boxes fill the open shelves and tarped loads sit above solid supports.
+
+The [equipment setup](../../Content/Python/first_light_stores.py) binds six
+meshes on `FL_PlayerStart`. The helmet uses Revynn's Ranger finish. The
+undamaged front plate uses Barnus Model's 716 original triangles in the
+bind pose. The radio uses Camille BARRAL's base colour, normal and packed
+maps. The field case and three cabinet scans use local copies of their
+Quixel materials with Nanite enabled. The first aid pouch is entry 31.
+Entry 34 is a separate plate listing with a Standard offer.
+
+[Medical supplies](FirstLight/71-Field-Medicine.png) add one medkit and
+two dressings. [The helmet](FirstLight/72-Replace-Helmet.png) restores
+helmet durability. A vest uses the plate. The [fixed stores](../../Source/BrokenHorizon/Private/BHFirstLightSupplies.cpp)
+keep the original interaction targets and disappear on use. Each rendering
+world has 18 visual parts across those four pickups and the red card cache.
 
 ## Source register
 
@@ -89,6 +111,13 @@ The linked Fab listings showed **Free** and **Generated with AI** set to **No** 
 | 30 | [Holographic Sight](https://www.fab.com/listings/f87b8689-78ba-4605-ad33-841816f57d31) | Karnaval | FBX | Holographic sight and reticle artwork |
 | 31 | [Urban Camping Gear Pouch Canvas Worn 01](https://www.fab.com/listings/67f22f45-05e4-40c4-8b28-7cf3dfdd3eaa) | Quixel Megascans | UE medium | Dropped medical supplies |
 | 32 | [Military Trenches Storage Box Metal S](https://www.fab.com/listings/ac956f54-ee0f-4ac5-842a-b7ad857adaf0) | Quixel Megascans | UE medium | Dropped ammunition |
+| 33 | [Helmet MICH High Cut - FREE](https://www.fab.com/listings/3698f68d-f357-4205-b099-ba3922859e8e) | Revynn | UE pack | Helmet pickup, Ranger material |
+| 34 | [Armor plates](https://www.fab.com/listings/395f5a81-afd4-476e-af0d-cce3860fda73) | Barnus Model's | FBX | Plate pickup, intact front plate |
+| 35 | [Military Radio - Game Ready](https://www.fab.com/listings/61defbfb-f21e-4601-ae96-0eb25832cb68) | Camille BARRAL | FBX | Card cache radio |
+| 36 | [Military Trenches Storage Box Metal Rusted](https://www.fab.com/listings/9e44aceb-844d-4bcf-8dd6-38df7e755291) | Quixel Megascans | UE medium | Ammo and card cases |
+| 37 | [Industrial Railway Station Electrical Metal Medium 03](https://www.fab.com/listings/93ad5994-d255-4864-849d-a772c247b31b) | Quixel Megascans | UE medium | Relay switchboards |
+| 38 | [Rusty Metal Cabinet](https://www.fab.com/listings/67e3eb7c-ea67-47a9-9b61-84faad191d24) | Quixel Megascans | UE medium | Steel lockers at the ends of each bank |
+| 39 | [Industrial Railway Station Electrical Metal Medium 01](https://www.fab.com/listings/a530bbd7-3271-4ec3-9186-fe36256e7a27) | Quixel Megascans | UE medium | Electrical isolators |
 
 ## Set up a fresh checkout
 
@@ -102,29 +131,31 @@ The linked Fab listings showed **Free** and **Generated with AI** set to **No** 
 | Concrete Barrier | `concrete_barrier_tlirffpfa_ue_mid.zip` |
 | Wooden Pallet | `wooden_pallet_vh1jeck_ue_mid.zip` |
 
-3. Use signed-in Fab **Add to Project** for 05 and 28. Check `/Game/PN_interactiveSpruceForest` and `/Game/Modern_Insurgent_7`. For 06–27 import the Unreal medium assets into the default `/Game/Fab/Megascans` folders. For 29 and 30 select FBX. Check for `/Game/Fab/FREE_M4_Assault_Rifle_-_Game_Ready_Rigged_PBR/SK_AR_M4` and `/Game/Fab/Holographic_Sight/holographicpacked`. Let imports and shaders finish. Do not retarget skeletons or edit the imported characters.
-4. In **Window > Output Log**, choose **Python**. Run each line separately, waiting for completion. The first three content operations save local packages. [Finishes](../../Content/Python/first_light_fab_materials.py) also enables mesh usage on the local Quixel surface master. The level preview backs up the current level before changing it in memory. Keep the printed backup path.
+3. Use signed-in Fab **Add to Project** for 05 and 28. Check `/Game/PN_interactiveSpruceForest` and `/Game/Modern_Insurgent_7`. For 06–27 import the Unreal medium assets into the default `/Game/Fab/Megascans` folders. For 29 and 30 select FBX. Check for `/Game/Fab/FREE_M4_Assault_Rifle_-_Game_Ready_Rigged_PBR/SK_AR_M4` and `/Game/Fab/Holographic_Sight/holographicpacked`. Let imports and shaders finish. Do not retarget skeletons or edit the imported characters. For entry 33, use Add to Project on the Unreal version. Verify `/Game/Mesh/SM_MICH_High_Cut` and `/Game/Material_Inst/MI_Helmet_MICH_High_Cut_Ranger`. Import 34 and 35 as FBX, leaving the default import folders and names. Add 36–39 as Unreal medium Megascans.
+4. In **Window > Output Log**, choose **Python**. Run each line separately, waiting for completion. The first four content operations save local packages. [Finishes](../../Content/Python/first_light_fab_materials.py) also enables mesh usage on the local Quixel surface master. The level preview backs up the current level before changing it in memory. Keep the printed backup path.
 
 ```python
 from pathlib import Path
 import import_first_light_fab as fab
 import first_light_fab_materials as finishes
 import first_light_rifle as equipment
+import first_light_stores as stores
 import dress_first_light_fab as dress
 fab.import_local(Path.home() / "Downloads")
 finishes.create_finishes()
 equipment.create()
+print(stores.prepare())
 info = dress.preview()
 print(info)
 print(dress.inspect(info["backup"]))
 ```
 
-5. Confirm 125 original actors, 519 additions, 43 finishes, two sign materials, eight uniforms, one partner outfit and one rifle setup, 21 ground props and ten pieces that block sight without changing navigation. Check the route in the viewport. Only First Light should be dirty. If the inspection fails, preserve the backup and investigate before saving. Never rerun the import into a partial destination.
+5. Confirm 125 original actors, 583 additions, 43 finishes, 14 fitted covers, six store references, two sign materials, eight uniforms, one partner outfit and one rifle setup, 21 ground props and ten pieces that block sight without changing navigation. Check the route in the viewport. Only First Light should be dirty. If the inspection fails, preserve the backup and investigate before saving. Never rerun the import into a partial destination.
 6. Run `print(dress.save_preview(info["backup"]))`. Reopen First Light from disk. Run `import dress_first_light_fab as dress` and `print(dress.inspect(r"FULL_BACKUP_DIRECTORY"))` with the recorded path. With no pending edits, run `import validate_first_light_graybox as route` then `print(route.validate())`. Expect a First Light route PASS and three opening guards. Reopen First Light if the validator switched levels.
 7. Add entries 31 and 32 at medium quality to the default `/Game/Fab/Megascans` folder. Run `import first_light_drops as drops`, then `print(drops.prepare_materials())`. This enables Nanite use on just the two local material instances where needed. Run `gear = drops.preview()` on the clean dressed map, then `print(gear)`. It creates a verified backup. Only the two blank equipment fields on FL_PlayerStart should change. Run `print(drops.save_preview(gear["folder"]))`. Reopen the saved map and run `print(drops.inspect())`. An already fitted map needs only `inspect()`. [Supply check](../../Content/Python/first_light_drops.py).
 8. Select **Play > Multiplayer Options > Number of Players = 2**, **Play As Listen Server**, then **New Editor Window (PIE)**. Repeat with **Play As Client** and two clients on the editor server. Use isolated test saves. Restore the previous settings afterward. Follow the [two-player route](../Broken_Horizon_Alpha_GDD_v3.md) and the [input checks](../EDITOR_HANDOFF.md). No Blueprint compile or Save All is needed.
 
-Keep `Content/Fab/`, `Content/Modern_Insurgent_7/`, `Content/PN_interactiveSpruceForest/`, `Content/BrokenHorizon/Environment/FirstLightFab/`, source downloads, backups and the dressed `Content/BrokenHorizon/Maps/L_FirstLight_Graybox.umap` local. The map is tracked. Inspect every staged path. This machine was upgraded in stages. The full sequence on a second fresh checkout remains untested.
+Keep all 39 imports, the helmet paths specified in `.gitignore`, `Content/Fab/`, `Content/Modern_Insurgent_7/`, `Content/PN_interactiveSpruceForest/`, `Content/BrokenHorizon/Environment/FirstLightFab/`, source downloads, backups and the dressed `Content/BrokenHorizon/Maps/L_FirstLight_Graybox.umap` local. The map is tracked. Inspect every staged path. This machine was upgraded in stages. The full sequence on a second fresh checkout remains untested.
 
 ## Solid cover
 
@@ -157,12 +188,33 @@ Keep the new backup directory in `info["folder"]`. Run
 [the movement and impact checks](../EDITOR_HANDOFF.md#check-the-drums-outside-admin).
 Stop PIE. If they pass, run `print(cover.save_preview(info["folder"]))`.
 Open the main menu level, reopen First Light and run
-`print(dress.inspect(original))`. Check `ground_cover` is 21 and
+`print(dress.inspect(original, legacy_comms=True))`. Check `ground_cover` is 21 and
 `trace_cover` is 10. Save only this level. No mesh rebuild is required.
 
 The local backup is in `Saved/FirstLightFab/20261231T143828311623Z/`.
 Its `cover-saved.json` records both hashes. The reopened map was
 `eb94704dd195ce7178f31bc8d721e77eec029945c075546cc7fa4377dd030bfe`.
+
+### Upgrading the stores
+
+Use this step only on the earlier 519-addition map with both drop references
+and solid cover. Import entries 33–39 as above. With the editor idle and
+no pending changes, open First Light. Set `original` as above. In Python run
+
+```python
+import first_light_stores as stores
+import first_light_comms as comms
+print(stores.prepare())
+info = comms.preview(original)
+print(info)
+```
+
+Check the [two-player store test](../EDITOR_HANDOFF.md#check-the-stores-at-comms)
+before saving. After PIE stops, run `print(comms.save_preview(info["folder"]))`.
+Reopen the level and run `print(dress.inspect(original))` and `print(stores.kit())`.
+Expect 125 original actors, 583 additions and six fixed equipment references.
+The local backup is `Saved/FirstLightFab/20261231T154252481938Z/`. The new
+map hash is `b3fc923edf44c3daafb1ab78cc0c1bf0a6d7058e61f57b9915a297710c5aaba0`.
 
 ## Evidence and remaining limits
 

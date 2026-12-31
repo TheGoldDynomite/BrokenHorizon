@@ -25,18 +25,114 @@ bool InCorridor(const UWorld* World, const FVector& Point)
         FBox(FVector(-300, -1500, -25), FVector(8700, 1500, 500)).IsInsideOrOn(Point);
 }
 
-UStaticMesh* FindEquipment(UWorld& World, bool bAmmo)
+const UBHSquadmateAppearanceComponent* FindEquipment(UWorld& World)
 {
     for (TActorIterator<APlayerStart> It(&World); It; ++It)
     {
         if (!It->ActorHasTag(TEXT("BH_Auto_FirstLight"))) { continue; }
         if (const auto* Kit = It->FindComponentByClass<UBHSquadmateAppearanceComponent>())
         {
-            return bAmmo ? Kit->AmmunitionTin.Get() : Kit->MedicalPouch.Get();
+            return Kit;
         }
     }
     return nullptr;
 }
+}
+
+bool BHFirstLight::FitStore(UStaticMeshComponent& Target, FName ID)
+{
+    UWorld* World = Target.GetWorld();
+    if (!InCorridor(World, Target.GetComponentLocation()) || World->GetNetMode() == NM_DedicatedServer ||
+        !FApp::CanEverRender() || !IsValid(Target.GetOwner())) { return false; }
+    if (Target.ComponentHasTag(TEXT("BH_FL_StoreTarget"))) { return true; }
+    const auto* Kit = FindEquipment(*World);
+    if (!IsValid(Kit)) { return false; }
+
+    // Dimensions are in the mesh's own axes. Rotate about the actual centre,
+    // as the helmet pivot, for example, sits at the artist's character origin.
+    struct FPiece
+    {
+        UStaticMesh* Mesh;
+        FVector Offset;
+        FVector Size;
+        FRotator Rotation = FRotator::ZeroRotator;
+    };
+    TArray<FPiece, TInlineAllocator<6>> Parts;
+    const double Floor = 7.0;
+    const double Height = Target.Bounds.Origin.Z - Floor;
+    if (ID == TEXT("FirstLightAmmoSupply"))
+    {
+        Parts.Add({Kit->CoveredCrate.Get(), {0, 0, 35}, {68, 58, 70}});
+        Parts.Add({Kit->SupplyCase.Get(), {0, 0, 75.5}, {50, 45, 13}});
+        Parts.Add({Kit->AmmunitionTin.Get(), {0, 0, Height}, {25, 18, 18}, {0, 90, 0}});
+        Parts.Add({Kit->RustedCase.Get(), {16, 0, Height - 1}, {35, 9, 17}, {0, 90, 0}});
+    }
+    else if (ID == TEXT("FirstLightMedicalSupply"))
+    {
+        Parts.Add({Kit->CoveredCrate.Get(), {0, 0, 41}, {93, 83, 82}, {0, 180, 0}});
+        Parts.Add({Kit->SupplyCase.Get(), {0, 0, 96}, {82, 72, 30}});
+        Parts.Add({Kit->MedicalPouch.Get(), {-16, -10, 117}, {34, 23, 14}, {0, 79, 0}});
+        Parts.Add({Kit->MedicalPouch.Get(), {13, 3, 117}, {34, 23, 14}, {0, 95, 0}});
+    }
+    else if (ID == TEXT("FirstLightArmorPlateSupply"))
+    {
+        for (int32 Index = 0; Index < 3; ++Index)
+        {
+            Parts.Add({Kit->SupplyCase.Get(), {0, 0, 12.5 + Index * 24}, {58, 53, 25},
+                {0, Index == 1 ? 180.0 : 0.0, 0}});
+        }
+        Parts.Add({Kit->ArmorPlate.Get(), {0, 0, 76}, {33, 5.4, 45}, {0, -5, 90}});
+    }
+    else if (ID == TEXT("FirstLightHelmetSupply"))
+    {
+        Parts.Add({Kit->CoveredCrate.Get(), {0, 0, 31}, {61, 54, 62}, {0, 90, 0}});
+        Parts.Add({Kit->FieldHelmet.Get(), {0, 0, 75.5}, {23, 29, 29}, {0, -62, 0}});
+    }
+    else if (ID == TEXT("FirstLightMissionCache01"))
+    {
+        Parts.Add({Kit->CoveredCrate.Get(), {0, 0, 35}, {84, 74, 70}});
+        Parts.Add({Kit->SupplyCase.Get(), {0, 0, 82}, {78, 82, 26}, {0, 90, 0}});
+        Parts.Add({Kit->RustedCase.Get(), {9, 15, 102.5}, {35, 9, 17}, {0, 174, 0}});
+        Parts.Add({Kit->FieldRadio.Get(), {-14, -10, 98}, {22, 24, 8}, {0, -77, 0}});
+    }
+    else { return false; }
+
+    // Keep the stock presentation as a unit when any part is unavailable.
+    for (const FPiece& Piece : Parts)
+    {
+        if (!IsValid(Piece.Mesh) || !Piece.Mesh->GetBoundingBox().IsValid ||
+            Piece.Mesh->GetBoundingBox().GetSize().GetMin() < 0.1 ||
+            !IsValid(Piece.Mesh->GetMaterial(0))) { return false; }
+    }
+    const FVector Base(Target.Bounds.Origin.X, Target.Bounds.Origin.Y, Floor);
+    TArray<UStaticMeshComponent*, TInlineAllocator<6>> Models;
+    for (const FPiece& Piece : Parts)
+    {
+        const FBox Bounds = Piece.Mesh->GetBoundingBox();
+        const FVector Scale = Piece.Size / Bounds.GetSize();
+        const FVector Pivot = Base + Piece.Offset - Piece.Rotation.RotateVector(Bounds.GetCenter() * Scale);
+        auto* Model = NewObject<UStaticMeshComponent>(Target.GetOwner(), NAME_None, RF_Transient);
+        Models.Add(Model);
+        Model->SetupAttachment(&Target);
+        Model->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
+        Model->SetCanEverAffectNavigation(false);
+        Model->SetGenerateOverlapEvents(false);
+        Model->SetStaticMesh(Piece.Mesh);
+        Model->SetRelativeTransform(FTransform(Piece.Rotation, Pivot, Scale).GetRelativeTransform(Target.GetComponentTransform()));
+        Model->ComponentTags.Add(TEXT("BHCaseTrim"));
+        Model->ComponentTags.Add(TEXT("BH_FL_StoreModel"));
+        Model->RegisterComponent();
+        if (!Model->IsRegistered())
+        {
+            for (auto* Created : Models) { Created->DestroyComponent(); }
+            return false;
+        }
+    }
+    // The interaction trace still hits the same component on every machine.
+    Target.ComponentTags.Add(TEXT("BH_FL_StoreTarget"));
+    Target.SetCastShadow(false);
+    Target.SetHiddenInGame(true, false);
+    return true;
 }
 
 FVector ABHFirstLightSite::SupplyDropLocation(const AActor& Soldier, bool bAmmo)
@@ -93,7 +189,9 @@ void ABHFirstLightSite::FitCorridorDrop(ABHSupplyBase& Drop, UStaticMeshComponen
 
     if (World->GetNetMode() == NM_DedicatedServer || !FApp::CanEverRender()) { return; }
     Target.SetMaterial(0, Defaults->GetSurfaceMaterial(bAmmo ? BHFirstLight::Blue : BHFirstLight::Rust));
-    UStaticMesh* Asset = FindEquipment(*World, bAmmo);
+    const auto* Kit = FindEquipment(*World);
+    if (!IsValid(Kit)) { return; }
+    UStaticMesh* Asset = bAmmo ? Kit->AmmunitionTin.Get() : Kit->MedicalPouch.Get();
     if (!IsValid(Asset)) { return; }
 
     const FBox Bounds = Asset->GetBoundingBox();

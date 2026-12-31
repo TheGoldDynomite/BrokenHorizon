@@ -1,5 +1,30 @@
 # Broken Horizon - Architecture
 
+## Fixed stores and the card cache
+
+[The dressing script](../Content/Python/first_light_comms.py) hides four
+cover meshes in game. Their levels, GUIDs, locations, collision profiles
+and navigation settings stay in place. The replacement cabinets and loads
+have no collision. [The equipment script](../Content/Python/first_light_stores.py)
+puts six optional static mesh references on `FL_PlayerStart`.
+
+[The shelter](../Source/BrokenHorizon/Private/BHFirstLightCorridor.cpp)
+selects the four persistent supply IDs and the First Light card cache.
+[FitStore](../Source/BrokenHorizon/Private/BHFirstLightSupplies.cpp)
+attaches the model parts to the original actor's query target. The actor
+owns visibility and consumption. Its target keeps blocking visibility
+traces until consumption, with no pawn collision. The dedicated server
+skips the models. Missing equipment keeps the original presentation.
+Guard drops take a separate path.
+
+[Armor](../Source/BrokenHorizon/Private/BHArmorSupply.cpp) and
+[medicine](../Source/BrokenHorizon/Private/BHMedicalSupply.cpp)
+recognize the exact stale settings in the original map at BeginPlay and
+recover their Blueprint defaults. The local level stores those values
+directly. The character resolves the current input and local durability.
+The supply still grants the repair on the server. The card cache keeps
+its serialized identifiers and shows a short label for the red keycard.
+
 ## From the report to Command
 
 [Both screens](../Source/BrokenHorizon/Private/BHCommandInput.h) resolve

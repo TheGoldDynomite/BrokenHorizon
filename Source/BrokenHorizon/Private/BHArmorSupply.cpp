@@ -12,6 +12,25 @@ ABHArmorSupply::ABHArmorSupply()
     );
 }
 
+void ABHArmorSupply::BeginPlay()
+{
+    // The original First Light map serialized plate settings on its helmet.
+    // Recover only that stale tuple from the placed Blueprint's own defaults.
+    if (!IsRuntimeSupply() && PersistenceID == TEXT("FirstLightHelmetSupply") &&
+        HelmetDurabilityAmount == 0.0f && BodyArmorDurabilityAmount == 50.0f &&
+        InteractionText.BuildSourceString() == TEXT("Install Armor Plate"))
+    {
+        const auto* Defaults = GetClass()->GetDefaultObject<ABHArmorSupply>();
+        if (Defaults->HelmetDurabilityAmount > 0.0f && Defaults->BodyArmorDurabilityAmount == 0.0f)
+        {
+            HelmetDurabilityAmount = Defaults->HelmetDurabilityAmount;
+            BodyArmorDurabilityAmount = Defaults->BodyArmorDurabilityAmount;
+            InteractionText = Defaults->InteractionText;
+        }
+    }
+    Super::BeginPlay();
+}
+
 bool ABHArmorSupply::TryApplyToCharacter(
     ABHCharacter* Character
 )

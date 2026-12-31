@@ -372,11 +372,12 @@ struct FSoloCampaignProbe : TSharedFromThis<FSoloCampaignProbe>
                 return IsValid(Material) && IsValid(Material->GetMaterial()) && !Material->GetMaterial()->IsDefaultMaterial();
             };
             const bool bFinished = Finished(Mesh);
+            const bool bDressed = bFinished && Mesh->ComponentHasTag(TEXT("BH_FL_StoreTarget"));
             TInlineComponentArray<UPrimitiveComponent*> Parts(*It);
             const auto Matches = [&](bool bUsed)
             {
                 if (!bFinished || !Mesh->IsRegistered() || !Mesh->GetStaticMesh() || It->IsConsumed() != bUsed ||
-                    It->IsHidden() != bUsed || Mesh->ShouldRender() == bUsed ||
+                    It->IsHidden() != bUsed || Mesh->ShouldRender() != (!bDressed && !bUsed) ||
                     Mesh->GetCollisionEnabled() != (bUsed ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryOnly) ||
                     Mesh->GetCollisionResponseToChannel(ECC_Visibility) != ECR_Block ||
                     Mesh->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Ignore) { return false; }
@@ -384,6 +385,8 @@ struct FSoloCampaignProbe : TSharedFromThis<FSoloCampaignProbe>
                 for (const auto* Part : Parts)
                 {
                     if (!Part->ComponentHasTag(TEXT("BHCaseTrim"))) { continue; }
+                    if (Part->ComponentHasTag(TEXT("BH_FL_StoreModel")) != bDressed ||
+                        (bDressed && (Part->GetAttachParent() != Mesh || Part->GetGenerateOverlapEvents()))) { return false; }
                     if (!Part->IsRegistered() || Part->ShouldRender() == bUsed || !Finished(Part) ||
                         Part->GetCollisionEnabled() != ECollisionEnabled::NoCollision || Part->CanEverAffectNavigation()) { return false; }
                     bTrim = true;

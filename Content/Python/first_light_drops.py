@@ -170,7 +170,8 @@ def validate_stores():
                     ("BH_Auto_FirstLight", "BH_Auto_FieldResupply")):
                 continue
             spent = item.is_consumed()
-            mesh = item.get_component_by_class(unreal.StaticMeshComponent)
+            mesh = next((p for p in item.get_components_by_class(unreal.StaticMeshComponent)
+                         if p.get_name() == "SupplyMesh"), None)
             collision = unreal.CollisionEnabled.NO_COLLISION if spent else unreal.CollisionEnabled.QUERY_ONLY
             level.check(mesh and mesh.get_collision_enabled() == collision and
                         bool(item.get_editor_property("hidden")) == spent, "Bad store " + item.get_name())

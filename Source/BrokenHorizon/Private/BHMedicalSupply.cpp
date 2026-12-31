@@ -18,6 +18,19 @@ void ABHMedicalSupply::ConfigureRuntimePickup()
     MarkAsRuntimeSupply();
 }
 
+void ABHMedicalSupply::BeginPlay()
+{
+    // This placed pickup restocks medical supplies. The old level still
+    // carries the earlier treatment prompt even though it heals zero HP.
+    if (!IsRuntimeSupply() && PersistenceID == TEXT("FirstLightMedicalSupply") &&
+        MedkitAmount == 1 && FieldDressingAmount == 2 && HealAmount == 0.0f &&
+        InteractionText.BuildSourceString() == TEXT("Apply Field Dressing"))
+    {
+        InteractionText = GetClass()->GetDefaultObject<ABHMedicalSupply>()->InteractionText;
+    }
+    Super::BeginPlay();
+}
+
 bool ABHMedicalSupply::TryApplyToCharacter(
     ABHCharacter* Character
 )

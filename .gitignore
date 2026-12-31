@@ -120,3 +120,9 @@ Desktop.ini
 /Content/PN_interactiveSpruceForest/
 /Content/Modern_Insurgent_7/
 /Content/Fab/
+# Revynn's free Fab helmet pack installs into several top-level folders.
+/Content/Maps/L_Helmet_MICH_High_Cut*.umap
+/Content/Material/M_Helmet_MICH_High_Cut.uasset
+/Content/Material_Inst/MI_Helmet_MICH_High_Cut_*.uasset
+/Content/Mesh/SM_MICH_High_Cut.uasset
+/Content/Textures/T_MICH_Highcut_*.uasset

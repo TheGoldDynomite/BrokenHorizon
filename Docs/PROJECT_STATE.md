@@ -3,6 +3,28 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Comms, stores and cache on 2026-12-31
+
+**Verified in UE 5.9.** The [local level](Production/FirstLight_Fab.md#the-stores-at-comms)
+reopened with 125 original actors and 583 additions. Fourteen cover
+actors have fitted skins. Each player sees a helmet, an armor plate,
+ammunition, medicine and a radio at the card cache. The
+[paired checks](Production/Alpha_Progress.md#restocking-at-comms)
+passed with a listen host and a dedicated PIE server. These were scripted
+tests on one PC.
+
+`Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed.
+`AutomationReport-20261231-080647` recorded 191 clean, six warning-only
+and zero failures. The new regression test reproduces stale helmet and
+medical settings with the original Blueprint classes. No Fab assets or
+dressed level are required by that test. The isolated editor build of
+the staged source returned the same totals in `AutomationReport-20261231-081253`.
+In two listen windows the original graybox retained its simple meshes and
+showed **Replace Helmet** and **Restock Medical Supplies** on both peers.
+
+Next inspect the transport standing in the north lane and the two
+salvage objects occupying one point near Comms.
+
 ## Report controls and guest requests on 2026-12-31
 
 **Verified in UE 5.9.** The [report and Command](ARCHITECTURE.md#from-the-report-to-command)
@@ -18,7 +40,6 @@ two different kits. `Tools/Validate.ps1 -RequireTests` passed in
 and no failures. An isolated editor build of the staged source with the
 original map produced the same totals in `AutomationReport-20261231-072106`.
 Physical controllers and a separate PC remain untested.
-Next inspect the block-shaped cover at Comms and retry both lanes.
 
 ## Cover at Admin, Security and Rally on 2026-12-31
 

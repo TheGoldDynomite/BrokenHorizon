@@ -1,5 +1,35 @@
 # Alpha progress
 
+## Restocking at Comms
+
+**31 December 2026.** The [Comms turn](FirstLight/70-Comms.png) now has
+tarped freight, steel lockers and switchboards with cases filling the
+open shelves. From each of three heights the server and both clients
+hit the original four blockers on all four faces. All 48 probes per
+world passed. The two route tests, ten navigation paths, four boundary
+tests, 31 impact checks and 21 pawn sweeps also passed.
+
+- In staged sessions with an isolated save, one player took 30 rounds
+  and the other gained one medkit and two dressings. Both peers lost
+  the used prompts. [The medical prompt](FirstLight/71-Field-Medicine.png)
+  describes restocking.
+- An initial attempt with 31.5 helmet durability exposed a map override.
+  That pickup offered 50 vest points. After restoring the Blueprint
+  values, the helmet returned to 45. A second trial on a dedicated
+  server repaired the helmet and the other player's vest independently.
+- In a listen replay after reopening, the [host used N](FirstLight/72-Replace-Helmet.png)
+  with the guest still on F. The helmet returned from 31.5 to 45 while
+  the same player's vest stayed at 97.5. The guest's plate restored
+  their vest to 100. We restored F afterward.
+- Both modes showed the empty, stored and empty card cache states.
+  A partner with a card could not take a duplicate in the listen test.
+
+These checks used staged positions, isolated test enemies and injected
+input actions. They cover the interaction paths. Separate hardware,
+human perception of cover, physical controls and packaging remain open.
+The test records are `FieldGearListen.json`, `FieldGearDedicated.json`
+and `FieldGearReloaded.json` under `Saved/AlphaPlan-20261231/`.
+
 ## Choosing the next order
 
 **31 December 2026.** Two local PIE windows used Host First Light and Join

@@ -190,6 +190,7 @@ void ABHFirstLightShelter::FinishSupplyCases()
 
         Body->SetForceDisableNanite(true);
         Body->SetMaterial(0, GetSurfaceMaterial(bAmmo ? Blue : bMedical ? Olive : bVest ? Rust : Steel));
+        if (FitStore(*Body, ID)) { continue; }
         const auto Trim = [this, Body](ESurface Finish, FVector Center, FVector Size)
         {
             AddCaseTrim(Body, Finish, Center, Size);
@@ -246,26 +247,37 @@ void ABHFirstLightShelter::FinishFieldEquipment(BHFirstLight::FLayout& Detail)
     for (TActorIterator<ABHMissionItemContainer> It(GetWorld()); It; ++It)
     {
         if (It->GetPersistenceID() != TEXT("FirstLightMissionCache01")) { continue; }
-        auto* Body = It->FindComponentByClass<UStaticMeshComponent>();
-        if (IsValid(Body) && Body->GetStaticMesh() == GetBlockMesh() &&
+        auto* Body = Cast<UStaticMeshComponent>(It->GetRootComponent());
+        if (!IsValid(Body)) { continue; }
+        const bool bCard = It->GetMissionItemID() == TEXT("RedKeycard");
+        if (Body->GetStaticMesh() == GetBlockMesh() &&
             Body->GetMaterial(0) == UMaterial::GetDefaultMaterial(MD_Surface))
         {
             Body->SetForceDisableNanite(true);
             Body->SetMaterial(0, GetSurfaceMaterial(Blue));
-            const FVector Center = Body->Bounds.Origin;
-            const FVector Half = Body->Bounds.BoxExtent;
-            const double Base = Center.Z - Half.Z - 7;
-            if (Base > 0)
+            if (!bCard || !FitStore(*Body, It->GetPersistenceID()))
             {
-                Detail.Box(Steel, {Center.X, Center.Y, 7 + Base / 2}, {Half.X * 1.92, Half.Y * 1.92, Base}, false);
+                const FVector Center = Body->Bounds.Origin;
+                const FVector Half = Body->Bounds.BoxExtent;
+                const double Base = Center.Z - Half.Z - 7;
+                if (Base > 0)
+                {
+                    Detail.Box(Steel, {Center.X, Center.Y, 7 + Base / 2}, {Half.X * 1.92, Half.Y * 1.92, Base}, false);
+                }
+                Detail.Box(Yellow, {Center.X, Center.Y, Center.Z + Half.Z - 4}, {Half.X * 2 + 2, Half.Y * 2 + 2, 6}, false);
             }
-            Detail.Box(Yellow, {Center.X, Center.Y, Center.Z + Half.Z - 4}, {Half.X * 2 + 2, Half.Y * 2 + 2, 6}, false);
         }
         if (auto* Label = It->FindComponentByClass<UTextRenderComponent>())
         {
             Label->SetWorldRotation(Front);
-            Label->SetWorldSize(12);
-            Label->SetCullDistance(600);
+            Label->SetWorldSize(bCard ? 7 : 12);
+            Label->SetCullDistance(bCard ? 350 : 600);
+            if (bCard)
+            {
+                const double Depth = Body->ComponentHasTag(TEXT("BH_FL_StoreTarget")) ? 42.0 : Body->Bounds.BoxExtent.X + 1.0;
+                Label->SetWorldLocation(Body->Bounds.Origin - FVector(Depth, 0, 0));
+                Label->SetWorldScale3D(FVector::OneVector);
+            }
         }
     }
 

@@ -15,7 +15,9 @@ passed in two local windows. [The cover checks](Production/Alpha_Progress.md#che
 passed in both local multiplayer modes. The [report and Command](Production/Alpha_Progress.md#choosing-the-next-order)
 passed a scripted listen pair with different bindings. Either player can
 request Defend Korona once the host has finished reading. The host saves.
-Next fit the Comms cover to its collision and repeat the two approaches.
+[Comms stores](Production/Alpha_Progress.md#restocking-at-comms) passed
+in both hosting modes. Next clear the misplaced watercraft and the
+overlapping salvage pickups, then repeat the north approach.
 Retest controls and reload sounds with two people on separate PCs.
 
 ## 1. Fix the starting HUD and agree on the test setup

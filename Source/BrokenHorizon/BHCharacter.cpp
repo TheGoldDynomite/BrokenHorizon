@@ -7456,16 +7456,27 @@ void ABHCharacter::UpdateInteractionPrompt()
                 "Press [F] to use keycard")
             : IBHInteractable::Execute_GetInteractionText(HitActor);
 
-        // Fixed stores and dropped supplies use the same input. A full
-        // reserve leaves this tin available for the other player.
+        // Report the local binding or why this supply can stay for a partner.
+        const FName StoreID = Supply ? Supply->GetPersistenceID() : NAME_None;
+        const bool bHelmet = StoreID == TEXT("FirstLightHelmetSupply");
+        const bool bPlate = StoreID == TEXT("FirstLightArmorPlateSupply");
         if (Supply && !PromptText.IsEmpty() && IsFirstLightPromptWorld(GetWorld()) &&
-            (Supply->ActorHasTag(TEXT("BH_FL_DropTarget")) || Supply->ActorHasTag(TEXT("BH_Auto_FirstLight"))) &&
-            (Supply->IsA<ABHAmmoSupply>() || Supply->IsA<ABHMedicalSupply>()))
+            (bHelmet || bPlate ||
+                ((Supply->ActorHasTag(TEXT("BH_FL_DropTarget")) || Supply->ActorHasTag(TEXT("BH_Auto_FirstLight"))) &&
+                    (Supply->IsA<ABHAmmoSupply>() || Supply->IsA<ABHMedicalSupply>()))))
         {
             if (Supply->IsA<ABHAmmoSupply>() && IsValid(WeaponComponent) &&
                 WeaponComponent->GetReserveAmmo() >= WeaponComponent->GetMaxReserveAmmo())
             {
                 ApplyInteractionPrompt(NSLOCTEXT("BrokenHorizon", "FirstLightReserveFull", "Ammo reserve full"));
+                return;
+            }
+            if (IsValid(InjuryComponent) && ((bHelmet && InjuryComponent->GetHelmetDurabilityPercentage() >= 1.0f) ||
+                (bPlate && InjuryComponent->GetBodyArmorDurabilityPercentage() >= 1.0f)))
+            {
+                ApplyInteractionPrompt(bHelmet
+                    ? NSLOCTEXT("BrokenHorizon", "FirstLightHelmetFull", "Helmet at full durability")
+                    : NSLOCTEXT("BrokenHorizon", "FirstLightPlateFull", "Body armor at full durability"));
                 return;
             }
             const bool bHold = IsValid(UserSettings) && UserSettings->IsHoldInteractionEnabled();

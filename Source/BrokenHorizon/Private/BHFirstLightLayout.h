@@ -2,9 +2,13 @@
 
 #include "CoreMinimal.h"
 
+class UStaticMeshComponent;
+
 // All sizes are centimetres. Detail pieces never affect traces or Recast.
 namespace BHFirstLight
 {
+bool FitStore(UStaticMeshComponent& Target, FName ID);
+
 enum ESurface : uint8 { Concrete, Road, Steel, Blue, Olive, Rust, Plaster, Yellow, River, Count };
 
 struct FLayout

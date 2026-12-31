@@ -4,6 +4,43 @@ These items remain pending because C++ build and NullRHI automation cannot
 prove Blueprint assignments, binary asset wiring, rendered layout, navigation,
 interaction feel, or client/server presentation.
 
+## Check the stores at Comms
+
+Open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`. Use two players
+and **New Editor Window**. Run **Play As Listen Server**, then **Play As
+Client**. Use fresh test slots. The [equipment setup](Production/FirstLight_Fab.md#the-stores-at-comms)
+is already present on the dressed working copy. No Blueprint compile or
+Save All is required.
+
+1. Get the red keycard in Admin. Past Security, have the carrier store
+   and take the card at the north cache. Both windows should see the
+   state change. A partner already carrying the card cannot take a second.
+2. Have one player take the ammo tin and the other restock medicine.
+   Expect 30 reserve rounds within capacity, one medkit and two dressings.
+   Spent stock must vanish in both windows and reject a second use.
+3. Try the helmet and plate at full durability. They should remain.
+   After a hit, check the damaged item offers the local interaction key.
+   Repair the helmet and confirm the vest value stays unchanged. Repeat
+   for the plate. Try a rebound key and switch the binding back afterward.
+4. In **Window > Output Log > Python**, with both players active on the
+   dressed map, run the following after replication settles.
+
+```python
+import first_light_stores as stores
+import first_light_comms as comms
+import validate_first_light_cover as lanes
+print(stores.validate_play())
+print(comms.validate_cover_edges())
+print(lanes.validate())
+print(lanes.validate_placements())
+```
+
+Expect 18 parts per view, 48 edge hits in each world, two complete
+Comms routes and 31 impact checks per world. Test results include the
+dedicated server when used. The public graybox has the gameplay settings
+and simple cases. The extra meshes and dressed checks require the local
+imports. Stop PIE and restore the previous Play settings.
+
 ## Host First Light
 
 Use `/Game/BrokenHorizon/Maps/L_MainMenu`. This path starts at the

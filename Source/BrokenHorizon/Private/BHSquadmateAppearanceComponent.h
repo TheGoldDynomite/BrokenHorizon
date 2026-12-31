@@ -32,6 +32,24 @@ public:
     TObjectPtr<UStaticMesh> MedicalPouch;
 
     UPROPERTY(EditInstanceOnly, Category = "Equipment")
+    TObjectPtr<UStaticMesh> SupplyCase;
+
+    UPROPERTY(EditInstanceOnly, Category = "Equipment")
+    TObjectPtr<UStaticMesh> CoveredCrate;
+
+    UPROPERTY(EditInstanceOnly, Category = "Equipment")
+    TObjectPtr<UStaticMesh> RustedCase;
+
+    UPROPERTY(EditInstanceOnly, Category = "Equipment")
+    TObjectPtr<UStaticMesh> FieldHelmet;
+
+    UPROPERTY(EditInstanceOnly, Category = "Equipment")
+    TObjectPtr<UStaticMesh> ArmorPlate;
+
+    UPROPERTY(EditInstanceOnly, Category = "Equipment")
+    TObjectPtr<UStaticMesh> FieldRadio;
+
+    UPROPERTY(EditInstanceOnly, Category = "Equipment")
     TObjectPtr<UAnimSequence> FireMotion;
 
     UPROPERTY(EditInstanceOnly, Category = "Equipment")

@@ -13,6 +13,8 @@ public:
     ABHArmorSupply();
 
 protected:
+    virtual void BeginPlay() override;
+
     virtual bool TryApplyToCharacter(
         ABHCharacter* Character
     ) override;

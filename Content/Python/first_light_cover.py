@@ -93,7 +93,7 @@ def preview(original_backup):
     """Back up a fully dressed map with the two supply references, then upgrade only its cover."""
     import dress_first_light_fab as level
     require_clean_editor()
-    level.inspect(original_backup, legacy_cover=True)
+    level.inspect(original_backup, legacy_cover=True, legacy_comms=True)
     table = {a.get_actor_label(): a for a in level.actors() if a.actor_has_tag(level.TAG)}
     changes = {name: table["FL_Fab_" + name] for name in sorted(SOLIDS)}
     state = _state()
@@ -111,7 +111,7 @@ def preview(original_backup):
             actor.static_mesh_component.modify()
             configure(name, actor)
     level.check(_state() == state, "Unrelated actor or equipment change")
-    return {"folder": str(folder), "map": level.inspect(original_backup), "hash": digest}
+    return {"folder": str(folder), "map": level.inspect(original_backup, legacy_comms=True), "hash": digest}
 
 
 def save_preview(directory):
@@ -121,7 +121,7 @@ def save_preview(directory):
     before = json.loads((folder / "cover-before.json").read_text(encoding="utf-8"))
     level.check(before["hash"] == sha256(level.FILE.read_bytes()).hexdigest() ==
                 sha256((folder / level.FILE.name).read_bytes()).hexdigest(), "Map or backup changed")
-    level.inspect(before["original"])
+    level.inspect(before["original"], legacy_comms=True)
     level.check(_state() == before["state"], "Unrelated actor or equipment change")
     level.check(not unreal.EditorLoadingAndSavingUtils.get_dirty_content_packages()
                 and [p.get_name() for p in unreal.EditorLoadingAndSavingUtils.get_dirty_map_packages()] == [level.MAP],

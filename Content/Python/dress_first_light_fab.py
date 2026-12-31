@@ -10,6 +10,7 @@ from pathlib import Path
 import shutil
 
 import unreal
+import first_light_comms as comms
 import first_light_cover as cover
 import first_light_scenery as scenery
 import first_light_uniforms as uniforms
@@ -70,7 +71,7 @@ BARRIER = ROOT + "/Barrier/tlirffpfa_tier_2/StaticMeshes/tlirffpfa_tier_2"
 PALLET = ROOT + "/Pallet/vh1jeck_tier_2/StaticMeshes/vh1jeck_tier_2"
 
 # Centimetres. Each model rests against an existing blocker. Leave the lane and door clear.
-PROPS = {
+LEGACY_PROPS = {
     "GuardL": (BARRIER, (1510, -81, 7), 0, 0),
     "GuardR": (BARRIER, (1790, 81, 7), 180, 0),
     "AdminL": (BARRIER, (2112, -390, 0), 90, 0),
@@ -83,6 +84,7 @@ PROPS = {
     "RallyR": (BARRIER, (7990, 641, 7), 180, 0),
     **scenery.layout(),
 }
+PROPS = {**LEGACY_PROPS, **comms.layout(PALLET)}
 
 
 def check(ok, reason):
@@ -288,7 +290,7 @@ def finish(label, actor, loaded):
         current = list(comp.get_editor_property("component_tags"))
         if PALETTE[label] not in map(str, current):
             comp.set_editor_property("component_tags", current + [unreal.Name(PALETTE[label])])
-    if label in COVERS or label in GATE:
+    if label in COVERS or label in GATE or label in comms.GROUPS:
         comp.set_hidden_in_game(True)
 
 
@@ -314,7 +316,8 @@ def trim(loaded, apply):
                 check(part.get_material(index) == expected, "Material mismatch " + name)
 
 
-def inspect(folder, *, legacy_cover=False):
+def inspect(folder, *, legacy_cover=False, legacy_comms=False):
+    props = LEGACY_PROPS if legacy_comms else PROPS
     folder = Path(folder)
     before = json.loads((folder / "before.json").read_text(encoding="utf-8"))
     baseline = before["actors"]
@@ -328,7 +331,7 @@ def inspect(folder, *, legacy_cover=False):
     for label, actor in target_actors().items():
         check(actor.static_mesh_component.get_material(0) == loaded[MATERIALS[label]], "Finish mismatch " + label)
     placed = {a.get_actor_label(): a for a in actors() if a.actor_has_tag(TAG)}
-    check(len(placed) == len(PROPS) + len(PRACTICALS) + 3 and len(actors()) == len(baseline) + len(placed),
+    check(len(placed) == len(props) + len(PRACTICALS) + 3 and len(actors()) == len(baseline) + len(placed),
           "Dressing count mismatch")
     if not legacy_cover:
         cover.check_hulls(placed)
@@ -385,7 +388,8 @@ def inspect(folder, *, legacy_cover=False):
           and abs(sun.get_editor_property("light_source_angle") - scenery.SUN_ANGLE) < .01
           and sky.get_editor_property("real_time_capture")
           and abs(sky.get_editor_property("intensity") - scenery.SKY) < .01, "Unexpected outdoor lighting")
-    for name, spec in PROPS.items():
+    store_refs = 0 if legacy_comms else comms.inspect(by_label, placed)
+    for name, spec in props.items():
         path, location, yaw, roll, scale, pitch = dimensions(spec)
         actor = placed["FL_Fab_" + name]
         comp = actor.static_mesh_component
@@ -400,7 +404,8 @@ def inspect(folder, *, legacy_cover=False):
     return {"original": len(current), "finishes": len(MATERIALS), "decorations": len(placed),
             "text_materials": len(labels), "lights": 1 + len(PRACTICALS), "water_volumes": routes,
             "retuned_lights": 2, "clouds": 1, "partner_outfit": 1, "player_rifle": 1,
-            "cover_skins": len(COVERS) + len(GATE), "uniforms": len(guards), "postprocess": 1,
+            "cover_skins": len(COVERS) + len(GATE) + (0 if legacy_comms else len(comms.GROUPS)),
+            "store_refs": store_refs, "uniforms": len(guards), "postprocess": 1,
             "ground_cover": 0 if legacy_cover else len(cover.GROUND),
             "trace_cover": 0 if legacy_cover else len(cover.TOP),
             "map": MAP, "backup": str(folder), "priorHash": before["sha256"]}
@@ -410,6 +415,7 @@ def preview():
     require_clean_editor()
     check(not any(a.actor_has_tag(TAG) for a in actors()), "Already dressed. Use inspect() instead.")
     loaded = assets()
+    comms.stores.models()
     table = target_actors()
     guards = uniforms.guard_list(actors())
     labels = route_labels()
@@ -432,6 +438,9 @@ def preview():
             text.modify()
             text.set_text_material(loaded[BERTH])
         uniforms.partner(actors(), loaded, True)
+        comms.stores.kit(apply=True)
+        world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+        comms.stores.restore_first_light_defaults(world, True)
         return_light()
         crossing(loaded, True)
         trim(loaded, True)

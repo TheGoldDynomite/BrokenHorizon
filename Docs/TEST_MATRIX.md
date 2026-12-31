@@ -1,5 +1,21 @@
 # Broken Horizon - Test Matrix
 
+## Fixed stores at Comms
+
+`Tools/Validate.ps1 -RequireTests` runs
+[PlacedDefaults](../Source/BrokenHorizon/Private/Tests/BHFirstLightSupplyTests.cpp)
+against the project helmet and medical classes in a temporary world.
+It reproduces the 0/50 vest override on the helmet, the treatment prompt
+on the medical pickup, another supply ID and a custom repair amount.
+[The solo check](../Source/BrokenHorizon/Private/Tests/BHSoloCampaignSmokeTest.cpp)
+also checks spent and available states with and without the fitted meshes.
+
+Run the [PIE checks](EDITOR_HANDOFF.md#check-the-stores-at-comms) on the
+local dressed level. Check cache replication, attachment owners, floor
+contact, query channels, unspent models and disabled collision after use.
+Check each of the four cover blocks on all sides at 28, 93 and 160 cm.
+A separate computer and ordinary controller input still need a paired run.
+
 ## Report and deployment controls
 
 `Tools/Validate.ps1 -RequireTests` runs

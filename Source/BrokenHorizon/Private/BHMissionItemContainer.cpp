@@ -9,6 +9,15 @@
 #include "Net/UnrealNetwork.h"
 #include "UObject/ConstructorHelpers.h"
 
+namespace
+{
+bool IsFirstLightCardCache(const ABHMissionItemContainer& Cache)
+{
+    return Cache.GetPersistenceID() == TEXT("FirstLightMissionCache01") &&
+        Cache.GetMissionItemID() == TEXT("RedKeycard");
+}
+}
+
 ABHMissionItemContainer::ABHMissionItemContainer()
 {
     PrimaryActorTick.bCanEverTick = false;
@@ -101,6 +110,14 @@ void ABHMissionItemContainer::RefreshContainerLabel()
         return;
     }
 
+    if (IsFirstLightCardCache(*this))
+    {
+        ContainerLabel->SetText(StoredMissionItemID.IsNone()
+            ? NSLOCTEXT("BrokenHorizon", "FirstLightEmptyCache", "CARD CACHE  /  EMPTY")
+            : NSLOCTEXT("BrokenHorizon", "FirstLightFullCache", "CARD CACHE  /  RED CARD"));
+        return;
+    }
+
     const FName DisplayID = StoredMissionItemID.IsNone()
         ? MissionItemID
         : StoredMissionItemID;
@@ -154,7 +171,9 @@ void ABHMissionItemContainer::Interact_Implementation(
         return;
     }
 
-    const FText ItemText = FText::FromName(MissionItemID);
+    const FText ItemText = IsFirstLightCardCache(*this)
+        ? NSLOCTEXT("BrokenHorizon", "FirstLightCacheCard", "RED KEYCARD")
+        : FText::FromName(MissionItemID);
     if (!StoredMissionItemID.IsNone())
     {
         if (StoredMissionItemID != MissionItemID)
@@ -329,6 +348,12 @@ FText ABHMissionItemContainer::BuildInteractionText(
 
 FText ABHMissionItemContainer::GetInteractionText_Implementation() const
 {
+    if (IsFirstLightCardCache(*this))
+    {
+        return StoredMissionItemID.IsNone()
+            ? NSLOCTEXT("BrokenHorizon", "FirstLightCacheStore", "Press [F] to store red keycard")
+            : NSLOCTEXT("BrokenHorizon", "FirstLightCacheTake", "Press [F] to take red keycard");
+    }
     return BuildInteractionText(
         MissionItemID,
         StoredMissionItemID
