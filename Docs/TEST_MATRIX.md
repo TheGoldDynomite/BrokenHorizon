@@ -1,5 +1,19 @@
 # Broken Horizon - Test Matrix
 
+## Preview size and memory
+
+- [Profile both windows](EDITOR_HANDOFF.md#profile-both-first-light-windows)
+  with the saved window preference set to borderless. Confirm a smaller
+  listen host stays at the requested size through startup, respawn and
+  applying Settings. Test two separate client views on the editor server.
+  Quality settings apply to the process.
+- `Content/Python/validate_first_light_preview.py` checks the settled
+  player count, local views and dimensions. A mismatched size should
+  raise an error. The CSV reader checks complete headers, allows appended
+  timing columns and counts only paired, positive memory samples.
+  Compare the worst remaining memory per sample, not the difference
+  between unrelated peaks. An editor capture cannot certify a release build.
+
 ## Contact warnings
 
 - Run `Tools/Validate.ps1 -RequireTests`. The two tests under

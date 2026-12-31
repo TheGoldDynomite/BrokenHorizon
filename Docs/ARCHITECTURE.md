@@ -1,5 +1,16 @@
 # Broken Horizon - Architecture
 
+## Display mode during Play in Editor
+
+`UBHUserSettingsSubsystem::ApplyVideoSettings` runs at Game Instance
+startup and when settings are restored or changed. All PIE worlds in
+the process share one `UGameUserSettings`. The last video apply can
+affect the whole preview. In editor mode we set the quality preset
+and call `ApplyNonResolutionSettings`. This also covers startup before
+a world exists. The editor keeps control of each window. Outside the
+editor the existing fullscreen, apply and save calls remain in place.
+The game still stores the chosen window mode in its settings slot.
+
 ## Direction and countdown
 
 `UBHCombatStatusWidget::NativePaint` chooses one imminent grenade and

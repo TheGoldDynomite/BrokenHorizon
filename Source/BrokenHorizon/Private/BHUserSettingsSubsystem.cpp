@@ -1035,6 +1035,18 @@ void UBHUserSettingsSubsystem::ApplyVideoSettings() const
         return;
     }
 
+#if WITH_EDITOR
+    // Every PIE instance shares the desktop settings object. Applying a
+    // fullscreen preference here can resize the listen host as it starts.
+    // The editor owns window placement even before this instance has a world.
+    if (GIsEditor)
+    {
+        GameUserSettings->SetOverallScalabilityLevel(SettingsData->GraphicsQuality);
+        GameUserSettings->ApplyNonResolutionSettings();
+        return;
+    }
+#endif
+
     EWindowMode::Type WindowMode =
         EWindowMode::WindowedFullscreen;
 

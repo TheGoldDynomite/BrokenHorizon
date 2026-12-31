@@ -4,6 +4,31 @@ These items remain pending because C++ build and NullRHI automation cannot
 prove Blueprint assignments, binary asset wiring, rendered layout, navigation,
 interaction feel, or client/server presentation.
 
+## Profile both First Light windows
+
+1. On an isolated test profile open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`.
+   Under **Editor Preferences > Level Editor > Play**, note the current
+   values. Choose **New Editor Window (PIE)**, two players, one process
+   and **Play As Listen Server**. Use 1280 × 720 for the new window and
+   multiplayer client size. A 718 px height produced 720 visible pixels
+   in the measured Windows preview. No Blueprint or level edits are needed.
+2. In **Output Log > Python**, run `import validate_first_light_preview as preview`,
+   then `print(preview.validate_play())` after both players appear.
+   Expect a host and a client. Open Settings and apply a different window
+   mode and graphics preset. Verify the quality change and run the check
+   again. Restore the original choices. Restart and repeat in **Play As
+   Client**. Expect two clients and a server without a player window.
+3. After warming the scene, open the console in one window. Check
+   `r.ScreenPercentage` and record the graphics preset. Run
+   `CsvProfile FRAMES=620` once. Move from Security through smoke in
+   opposite lanes. Wait for **LogCsvProfiler** to report the file, then
+   use `print(preview.summarize("Profile(YYYYMMDD_HHMMSS).csv"))` in
+   Python with that filename from `Saved/Profiling/CSV`.
+4. Record the actual dimensions, frame and GPU times, memory and
+   stalls. [Compare matching runs](Production/Alpha_Progress.md#two-windows-on-one-gpu).
+   Test once more with the guards moving and the patrol firing normally.
+   Stop play and restore the previous editor settings.
+
 ## Check the warnings at the landing
 
 1. Use the two PIE modes in [Check the patrol at Rally](#check-the-patrol-at-rally).

@@ -3,6 +3,24 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Two-player preview size on 2026-12-31
+
+**Verified in UE 5.9 PIE.** The video preferences in
+`UBHUserSettingsSubsystem::ApplyVideoSettings` now preserve editor
+window sizes. A 1280 × 720 host alongside a 1280 × 720 client ran at
+24.74 fps at Rally on this PC. The previous fullscreen override had
+enlarged the host to 3434 × 1402 and produced 1.87 fps. Applying window
+and quality options preserved both sizes. The non-editor path is unchanged.
+
+[Ten profiles](Production/FirstLight_Preview.md) cover 3,846 editor
+frames including a crossing under fire. No measured overrun remained
+in the smaller pairs. Pacing and two-PC testing remain open.
+`Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed.
+`AutomationReport-20261231-102152` recorded 198 clean results,
+six warning-only passes and no skipped or failed tests.
+The isolated editor build matched 1,934 staged inputs.
+`AutomationReport-20261231-103350` recorded the same 204 passes.
+
 ## First Light contact warnings on 2026-12-31
 
 **Verified in UE 5.9 PIE.** The armor warning used to sit under the

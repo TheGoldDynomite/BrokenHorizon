@@ -1,5 +1,14 @@
 # Alpha progress
 
+## Two windows on one GPU
+
+**31 December 2026.** The game applied a desktop resolution to the
+listen host at startup. Both players now keep their requested preview
+sizes through startup and Settings. A 1280 × 720 pair at Epic avoided
+the video memory overruns seen with the oversized host. A crossing with
+all three guards active still had two frames over 50 ms. [Review all ten
+runs](FirstLight_Preview.md) before choosing a target for the alpha.
+
 ## Reading the landing
 
 **31 December 2026.** The boat prompt could cover the armor warning at
