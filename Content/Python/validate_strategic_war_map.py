@@ -57,9 +57,14 @@ def _validate_readiness(widget):
     for expression in (
         "Preview.bMaterialRisk = bAmmoRisk || bMedicalRisk || bConditionRisk || bArmorRisk;",
         'Preview.StatusText = RiskLabels.IsEmpty() ? NSLOCTEXT("BrokenHorizon", '
-        '"WarMapLoadoutReady", "READY").ToString() : Preview.RiskSummary;',
-        '"LOADOUT // AMMO {0}/{1} // DRESS {2} // MED {3} // ARMOR {4}% // FRAGS {5}"',
-        "FText::AsNumber(TotalAmmo), FText::AsNumber(RecommendedAmmo), "
+        '"WarMapKitReady", "KIT READY").ToString() : Preview.RiskSummary;',
+        "const int32 TotalAmmo = MagazineAmmo + ReserveAmmo;",
+        "const bool bAmmoRisk = TotalAmmo < RecommendedAmmo;",
+        'Preview.AmmoText = FText::Format( NSLOCTEXT("BrokenHorizon", '
+        '"WarMapAmmoRecommendation", "AMMO {0} TOTAL / {1} RECOMMENDED"), '
+        "FText::AsNumber(TotalAmmo), FText::AsNumber(RecommendedAmmo)).ToString();",
+        '"LOADED {0} RESERVE {1} / DRESS {2} MED {3} ARMOR {4}% FRAGS {5}"), '
+        "FText::AsNumber(MagazineAmmo), FText::AsNumber(ReserveAmmo), "
         "FText::AsNumber(DressingCount), FText::AsNumber(MedkitCount), "
         "FText::AsNumber(FMath::RoundToInt(ArmorPercentage * 100.0f)), "
         "FText::AsNumber(GrenadeCount)).ToString();",
@@ -243,9 +248,15 @@ def _validate_source_contract():
             "GetMedkitCount()",
             "GetBodyArmorDurabilityPercentage()",
             "Player->GetFragGrenadeCount()",
+            "DeploymentAmmoText = LoadoutPreview.AmmoText;",
+            "DeploymentAmmoText, SmallFont, White, ColumnWidth - ReadinessWidth",
+            '"WarMapStagingReady", "BASE READY"',
             "DeploymentLoadoutText = LoadoutPreview.Text;",
             "DeploymentLoadoutStatusText = LoadoutPreview.StatusText;",
-            "BuildDeploymentFieldSquadPreview(this);",
+            "BuildDeploymentFieldSquadPreview(this, StagedSupport);",
+            "ResolveCommandSupport(OwningCharacter);",
+            "State->GetStagedSupportSummary();",
+            "StagedSupport.Fighters, StagedSupport.Rounds",
             "DeploymentFieldSquadText = FieldSquadPreview.Text;",
             "UBHCombatStatusWidget::BuildFieldSquadDebriefStatusLabel(",
             "Player->GetOperationSupportRoster()",

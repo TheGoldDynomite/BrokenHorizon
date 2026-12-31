@@ -2433,6 +2433,9 @@ protected:
     UPROPERTY()
     TObjectPtr<UBHObjectiveWidget> ObjectiveWidget;
 
+    // Local presentation only. Leave the mission empty between orders.
+    bool bShowingStagingOrders = false;
+
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Objectives")
     TObjectPtr<UBHMissionData> MissionData;
 

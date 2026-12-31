@@ -9,9 +9,11 @@ defines the gates after this run.
 
 **Immediate engineering work.** The [title route](EDITOR_HANDOFF.md#host-first-light)
 passed a scripted two-player run through the defense and a cold resume.
-Next, make Command discoverable at the shelter and separate ammunition
-on hand from the amount recommended for the order. Check the next order
-and both kits with two people on separate PCs.
+Both players now see [the next order and support](Production/Alpha_Progress.md#orders-at-the-shelter)
+alongside their own ammunition. Check a reload interrupted by fire or
+Command. Verify that the magazine stops, the rifle returns to aim when
+requested and neither player gains rounds. Repeat with two people on
+separate PCs.
 
 ## 1. Fix the starting HUD and agree on the test setup
 

@@ -1293,6 +1293,7 @@ void ABHCharacter::RefreshPlayerInputMappings()
 void ABHCharacter::HandleInputBindingsChanged()
 {
     RefreshPlayerInputMappings();
+    if (bShowingStagingOrders) { RefreshObjectiveWidget(); }
 }
 
 void ABHCharacter::PawnClientRestart()
@@ -12052,6 +12053,12 @@ void ABHCharacter::HandleWarStateChanged(
         return;
     }
 
+    // The guest's empty objective list can arrive before the first war snapshot.
+    if (IsLocallyControlled() && GetCurrentObjectiveID().IsNone())
+    {
+        RefreshObjectiveWidget();
+    }
+
     // The first snapshot describes the territory at join time. Only later
     // ownership changes should produce a frontline notification.
     if (WarSubsystem->IsApplyingInitialServerSnapshot())
@@ -13071,6 +13078,10 @@ void ABHCharacter::RestoreOperationSupportRoster(const TArray<FBHFieldSquadMembe
         }
         StagedOperationSupport.Add(Member);
         Seen.Add(Member.MemberID);
+    }
+    if (auto* State = GetWorld() ? GetWorld()->GetGameState<ABHWarGameState>() : nullptr)
+    {
+        State->PublishStagedSupport(StagedOperationSupport);
     }
 }
 
@@ -15817,12 +15828,23 @@ void ABHCharacter::ClientConfirmDebriefContinue_Implementation(
 
 void ABHCharacter::RefreshObjectiveWidget()
 {
+    bShowingStagingOrders = false;
     if (IsValid(ObjectiveWidget) && IsValid(ObjectiveComponent))
     {
-        ObjectiveWidget->SetObjectiveList(
-            ObjectiveComponent->GetCompletedObjectiveTexts(),
-            ObjectiveComponent->GetCurrentObjectiveText()
-        );
+        if (GetCurrentObjectiveID().IsNone() && !bRuntimeWarOperation &&
+            !IsMissionComplete() && !IsMissionFailed() && IsLocallyControlled())
+        {
+            const FText Reminder = ABHFirstLightShelter::GetOrdersReminder(*this);
+            bShowingStagingOrders = !Reminder.IsEmpty();
+            if (bShowingStagingOrders) { ObjectiveWidget->SetObjectiveText(Reminder); }
+        }
+        if (!bShowingStagingOrders)
+        {
+            ObjectiveWidget->SetObjectiveList(
+                ObjectiveComponent->GetCompletedObjectiveTexts(),
+                ObjectiveComponent->GetCurrentObjectiveText()
+            );
+        }
     }
     RefreshMissionPresentationVisibility();
 }
@@ -15848,7 +15870,10 @@ void ABHCharacter::RefreshMissionPresentationVisibility()
     {
         const bool bHasObjective = IsValid(ObjectiveComponent) && !ObjectiveComponent->GetCurrentObjectiveID().IsNone() &&
             !ObjectiveComponent->GetCurrentObjectiveText().IsEmpty();
-        ObjectiveWidget->SetVisibility(!bTerminal && bHasObjective && !HasTacticalOperationWaypoint()
+        const bool bAtShelter = bShowingStagingOrders && Phase == EBHActiveOperationPhase::None &&
+            !bRuntimeWarOperation && !bPlayerIncapacitated && !bPauseMenuOpen && !bWarMapOpen &&
+            !GetAttachParentActor() && ABHFirstLightShelter::ContainsLocation(GetActorLocation());
+        ObjectiveWidget->SetVisibility(!bTerminal && (bHasObjective || bAtShelter) && !HasTacticalOperationWaypoint()
             ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
     }
     if (IsValid(ObjectiveNotificationWidget))
@@ -16723,6 +16748,10 @@ void ABHCharacter::EnterMissionCompleteState(
         {
             return Member.bIncapacitated;
         });
+        if (auto* State = GetWorld() ? GetWorld()->GetGameState<ABHWarGameState>() : nullptr)
+        {
+            State->PublishStagedSupport(StagedOperationSupport);
+        }
         const bool bBridge = OpenWorldOperationDirector->IsBridgeOperation();
         // A withdrawal ends the assault before the normal walk back to staging.
         // The returning soldiers belong to the operation, separate from field recruits.
@@ -17112,7 +17141,7 @@ void ABHCharacter::EnterPostOperationFreeRoam(
 
     GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 
-    RefreshMissionPresentationVisibility();
+    RefreshObjectiveWidget();
 
     if (IsValid(AmmoHUDWidget))
     {

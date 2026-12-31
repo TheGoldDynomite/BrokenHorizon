@@ -1,5 +1,24 @@
 # Broken Horizon - Architecture
 
+## Between orders in First Light
+
+[ABHCharacter](../Source/BrokenHorizon/BHCharacter.cpp) refreshes the
+objective panel on a mission change, the first war snapshot or a new
+binding. [ABHFirstLightShelter](../Source/BrokenHorizon/Private/BHFirstLightShelter.cpp)
+supplies the reminder and the shelter bounds. This display leaves
+the replicated objective list empty. The existing visibility check
+handles movement, pause, Command and incapacitation. Changing HUD scale
+reapplies [the panel layout](../Source/BrokenHorizon/Private/BHObjectiveWidget.cpp).
+
+The server publishes the count and ammunition of returning support to
+[ABHWarGameState](../Source/BrokenHorizon/Public/BHWarGameState.h)
+when it restores the roster or prepares a report in networked First Light.
+Clearing the active mission leaves this summary available for a late join.
+The saved roster and the deployment logic still belong to the campaign
+owner. [Command](../Source/BrokenHorizon/Private/BHWarMapWidget.cpp)
+uses the summary for the force preview and staged support row. It reads
+personal ammunition from the player's own weapon.
+
 ## First Light from the title
 
 [UBHMainMenuWidget](../Source/BrokenHorizon/Private/BHFirstLightMenu.cpp)

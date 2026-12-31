@@ -58,8 +58,19 @@ def _validate_style_contract():
             "BHUIStyle::CalculateSafeAreaInsets(",
             "BHUIStyle::ResolveContextScale(",
             "ApplyAnchoredScale(",
+            "Objective->RefreshObjectiveLayout();",
             'TEXT("BHTestHUDScale=")',
             'TEXT("BHTestUISafeAreaScale=")',
+        ),
+    )
+
+    _require_fragments(
+        "Source/BrokenHorizon/Private/BHObjectiveWidget.cpp",
+        (
+            "void UBHObjectiveWidget::RefreshObjectiveLayout()",
+            "Text->SetWrapTextAt(TextWidth);",
+            "Text->ForceLayoutPrepass();",
+            "FMath::CeilToFloat(Text->GetDesiredSize().Y) + 24.0f",
         ),
     )
 

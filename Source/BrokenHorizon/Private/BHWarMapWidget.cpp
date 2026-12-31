@@ -60,6 +60,7 @@ namespace BHStrategicCommandSourceContract
 #include "BHPlayerResolver.h"
 #include "BHSectorAnchor.h"
 #include "BHUserSettingsSubsystem.h"
+#include "BHWarGameState.h"
 #include "BHWarOperationRules.h"
 #include "BHWarSubsystem.h"
 #include "BHWeaponComponent.h"
@@ -723,7 +724,7 @@ FString BuildDeploymentReadinessText(
             TargetSectorID,
             OperationType
         )
-            ? NSLOCTEXT("BrokenHorizon", "WarMapReady", "READY").ToString()
+            ? NSLOCTEXT("BrokenHorizon", "WarMapStagingReady", "BASE READY").ToString()
             : Preview.SupplySourceSectorID.IsNone()
                 ? NSLOCTEXT("BrokenHorizon", "WarMapBlockedNoRoute", "BLOCKED // NO ROUTE").ToString()
                 : NSLOCTEXT("BrokenHorizon", "WarMapBlockedSupply", "BLOCKED // SUPPLY SHORTFALL").ToString();
@@ -1053,6 +1054,7 @@ FBHDeploymentTravelPreview BuildDeploymentTravelPreview(
 struct FBHDeploymentLoadoutPreview
 {
     FString Text;
+    FString AmmoText;
     FString StatusText;
     FLinearColor Color = FLinearColor(
         0.56f,
@@ -1176,12 +1178,15 @@ FBHDeploymentLoadoutPreview BuildDeploymentLoadoutPreview(
         TEXT(" + ")
     );
     Preview.StatusText = RiskLabels.IsEmpty()
-        ? NSLOCTEXT("BrokenHorizon", "WarMapLoadoutReady", "READY").ToString()
+        ? NSLOCTEXT("BrokenHorizon", "WarMapKitReady", "KIT READY").ToString()
         : Preview.RiskSummary;
+    Preview.AmmoText = FText::Format(
+        NSLOCTEXT("BrokenHorizon", "WarMapAmmoRecommendation", "AMMO    {0} TOTAL    /    {1} RECOMMENDED"),
+        FText::AsNumber(TotalAmmo), FText::AsNumber(RecommendedAmmo)).ToString();
     Preview.Text = FText::Format(
-        NSLOCTEXT("BrokenHorizon", "WarMapLoadoutEquipment",
-            "LOADOUT // AMMO {0}/{1} // DRESS {2} // MED {3} // ARMOR {4}% // FRAGS {5}"),
-        FText::AsNumber(TotalAmmo), FText::AsNumber(RecommendedAmmo),
+        NSLOCTEXT("BrokenHorizon", "WarMapCarriedEquipment",
+            "LOADED {0}   RESERVE {1}    /    DRESS {2}   MED {3}   ARMOR {4}%   FRAGS {5}"),
+        FText::AsNumber(MagazineAmmo), FText::AsNumber(ReserveAmmo),
         FText::AsNumber(DressingCount), FText::AsNumber(MedkitCount),
         FText::AsNumber(FMath::RoundToInt(ArmorPercentage * 100.0f)),
         FText::AsNumber(GrenadeCount)).ToString();
@@ -1204,8 +1209,22 @@ struct FBHDeploymentFieldSquadPreview
     );
 };
 
+FBHStagedSupportSummary ResolveCommandSupport(const ABHCharacter* Player)
+{
+    if (!IsValid(Player)) { return {}; }
+    const UWorld* World = Player->GetWorld();
+    const auto* State = World ? World->GetGameState<ABHWarGameState>() : nullptr;
+    if (IsValid(State))
+    {
+        const FBHStagedSupportSummary Shared = State->GetStagedSupportSummary();
+        if (Shared.bReported) { return Shared; }
+    }
+    return FBHStagedSupportSummary::FromRoster(Player->GetOperationSupportRoster());
+}
+
 FBHDeploymentFieldSquadPreview BuildDeploymentFieldSquadPreview(
-    const UObject* WorldContextObject
+    const UObject* WorldContextObject,
+    const FBHStagedSupportSummary& StagedSupport
 )
 {
     FBHDeploymentFieldSquadPreview Preview;
@@ -1241,18 +1260,12 @@ FBHDeploymentFieldSquadPreview BuildDeploymentFieldSquadPreview(
     Preview.Text = FirstLineEnd == INDEX_NONE
         ? FullStatus
         : FullStatus.Left(FirstLineEnd);
-    const auto StagedSupport = Player->GetOperationSupportRoster();
-    if (LivingOperatives == 0 && !StagedSupport.IsEmpty())
+    if (LivingOperatives == 0 && StagedSupport.Fighters > 0)
     {
-        int32 Rounds = 0;
-        for (const FBHFieldSquadMemberState& Soldier : StagedSupport)
-        {
-            Rounds += Soldier.MagazineAmmo + Soldier.ReserveAmmo;
-        }
         Preview.Text = FText::Format(
             NSLOCTEXT("BrokenHorizon", "WarMapStagedSupport",
                 "STAGED SUPPORT {0} // {1} ROUNDS REMAINING"),
-            StagedSupport.Num(), Rounds).ToString();
+            StagedSupport.Fighters, StagedSupport.Rounds).ToString();
     }
 
     Preview.Color = MembersRequiringEvacuation > 0
@@ -3240,6 +3253,7 @@ int32 UBHWarMapWidget::NativePaint(
     FString DeploymentPreviewText;
     FString DeploymentReadinessText;
     FString DeploymentTravelText;
+    FString DeploymentAmmoText;
     FString DeploymentLoadoutText;
     FString DeploymentLoadoutStatusText;
     FString DeploymentFieldSquadText;
@@ -3268,13 +3282,14 @@ int32 UBHWarMapWidget::NativePaint(
                 ? OwningCharacter->GetFieldSquadRescueTargetID()
                 : NAME_None;
 
+            const FBHStagedSupportSummary StagedSupport = ResolveCommandSupport(OwningCharacter);
             DeploymentPreviewText =
                 BuildDeploymentForcePreviewText(
                     *WarSubsystem,
                     SelectedSectorID,
                     SelectedOperationType,
                     RescueCasualtyID,
-                    IsValid(OwningCharacter) ? OwningCharacter->GetOperationSupportRoster().Num() : 0,
+                    StagedSupport.Fighters,
                     KoronaAssaultGuardCount
                 );
             DeploymentReadinessText =
@@ -3301,11 +3316,12 @@ int32 UBHWarMapWidget::NativePaint(
                     this,
                     SelectedOperationType
             );
+            DeploymentAmmoText = LoadoutPreview.AmmoText;
             DeploymentLoadoutText = LoadoutPreview.Text;
             DeploymentLoadoutStatusText = LoadoutPreview.StatusText;
             DeploymentLoadoutColor = LoadoutPreview.Color;
             const FBHDeploymentFieldSquadPreview FieldSquadPreview =
-                BuildDeploymentFieldSquadPreview(this);
+                BuildDeploymentFieldSquadPreview(this, StagedSupport);
             DeploymentFieldSquadText = FieldSquadPreview.Text;
             DeploymentFieldSquadColor = FieldSquadPreview.Color;
             const bool bCanFundDeployment =
@@ -3578,8 +3594,10 @@ int32 UBHWarMapWidget::NativePaint(
             Row(Left, 114, DeploymentSupply, SmallFont, Muted, ColumnWidth);
             Row(Left, 142, DeploymentPreviewText, SmallFont, Gold, ColumnWidth);
 
+            const float ReadinessWidth = FMath::Min(ColumnWidth * 0.38f, 266.0f);
             Row(Right, 16, NSLOCTEXT("BrokenHorizon", "MapReadinessHeader", "FIELD READINESS").ToString(),
-                HeaderFont, White, ColumnWidth);
+                HeaderFont, White, ReadinessWidth);
+            Row(Right + ReadinessWidth, 21, DeploymentAmmoText, SmallFont, White, ColumnWidth - ReadinessWidth);
             Row(Right, 54, DeploymentReadinessText, SmallFont, DeploymentReadinessColor, ColumnWidth);
             Row(Right, 86, DeploymentLoadoutText, SmallFont, DeploymentLoadoutColor, ColumnWidth);
             Row(Right, 114, DeploymentLoadoutStatusText, SmallFont, DeploymentLoadoutColor, ColumnWidth);

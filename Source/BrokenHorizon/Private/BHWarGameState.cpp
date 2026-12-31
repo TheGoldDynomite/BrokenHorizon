@@ -124,6 +124,35 @@ void ABHWarGameState::GetLifetimeReplicatedProps(
         REPNOTIFY_Always
     );
     DOREPLIFETIME(ABHWarGameState, SquadPingSnapshot);
+    DOREPLIFETIME(ABHWarGameState, StagedSupportSummary);
+}
+
+FBHStagedSupportSummary FBHStagedSupportSummary::FromRoster(const TArray<FBHFieldSquadMemberState>& Roster)
+{
+    FBHStagedSupportSummary Result;
+    Result.bReported = true;
+    Result.Fighters = Roster.Num();
+    int64 Total = 0;
+    for (const auto& Member : Roster)
+    {
+        // Older records use -1 for an unspecified quantity.
+        Total += FMath::Max(0, Member.MagazineAmmo);
+        Total += FMath::Max(0, Member.ReserveAmmo);
+    }
+    Result.Rounds = static_cast<int32>(FMath::Min<int64>(Total, MAX_int32));
+    return Result;
+}
+
+void ABHWarGameState::PublishStagedSupport(const TArray<FBHFieldSquadMemberState>& Roster)
+{
+    const UWorld* World = GetWorld();
+    if (!HasAuthority() || GetNetMode() == NM_Standalone || !IsValid(World) ||
+        !World->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox"))) { return; }
+
+    // Clearing the active operation at debrief must leave the last return
+    // available for a guest who connects while the team is at staging.
+    StagedSupportSummary = FBHStagedSupportSummary::FromRoster(Roster);
+    ForceNetUpdate();
 }
 
 bool ABHWarGameState::HasAuthoritativeWarState() const

@@ -3,6 +3,24 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Orders at the shelter on 2026-12-31
+
+**Verified in UE 5.9 PIE.** The [shelter prompt](Production/FirstLight/64-Shelter-Orders.png)
+uses the local Command binding. It hides outside staging and during pause
+or Command. Returning support is shared while each player's ammunition
+is personal. Compare [both views](Production/Alpha_Progress.md#orders-at-the-shelter)
+from the same defended checkpoint.
+
+`Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed.
+`AutomationReport-20261231-061048` recorded 185 clean tests, six with
+warnings and no failures. The UI and strategic map validators passed in
+the editor. The isolated branch build and `Tools/RunTests.ps1` matched
+those totals in `AutomationReport-20261231-061627`. On its separate
+turn-two save the host and guest saw two fighters and 144 rounds,
+matching the field report. The main save returned 138. The next check
+is interruption during a reload. Real controllers and a pair on two
+computers remain open.
+
 ## Host and resume First Light on 2026-12-31
 
 **Verified in UE 5.9 PIE.** Start from [Host First Light](EDITOR_HANDOFF.md#host-first-light).
@@ -27,10 +45,8 @@ received 30 and 90. Both saw Defend Korona Crossroads again.
 `Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed.
 `AutomationReport-20261231-051230` recorded 184 clean tests, six with
 warnings and no failures. Local travel logged online session membership
-warnings. The cold resume logged no console errors. The next checks are
-the missing Command prompt at staging and the ambiguous target ammo
-count. A second machine, real controls, a timed pair and packaged play
-remain open.
+warnings. The cold resume logged no console errors. A second machine,
+real controls, a timed pair and packaged play remain open.
 
 ## Returning after a lost host on 2026-12-31
 

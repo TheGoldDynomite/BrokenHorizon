@@ -1,5 +1,25 @@
 # Alpha progress
 
+## Orders at the shelter
+
+**31 December 2026.** The guest's Command panel used to show an empty
+squad after a successful defense. The host saw both returning fighters.
+We resumed the same turn-two save twice and swapped the hosting window
+to record each screen at 1280 × 720. The pair still had 191 merit.
+
+| Screen | Loaded | Reserve | Total | Defense recommendation | Support |
+| --- | ---: | ---: | ---: | ---: | --- |
+| [Host](FirstLight/65-Host-Order.png) | 19 | 0 | 19, low | 90 | 2 fighters, 138 rounds |
+| [New guest](FirstLight/66-Guest-Order.png) | 30 | 90 | 120, ready | 90 | 2 fighters, 138 rounds |
+
+The reminder disappeared when the host walked out of staging or paused.
+The guest still had it. The map hid it for each user until they closed
+Command. A live HUD change originally pushed the final line below the
+panel. After the fix its three lines fit at 75%, 100% and 150%. The
+[combined prompt](FirstLight/64-Shelter-Orders.png) shows the guest's
+N and View bindings. These checks used injected input and prompt modes.
+Real devices and two people remain to be tested.
+
 ## From the title to turn two on 2026-12-31
 
 The [new campaign view](FirstLight/60-First-Light-LAN.png) is a live
@@ -45,10 +65,8 @@ showed turn two, 53% local support, 45% enemy response and the same
 reserve. A fresh guest had 100 HP and the starting kit. Neither had a
 report blocking movement. Both opened Command with the map action.
 
-The resumed HUD lacked a next step. Command showed the host's 19 rounds
-against a recommendation of 90 in the same format the field uses for
-loaded and spare rounds. Record the two numbers separately on the repeat.
-Two PCs, a controller and an unaided pair remain separate checks.
+This run exposed the missing reminder and ambiguous ammunition labels.
+See [the repeat](#orders-at-the-shelter) for the corrected views.
 
 ### Replaying the same defense checkpoint
 

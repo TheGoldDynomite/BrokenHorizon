@@ -11,6 +11,41 @@
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FBHStagedSupportReadoutTest,
+    "BrokenHorizon.Multiplayer.PersistentWar.StagedSupportReadout",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter
+)
+
+bool FBHStagedSupportReadoutTest::RunTest(const FString& Parameters)
+{
+    TestFalse(TEXT("An uninitialized view can fall back to local data"), FBHStagedSupportSummary().bReported);
+    TArray<FBHFieldSquadMemberState> Roster;
+    Roster.SetNum(2);
+    Roster[0].MagazineAmmo = 21;
+    Roster[0].ReserveAmmo = 43;
+    Roster[1].MagazineAmmo = 14;
+    Roster[1].ReserveAmmo = 60;
+    const auto Returned = FBHStagedSupportSummary::FromRoster(Roster);
+    TestTrue(TEXT("The return is ready for Command"), Returned.bReported);
+    TestEqual(TEXT("Both fighters came home"), Returned.Fighters, 2);
+    TestEqual(TEXT("The report includes loaded and reserve rounds"), Returned.Rounds, 138);
+
+    Roster[1].MagazineAmmo = -1;
+    TestEqual(TEXT("An unknown magazine cannot reduce the reserve"),
+        FBHStagedSupportSummary::FromRoster(Roster).Rounds, 124);
+    Roster[0].ReserveAmmo = MAX_int32;
+    TestEqual(TEXT("An oversized total does not wrap"),
+        FBHStagedSupportSummary::FromRoster(Roster).Rounds, MAX_int32);
+
+    Roster.Reset();
+    const auto Empty = FBHStagedSupportSummary::FromRoster(Roster);
+    TestTrue(TEXT("An empty return supersedes the previous one"), Empty.bReported);
+    TestEqual(TEXT("No returning fighters"), Empty.Fighters, 0);
+    TestEqual(TEXT("No carried ammunition"), Empty.Rounds, 0);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
     FBHReplicatedSnapshotRevisionAllocationTest,
     "BrokenHorizon.Multiplayer.PersistentWar.SnapshotRevisionAllocation",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter

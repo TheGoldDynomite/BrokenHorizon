@@ -39,6 +39,34 @@ Check the title at 1280 × 720 and at 3434 × 1402. The player's eyes and
 the objectives should stay clear of the controls. Inspect the partner's
 trigger hand and optic in motion. Retry a reload interrupted by damage.
 
+## Check orders at the shelter
+
+Use [the two-window setup](#host-first-light). With no unsaved changes,
+open **L_MainMenu**. In **Output Log > Python** run
+`import runpy, unreal`, then each line below. Both should finish with
+**ALL CHECKS PASSED**. No Blueprint changes are needed.
+
+```python
+runpy.run_path(unreal.Paths.project_dir() + "Content/Python/validate_strategic_war_map.py", run_name="__main__")
+runpy.run_path(unreal.Paths.project_dir() + "Content/Python/validate_ui_polish.py", run_name="__main__")
+```
+
+1. Start a new First Light pair. Confirm the card objective is visible
+   in place of the shelter reminder. Finish the counterattack, record the
+   returning support and their rounds, dismiss the report and close Command.
+2. In the shelter both players should see **Open Command**. Walk beyond
+   the front posts and return. Pause one player. The other should still see
+   the prompt. Repeat after the host resumes the save and the guest joins.
+3. Under **Settings > Remap Controls** change **War Map** from M to a free key.
+   In **Input Prompts** check keyboard, controller and combined prompts.
+   Set **HUD Scale** to 75%, 100% and 150%. Apply the change each time.
+   Close settings each time. All three lines must stay inside the panel.
+4. Open Command. Add each player's loaded and reserve rounds. Each total
+   should match their own kit. A defense recommends 90. Compare returning
+   fighters and their ammunition against the same report on both screens.
+   Try the return and deployment actions using actual controllers.
+5. Restore the original user settings, stop PIE and restore the play settings.
+
 ## Lose and rejoin a host
 
 1. Use a test profile. Open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`.

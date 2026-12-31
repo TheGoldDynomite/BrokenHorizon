@@ -3,6 +3,7 @@
 #include "BHCharacter.h"
 #include "BHFirstLightLayout.h"
 #include "BHSessionSubsystem.h"
+#include "BHUserSettingsSubsystem.h"
 #include "BHWarSubsystem.h"
 #include "Animation/AnimSequence.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -38,12 +39,35 @@ ABHFirstLightShelter::ABHFirstLightShelter()
     Helmet = Shell.Object;
 }
 
+FText ABHFirstLightShelter::GetOrdersReminder(const ABHCharacter& Player)
+{
+    const UWorld* World = Player.GetWorld();
+    if (!IsValid(World) || World->GetNetMode() == NM_Standalone ||
+        !World->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox"))) { return FText::GetEmpty(); }
+
+    const auto* Game = World->GetGameInstance();
+    const auto* War = IsValid(Game) ? Game->GetSubsystem<UBHWarSubsystem>() : nullptr;
+    if (!IsValid(War) || War->GetTurnNumber() <= 0 || War->IsCampaignResolved() ||
+        War->HasCommittedOperation()) { return FText::GetEmpty(); }
+
+    const auto* Settings = Game->GetSubsystem<UBHUserSettingsSubsystem>();
+    const FString Key = IsValid(Settings) ? Settings->GetInputBindingPrompt(TEXT("WarMap")) : FString();
+    return FText::Format(NSLOCTEXT("BrokenHorizon", "StagingOrders",
+        "STAGING SHELTER\n[{0}]  Open Command\nReview orders and supplies."),
+        FText::FromString(Key.IsEmpty() ? TEXT("M") : Key));
+}
+
+bool ABHFirstLightShelter::ContainsLocation(const FVector& Location)
+{
+    const FBox Shelter(FVector(-150, -410, -10), FVector(750, 410, 380));
+    return Shelter.IsInsideOrOn(Location);
+}
+
 bool ABHFirstLightShelter::IsInsideShelter(const ABHCharacter& Player)
 {
     const UWorld* World = Player.GetWorld();
-    const FBox Shelter(FVector(-150, -410, -10), FVector(750, 410, 380));
     return Player.IsCampaignEpilogueAcknowledged() && IsValid(World) && World->GetNetMode() == NM_Standalone &&
-        Shelter.IsInsideOrOn(Player.GetActorLocation()) && World->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox"));
+        ContainsLocation(Player.GetActorLocation()) && World->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox"));
 }
 
 ABHFirstLightShelter* ABHFirstLightShelter::FindOrCreate(ABHCharacter& Player)

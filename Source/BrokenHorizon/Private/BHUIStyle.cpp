@@ -1,6 +1,7 @@
 #include "BHUIStyle.h"
 
 #include "BHMissionCompleteWidget.h"
+#include "BHObjectiveWidget.h"
 #include "BHUserSettingsSaveGame.h"
 #include "BHUserSettingsSubsystem.h"
 
@@ -536,6 +537,10 @@ void BHUIStyle::RefreshAll(UWorld& World)
             if (auto* Report = Cast<UBHMissionCompleteWidget>(Widget))
             {
                 Report->RefreshDebriefLayout();
+            }
+            else if (auto* Objective = Cast<UBHObjectiveWidget>(Widget))
+            {
+                Objective->RefreshObjectiveLayout();
             }
         }
     }

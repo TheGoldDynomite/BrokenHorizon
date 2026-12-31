@@ -251,6 +251,24 @@ struct BROKENHORIZON_API FBHWarStateSnapshot
         EBHWarCampaignOutcome::Ongoing;
 };
 
+// A Command readout. The campaign owner retains the individual soldiers.
+USTRUCT(BlueprintType)
+struct BROKENHORIZON_API FBHStagedSupportSummary
+{
+    GENERATED_BODY()
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Squad")
+    bool bReported = false;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Squad")
+    int32 Fighters = 0;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Squad")
+    int32 Rounds = 0;
+
+    static FBHStagedSupportSummary FromRoster(const TArray<FBHFieldSquadMemberState>& Roster);
+};
+
 UCLASS()
 class BROKENHORIZON_API ABHWarGameState : public AGameStateBase
 {
@@ -274,6 +292,11 @@ public:
 
     UFUNCTION(BlueprintPure, Category = "Persistent War|Networking")
     FBHActiveOperationSnapshot GetActiveOperationSnapshot() const;
+
+    UFUNCTION(BlueprintPure, Category = "Squad")
+    FBHStagedSupportSummary GetStagedSupportSummary() const { return StagedSupportSummary; }
+
+    void PublishStagedSupport(const TArray<FBHFieldSquadMemberState>& Roster);
 
     FBHActiveOperationSnapshotChangedSignature&
     OnActiveOperationSnapshotChanged();
@@ -393,6 +416,9 @@ private:
 
     UPROPERTY(ReplicatedUsing = OnRep_SquadPingSnapshot)
     FBHSquadPingSnapshot SquadPingSnapshot;
+
+    UPROPERTY(Replicated)
+    FBHStagedSupportSummary StagedSupportSummary;
 
     FBHActiveOperationSnapshotChangedSignature
         ActiveOperationSnapshotChanged;

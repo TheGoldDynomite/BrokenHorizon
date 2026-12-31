@@ -22,6 +22,8 @@ public:
     ABHFirstLightShelter();
     static void PrepareCorridor(ABHCharacter& Player);
     static void Present(ABHCharacter& Player);
+    static FText GetOrdersReminder(const ABHCharacter& Player);
+    static bool ContainsLocation(const FVector& Location);
     static bool IsInsideShelter(const ABHCharacter& Player);
 
 private:

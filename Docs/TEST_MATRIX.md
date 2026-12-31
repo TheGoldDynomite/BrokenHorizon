@@ -1,5 +1,15 @@
 # Broken Horizon - Test Matrix
 
+## Between orders in First Light
+
+`Tools/Validate.ps1 -RequireTests` runs
+`BrokenHorizon.Multiplayer.PersistentWar.StagedSupportReadout`.
+[Test coverage](../Source/BrokenHorizon/Private/Tests/BHReplicationSnapshotRevisionTests.cpp)
+includes absent and empty returns, two fighters, unknown counts and
+overflow. Run the [in-editor checks](EDITOR_HANDOFF.md#check-orders-at-the-shelter)
+for late joins, menu visibility, personal ammunition and scaling. Verify
+the next-order preview after a defense with a different number of survivors.
+
 ## Title launch and save isolation
 
 Run `Tools/Validate.ps1 -RequireTests`. The session suite includes

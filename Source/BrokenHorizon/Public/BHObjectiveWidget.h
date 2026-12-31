@@ -16,6 +16,9 @@ public:
     UFUNCTION(BlueprintCallable)
     void SetObjectiveText(const FText& NewText);
 
+    // Refit the panel after the global accessibility style has been applied.
+    void RefreshObjectiveLayout();
+
     UFUNCTION(BlueprintCallable)
     void SetObjectiveList(
         const TArray<FText>& Completed,

@@ -7,10 +7,9 @@
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 
-namespace
+void UBHObjectiveWidget::RefreshObjectiveLayout()
 {
-void ApplyCompactObjectiveLayout(UBHObjectiveWidget& Widget, UTextBlock* Text)
-{
+    UTextBlock* Text = ObjectiveText.Get();
     if (!IsValid(Text))
     {
         return;
@@ -27,8 +26,8 @@ void ApplyCompactObjectiveLayout(UBHObjectiveWidget& Widget, UTextBlock* Text)
     Font.Size = 16;
     Text->SetFont(Font);
     Text->ForceLayoutPrepass();
-    const float Height = FMath::Max(140.0f, FMath::CeilToFloat(Text->GetDesiredSize().Y) + 24.0f);
-    Widget.SetDesiredSizeInViewport(FVector2D(460.0f, FMath::Max(190.0f, Height)));
+    const float Height = FMath::Max(96.0f, FMath::CeilToFloat(Text->GetDesiredSize().Y) + 24.0f);
+    SetDesiredSizeInViewport(FVector2D(460.0f, FMath::Max(190.0f, Height)));
     if (UCanvasPanelSlot* TextSlot =
             Cast<UCanvasPanelSlot>(Text->Slot))
     {
@@ -36,9 +35,9 @@ void ApplyCompactObjectiveLayout(UBHObjectiveWidget& Widget, UTextBlock* Text)
         TextSlot->SetSize(FVector2D(TextWidth, Height - 24.0f));
     }
 
-    if (IsValid(Widget.WidgetTree))
+    if (IsValid(WidgetTree))
     {
-        Widget.WidgetTree->ForEachWidget([Height](UWidget* Child)
+        WidgetTree->ForEachWidget([Height](UWidget* Child)
         {
             if (UBorder* Border = Cast<UBorder>(Child))
             {
@@ -60,14 +59,13 @@ void ApplyCompactObjectiveLayout(UBHObjectiveWidget& Widget, UTextBlock* Text)
         });
     }
 }
-}
 
 void UBHObjectiveWidget::NativeConstruct()
 {
     Super::NativeConstruct();
 
     BHUIStyle::Apply(*this, EBHUIStyleContext::Gameplay);
-    ApplyCompactObjectiveLayout(*this, ObjectiveText);
+    RefreshObjectiveLayout();
 }
 
 
@@ -78,7 +76,7 @@ void UBHObjectiveWidget::SetObjectiveText(const FText& NewText)
     if (ObjectiveText)
     {
         ObjectiveText->SetText(NewText);
-        ApplyCompactObjectiveLayout(*this, ObjectiveText);
+        RefreshObjectiveLayout();
     }
 }
 
@@ -113,5 +111,5 @@ void UBHObjectiveWidget::SetObjectiveList(
     ObjectiveText->SetText(
         FText::FromString(DisplayText)
     );
-    ApplyCompactObjectiveLayout(*this, ObjectiveText);
+    RefreshObjectiveLayout();
 }
