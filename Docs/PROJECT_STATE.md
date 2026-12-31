@@ -3,6 +3,32 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## First Light patrol and rescue on 2026-12-31
+
+**Verified in UE 5.9 on one PC.** The saved local level reopened with
+756 actors and [47 free Fab sources](Production/FirstLight_Fab.md#fit-the-patrol).
+The original threat now appears as a parked armored vehicle in Play.
+`ABHArmoredThreat` turns the roof gun toward the selected player or
+occupied launch. Smoke breaks contact. The vehicle stops firing and the
+gun drops on destruction. Its seven blocking parts remain. Infantry and
+armor use `BHPlayerResolver::CanBeTargeted` to skip downed players.
+
+[Scripted two-player runs](Production/Alpha_Progress.md#under-fire-at-rally)
+covered both PIE hosting modes. In the dedicated run one smoke grenade,
+one dressing and one medkit brought a partner back at 35 HP. The patrol
+could see the player again once the cloud cleared. In the listen run the
+warning followed the driver. All five checked lanes remained open.
+
+`Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed.
+`AutomationReport-20261231-094957` recorded 196 clean, six warning-only
+and no failures across 202 tests. Check the large HUD at 720p, get
+two human perspectives and profile the run before accepting G2.
+The isolated project matched 1,931 staged inputs. Its report
+`AutomationReport-20261231-095627` recorded the same totals. A listen
+pair on the original 125-actor level passed the seven blockers, five
+sight probes and five crossing checks with no Fab assets. The original
+map and the two existing test saves retained their hashes.
+
 ## North approach and river crossing on 2026-12-31
 
 **Verified in UE 5.9 on one PC.** First Light reopened with 125 original

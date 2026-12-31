@@ -1022,11 +1022,7 @@ bool ABHEnemyAIController::IsValidCombatTarget(
         return false;
     }
 
-    const ABHCharacter* PlayerCharacter =
-        Cast<ABHCharacter>(CandidatePawn);
-    return !IsValid(PlayerCharacter) ||
-        !IsValid(PlayerCharacter->GetHealthComponent()) ||
-        !PlayerCharacter->GetHealthComponent()->IsDead();
+    return BHPlayerResolver::CanBeTargeted(CandidatePawn);
 }
 
 AActor* ABHEnemyAIController::FindVisibleCombatTarget()

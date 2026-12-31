@@ -2,6 +2,10 @@
 
 #include "BHCharacter.h"
 #include "BHFieldTransport.h"
+#include "BHFirstLightPatrol.h"
+#include "BHPlayerResolver.h"
+#include "BHTacticalSupportZone.h"
+#include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
@@ -10,7 +14,9 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/App.h"
 #include "Net/UnrealNetwork.h"
+#include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
 #if !UE_BUILD_SHIPPING
@@ -132,9 +138,155 @@ ABHArmoredThreat::ABHArmoredThreat()
     }
 }
 
+void ABHArmoredThreat::ConfigureFirstLightPatrol()
+{
+    using namespace BHFirstLight::Patrol;
+    if (bPatrol || !Matches(GetWorld()->GetMapName(), PersistenceID,
+            ActorHasTag(TEXT("BH_Auto_FirstLight_ArmoredThreat")), GetActorLocation()) ||
+        !IsValid(ThreatMesh) || !IsValid(TurretMesh) || !IsValid(BarrelMesh) ||
+        !ThreatMesh->GetStaticMesh())
+    {
+        return;
+    }
+
+    bPatrol = true;
+    bFitted = GetNetMode() != NM_DedicatedServer && FApp::CanEverRender() &&
+        IsValid(PatrolVehicle) && IsValid(PatrolBase) && IsValid(PatrolHead);
+    ThreatMesh->SetGenerateOverlapEvents(false);
+    SetActorTransform(FTransform(FRotator(0, 180, 0), Center, Chassis.GetSize() / 100.0));
+    ThreatMesh->SetVisibility(!bFitted, false);
+
+    // The serialized placeholder was upside down and shared a supply pile's
+    // footprint. Only the tagged encounter uses this fixed parking space.
+    TurretMesh->SetAbsolute(false, true, true);
+    TurretMesh->SetWorldTransform(FTransform(FQuat::Identity, Cabin.GetCenter(), Cabin.GetSize() / 100.0));
+    TurretMesh->SetGenerateOverlapEvents(false);
+    TurretMesh->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+    TurretMesh->SetVisibility(!bFitted, false);
+    BarrelMesh->SetAbsolute(false, true, true);
+    BarrelMesh->SetCanEverAffectNavigation(false);
+
+    // Reuse the existing graybox mesh for the hit volumes. Fitting a model
+    // never changes which component receives a shot or blocks a character.
+    const auto Attach = [this](UStaticMesh* Model, const FTransform& Pose, bool bSolid)
+    {
+        auto* Piece = NewObject<UStaticMeshComponent>(this, NAME_None, RF_Transient);
+        Piece->SetupAttachment(ThreatMesh);
+        Piece->SetAbsolute(false, true, true);
+        Piece->SetStaticMesh(Model);
+        Piece->SetGenerateOverlapEvents(false);
+        Piece->SetCanEverAffectNavigation(false);
+        Piece->SetRelativeLocation(ThreatMesh->GetComponentTransform().InverseTransformPosition(Pose.GetLocation()));
+        Piece->SetRelativeRotation(Pose.GetRotation());
+        Piece->SetRelativeScale3D(Pose.GetScale3D());
+        if (bSolid)
+        {
+            Piece->SetMaterial(0, ThreatMesh->GetMaterial(0));
+            Piece->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+            Piece->SetVisibility(!bFitted);
+        }
+        else
+        {
+            Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        }
+        Piece->RegisterComponent();
+    };
+    for (const int32 X : {-143, 143})
+    {
+        for (const int32 Y : {-80, 80})
+        {
+            const FVector Pos = Center + FVector(X, Y, -45);
+            Attach(ThreatMesh->GetStaticMesh(), FTransform(FQuat::Identity, Pos, WheelExtent / 50.0), true);
+        }
+    }
+    Attach(ThreatMesh->GetStaticMesh(), FTransform(FQuat::Identity, Mount.GetCenter(), Mount.GetSize() / 100.0), true);
+    if (bFitted)
+    {
+        Attach(PatrolVehicle, FTransform(FRotator(0, 90, 0), BodyPivot, FVector(TruckScale)), false);
+        Attach(PatrolBase, FTransform(FRotator(0, -90, 0), StandPivot, FVector(MountScale)), false);
+        BarrelMesh->EmptyOverrideMaterials();
+        BarrelMesh->SetStaticMesh(PatrolHead);
+    }
+    PoseHead(PatrolAim);
+}
+
+void ABHArmoredThreat::PoseHead(const FRotator& Aim)
+{
+    using namespace BHFirstLight::Patrol;
+    if (!bPatrol || !IsValid(BarrelMesh))
+    {
+        return;
+    }
+    VisibleAim = Aim;
+    BarrelMesh->SetWorldTransform(bFitted ? HeadTransform(Aim) :
+        FTransform(Aim, Breech(Aim) + Aim.Vector() * 23.0, FVector(0.8, 0.14, 0.14)));
+}
+
+void ABHArmoredThreat::OnRep_PatrolAim()
+{
+    if (bPatrol && !TraverseTimer.IsValid())
+    {
+        AdvanceHead();
+    }
+}
+
+void ABHArmoredThreat::AdvanceHead()
+{
+    TraverseTimer.Invalidate();
+    if (!bPatrol || !IsValid(BarrelMesh))
+    {
+        return;
+    }
+    if (GetNetMode() != NM_DedicatedServer && FApp::CanEverRender())
+    {
+        // Smooth only the displayed motion between the four sensing updates
+        // per second. A firing event always places the barrel on the actual ray.
+        FRotator NextAim = VisibleAim;
+        if (!BHFirstLight::Patrol::Traverse(NextAim, PatrolAim, GetWorld()->GetDeltaSeconds()))
+        {
+            PoseHead(NextAim);
+            TraverseTimer = GetWorldTimerManager().SetTimerForNextTick(this, &ABHArmoredThreat::AdvanceHead);
+            return;
+        }
+    }
+    PoseHead(PatrolAim);
+}
+
+void ABHArmoredThreat::MulticastPatrolShot_Implementation(FRotator Direction)
+{
+    if (!bPatrol || GetNetMode() == NM_DedicatedServer || !FApp::CanEverRender() || ArmorIntegrity <= 0)
+    {
+        return;
+    }
+    PoseHead(Direction);
+    if (!IsValid(ShotLight))
+    {
+        ShotLight = NewObject<UPointLightComponent>(this, NAME_None, RF_Transient);
+        ShotLight->SetupAttachment(ThreatMesh);
+        ShotLight->SetMobility(EComponentMobility::Movable);
+        ShotLight->SetCastShadows(false);
+        ShotLight->SetLightColor(FLinearColor(1.f, 0.57f, 0.26f));
+        ShotLight->SetIntensity(4600.f);
+        ShotLight->SetAttenuationRadius(360.f);
+        ShotLight->RegisterComponent();
+    }
+    ShotLight->SetWorldLocation(BHFirstLight::Patrol::Muzzle(Direction));
+    ShotLight->SetVisibility(true);
+    GetWorldTimerManager().SetTimer(FlashTimer, this, &ABHArmoredThreat::FinishFlash, 0.085f, false);
+}
+
+void ABHArmoredThreat::FinishFlash()
+{
+    if (IsValid(ShotLight))
+    {
+        ShotLight->SetVisibility(false);
+    }
+}
+
 void ABHArmoredThreat::BeginPlay()
 {
     Super::BeginPlay();
+    ConfigureFirstLightPatrol();
     ArmorIntegrity = FMath::Clamp(ArmorIntegrity, 0.0f, MaximumArmorIntegrity);
     UE_LOG(
         LogTemp,
@@ -166,6 +318,9 @@ void ABHArmoredThreat::BeginPlay()
 
 void ABHArmoredThreat::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+    GetWorldTimerManager().ClearTimer(TraverseTimer);
+    GetWorldTimerManager().ClearTimer(FlashTimer);
+    FinishFlash();
     if (ABHCharacter* PresentedTarget =
             Cast<ABHCharacter>(LastPresentedTarget.Get()))
     {
@@ -188,11 +343,18 @@ void ABHArmoredThreat::GetLifetimeReplicatedProps(
     DOREPLIFETIME(ABHArmoredThreat, ArmorIntegrity);
     DOREPLIFETIME(ABHArmoredThreat, bHasPlayerContact);
     DOREPLIFETIME(ABHArmoredThreat, CurrentTarget);
+    DOREPLIFETIME(ABHArmoredThreat, PatrolAim);
 }
 
 void ABHArmoredThreat::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    // The transport's occupant and possession may arrive on a later actor
+    // channel than the threat's target. Retry on the existing sensing tick.
+    if (bHasPlayerContact || LastPresentedTarget.IsValid())
+    {
+        UpdateLocalContactPresentation();
+    }
     if (!HasAuthority() || ArmorIntegrity <= 0.0f)
     {
         return;
@@ -201,6 +363,7 @@ void ABHArmoredThreat::Tick(float DeltaSeconds)
     WeaponCooldownRemaining = FMath::Max(0.0f, WeaponCooldownRemaining - DeltaSeconds);
 
     APawn* PlayerPawn = nullptr;
+    FRotator DesiredAim = PatrolAim;
     float ClosestPlayerDistanceSquared = TNumericLimits<float>::Max();
     const float MaximumContactDistanceSquared = FMath::Square(
         FMath::Max(100.0f, ContactRange)
@@ -215,7 +378,7 @@ void ABHArmoredThreat::Tick(float DeltaSeconds)
         APawn* CandidatePawn = IsValid(PlayerController)
             ? PlayerController->GetPawn()
             : nullptr;
-        if (!IsValid(CandidatePawn))
+        if (!BHPlayerResolver::CanBeTargeted(CandidatePawn))
         {
             continue;
         }
@@ -228,6 +391,18 @@ void ABHArmoredThreat::Tick(float DeltaSeconds)
             continue;
         }
 
+        const FVector Target = CandidatePawn->GetActorLocation() + FVector(0, 0, 60);
+        FRotator Aim = FRotator::ZeroRotator;
+        if (bPatrol && !BHFirstLight::Patrol::SolveShot(Target, Aim))
+        {
+            continue;
+        }
+        const FVector SightOrigin = bPatrol ? BHFirstLight::Patrol::Breech(Aim) :
+            GetActorLocation() + FVector(0, 0, 80);
+        if (bPatrol && ABHTacticalSupportZone::IsLineObscuredBySmoke(GetWorld(), SightOrigin, Target))
+        {
+            continue;
+        }
         FHitResult Hit;
         FCollisionQueryParams Params(
             SCENE_QUERY_STAT(ArmoredThreatContact), true, this
@@ -235,8 +410,8 @@ void ABHArmoredThreat::Tick(float DeltaSeconds)
         Params.AddIgnoredActor(CandidatePawn);
         const bool bBlocked = GetWorld()->LineTraceSingleByChannel(
             Hit,
-            GetActorLocation() + FVector(0.0f, 0.0f, 80.0f),
-            CandidatePawn->GetActorLocation() + FVector(0.0f, 0.0f, 60.0f),
+            SightOrigin,
+            Target,
             ECC_Visibility,
             Params
         );
@@ -248,6 +423,7 @@ void ABHArmoredThreat::Tick(float DeltaSeconds)
         if (CandidateDistanceSquared < ClosestPlayerDistanceSquared)
         {
             PlayerPawn = CandidatePawn;
+            DesiredAim = Aim;
             ClosestPlayerDistanceSquared = CandidateDistanceSquared;
         }
     }
@@ -260,11 +436,23 @@ void ABHArmoredThreat::Tick(float DeltaSeconds)
         CurrentTarget = bVisible ? PlayerPawn : nullptr;
         UpdateLocalContactPresentation();
         BroadcastThreatState(bVisible ? TEXT("player_contact") : TEXT("contact_lost"));
+        ForceNetUpdate();
+    }
+
+    if (bPatrol && bVisible && !PatrolAim.Equals(DesiredAim, 0.001))
+    {
+        const bool bAligned = BHFirstLight::Patrol::Traverse(PatrolAim, DesiredAim, DeltaSeconds);
+        OnRep_PatrolAim();
+        if (!bAligned)
+        {
+            return;
+        }
     }
 
     if (bHasPlayerContact && IsValid(CurrentTarget) && WeaponCooldownRemaining <= 0.0f)
     {
-        const FVector MuzzleLocation = GetActorLocation() + FVector(0.0f, 0.0f, 80.0f);
+        const FVector MuzzleLocation = bPatrol ? BHFirstLight::Patrol::Muzzle(PatrolAim) :
+            GetActorLocation() + FVector(0.0f, 0.0f, 80.0f);
         const FVector TargetLocation = CurrentTarget->GetActorLocation() + FVector(0.0f, 0.0f, 60.0f);
         FHitResult ShotHit;
         FCollisionQueryParams ShotParams(SCENE_QUERY_STAT(ArmoredThreatFire), true, this);
@@ -272,12 +460,18 @@ void ABHArmoredThreat::Tick(float DeltaSeconds)
             ShotHit, MuzzleLocation, TargetLocation, ECC_Visibility, ShotParams);
         if (!bBlocked || ShotHit.GetActor() == CurrentTarget)
         {
+            if (bPatrol)
+            {
+                MulticastPatrolShot(PatrolAim);
+            }
+            // Damage can dismount a driver or replace a pawn synchronously.
+            const FString FiredAt = CurrentTarget->GetName();
             const float AppliedDamage = UGameplayStatics::ApplyDamage(
                 CurrentTarget, FMath::Max(0.0f, WeaponDamage),
                 GetInstigatorController(), this, UDamageType::StaticClass());
             UE_LOG(LogTemp, Display,
                 TEXT("BH_ARMORED_THREAT_FIRE id=%s target=%s damage=%.1f"),
-                *PersistenceID.ToString(), *CurrentTarget->GetName(), AppliedDamage);
+                *PersistenceID.ToString(), *FiredAt, AppliedDamage);
             WeaponCooldownRemaining = FMath::Max(0.1f, WeaponCooldown);
         }
     }
@@ -308,6 +502,20 @@ float ABHArmoredThreat::ApplyAntiVehicleDamage(
         (bRearImpact ? FMath::Clamp(RearDamageMultiplier, 0.0f, 1.0f)
                      : FMath::Clamp(FrontalDamageMultiplier, 0.0f, 1.0f));
     ArmorIntegrity = FMath::Max(0.0f, ArmorIntegrity - AppliedDamage);
+    if (ArmorIntegrity <= 0.0f)
+    {
+        bHasPlayerContact = false;
+        CurrentTarget = nullptr;
+        if (bPatrol)
+        {
+            // Rest below the operating arc. Keep the wreck as physical cover.
+            PatrolAim.Pitch = -34.0;
+            OnRep_PatrolAim();
+        }
+        UpdateLocalContactPresentation();
+        FinishFlash();
+        ForceNetUpdate();
+    }
     BroadcastThreatState(bRearImpact ? TEXT("rear_hit") : TEXT("frontal_hit"));
     return AppliedDamage;
 }
@@ -352,6 +560,11 @@ FName ABHArmoredThreat::GetPersistenceID() const
 
 void ABHArmoredThreat::OnRep_ArmorIntegrity()
 {
+    if (ArmorIntegrity <= 0.0f)
+    {
+        UpdateLocalContactPresentation();
+        FinishFlash();
+    }
     BroadcastThreatState(TEXT("replicated_damage"));
 }
 
@@ -372,10 +585,15 @@ void ABHArmoredThreat::OnRep_CurrentTarget()
 
 void ABHArmoredThreat::UpdateLocalContactPresentation()
 {
-    const auto* Transport = bHasPlayerContact ? Cast<ABHFieldTransport>(CurrentTarget) : nullptr;
+    const bool bTracking = bHasPlayerContact && ArmorIntegrity > 0 && IsValid(CurrentTarget);
+    const auto* Transport = bTracking ? Cast<ABHFieldTransport>(CurrentTarget) : nullptr;
     ABHCharacter* NewTarget = IsValid(Transport)
         ? Transport->GetOccupant()
-        : (bHasPlayerContact ? Cast<ABHCharacter>(CurrentTarget) : nullptr);
+        : (bTracking ? Cast<ABHCharacter>(CurrentTarget) : nullptr);
+    if (!IsValid(NewTarget) || !(IsValid(Transport) ? Transport->IsLocallyControlled() : NewTarget->IsLocallyControlled()))
+    {
+        NewTarget = nullptr;
+    }
     const bool bTargetChanged =
         LastPresentedTarget.Get() != NewTarget;
 
@@ -393,12 +611,7 @@ void ABHArmoredThreat::UpdateLocalContactPresentation()
         LastPresentedTarget.Reset();
     }
 
-    if (!IsValid(NewTarget) || !(IsValid(Transport) ? Transport->IsLocallyControlled() : NewTarget->IsLocallyControlled()))
-    {
-        return;
-    }
-
-    if (!bTargetChanged)
+    if (!NewTarget || !bTargetChanged)
     {
         return;
     }

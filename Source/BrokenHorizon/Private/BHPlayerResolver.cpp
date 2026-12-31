@@ -2,8 +2,26 @@
 
 #include "BHCharacter.h"
 #include "BHFieldTransport.h"
+#include "BHHealthComponent.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
+
+bool BHPlayerResolver::CanBeTargeted(const APawn* Pawn)
+{
+    if (!IsValid(Pawn))
+    {
+        return false;
+    }
+    const auto* Transport = Cast<ABHFieldTransport>(Pawn);
+    const ABHCharacter* Player = Transport ? Transport->GetOccupant() : Cast<ABHCharacter>(Pawn);
+    if (!IsValid(Player))
+    {
+        // Preserve the caller's existing treatment of other pawn classes.
+        return !Transport && !Pawn->IsA<ABHCharacter>();
+    }
+    const UBHHealthComponent* Health = Player->GetHealthComponent();
+    return !Player->IsPlayerIncapacitated() && IsValid(Health) && !Health->IsDead();
+}
 
 APawn* BHPlayerResolver::FindCombatPawn(
     const UObject* WorldContextObject,

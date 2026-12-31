@@ -17,10 +17,11 @@ passed a scripted listen pair with different bindings. Either player can
 request Defend Korona once the host has finished reading. The host saves.
 [Comms stores](Production/Alpha_Progress.md#restocking-at-comms) and
 [the river](Production/Alpha_Progress.md#the-north-lane-and-the-river)
-passed both local hosting modes. Next make the armored threat at Rally
-recognizable from both approaches. Check the actual line of fire and
-the driver's contact display. Keep the optional delivery out of the
-First Light win condition.
+passed both local hosting modes. [The patrol at Rally](Production/Alpha_Progress.md#under-fire-at-rally)
+tracks the player and launch. Smoke covered a two-player rescue.
+The optional delivery stays outside the First Light win condition.
+Next check the HUD at 100% and 150% on both 720p screens. Keep the
+vehicle warning clear of the sight and the Rally instructions.
 Retest controls and reload sounds with two people on separate PCs.
 
 ## 1. Fix the starting HUD and agree on the test setup

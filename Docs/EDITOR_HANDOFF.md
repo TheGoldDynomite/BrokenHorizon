@@ -4,6 +4,30 @@ These items remain pending because C++ build and NullRHI automation cannot
 prove Blueprint assignments, binary asset wiring, rendered layout, navigation,
 interaction feel, or client/server presentation.
 
+## Check the patrol at Rally
+
+1. Open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`. On a fresh
+   licensed install follow [Fit the patrol](Production/FirstLight_Fab.md#fit-the-patrol).
+   On the public base map leave all three Patrol fields empty. No Blueprint
+   compile or extra level save is needed. The editor marker moves at Play.
+2. In **Play > Multiplayer Options** choose two players and **New Editor
+   Window (PIE)**. Test **Play As Listen Server** and **Play As Client**
+   with two clients. Use separate test saves. After both appear, run
+   `import first_light_patrol as patrol` and `print(patrol.validate_play())`
+   in **Output Log > Python**. Use `dressed=False` inside `validate_play`
+   on the base map. Expect five clear crossings, seven blocking components
+   and five sight lines per world. Also rerun `validate_first_light_cover`.
+3. Use either outside lane from Security. Leave the other player out of
+   sight. Check that the support stays still when the gun turns. Use
+   `print(patrol.validate_contact("foot"))` once the head settles. Test
+   the warning in smoke with `"clear"`. Stabilize and revive the casualty
+   with two separate Interact presses. Move away before the smoke clears.
+4. In another run board the launch, stop and check `"boat"`. Compare
+   the driver's warning and range with the other player's view. After
+   destroying the patrol, allow a second for the head to lower, then use
+   `"destroyed"`. Verify the warning clears, health stops dropping and
+   the body still stops movement. Stop PIE and restore the play settings.
+
 ## Check the north lane and the boat
 
 1. In UE 5.9 open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`.

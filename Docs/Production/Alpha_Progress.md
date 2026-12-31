@@ -1,5 +1,43 @@
 # Alpha progress
 
+## Under fire at Rally
+
+**31 December 2026.** A [parked vehicle](FirstLight/77-Patrol.png)
+now guards the approach to the landing. The serialized placeholder
+was upside down and overlapped the north pile. The fitted model stays
+inside the pad and out of the extraction trigger. Its fixed support
+stays on the roof while the gun tracks a target. On destruction the [gun settles below the firing arc](FirstLight/81-Lowered.png).
+There is no drivable enemy vehicle or separate gunner in this slice.
+
+Two scripted PIE runs on one machine exercised different roles. Starting
+positions and the injury were staged. Smoke, Interact and movement used
+the game's own input actions. The final hit against the vehicle was
+applied on the server to isolate warning cleanup.
+
+- On the editor server a casualty at 1 HP lost the contact. The rescuer
+  drew fire and used smoke. The cloud broke contact on both clients.
+  Two Interact presses spent one dressing, then one medkit. Both views
+  and the server agreed on [35 HP after aid](FirstLight/78-Smoke-Rescue.png)
+  and the rescuer retained two dressings and one medkit. The exposed
+  fighter took another hit after the cloud dispersed, then returned
+  to staging on the second loss. Smoke buys time to move.
+- A client at the helm saw the range change from 8 m to
+  [16 m](FirstLight/79-Contact.png), then [the alert cleared](FirstLight/80-No-Contact.png).
+  The listen host also passed on foot, in the boat and after destruction.
+  The boat retained 15 supplies. After stopping, the listen guest's bore
+  direction was within 0.002° of the server target. The warning and both
+  target references cleared. Network latency still needs a separate test.
+- Both network modes passed seven vehicle blockers, five unobstructed
+  crossings, four sight hits and one clear ray above the gun in each
+  world. The existing checks passed 31 cover impacts, 21 body sweeps
+  and ten navigation routes. The north barrier check now starts in the
+  walking gap because the old starting point is inside the front wheel.
+
+[Run the checks](../EDITOR_HANDOFF.md#check-the-patrol-at-rally).
+The local evidence is in `Saved/AlphaPlan-20261231` under
+`PatrolPreviewChecks.json`, `RallyAid.json` and `HostContact.json`.
+Keep human recognition, audio, difficulty and frame pacing open.
+
 ## The north lane and the river
 
 **31 December 2026.** The outside lane looked dry but six water volumes

@@ -69,7 +69,9 @@ _FACES = (
     ("AdminL", -185, 0), ("AdminR", -185, 0),
     ("OfficeDrum", -128, 0), ("OfficeDrumB", -128, 0), ("OfficeStock", -128, 0),
     ("SecurityL", -190, 0), ("SecurityR", -190, 0), ("Storage", 0, -179),
-    ("RallyL", 0, 163), ("RallyR", 0, -155),
+    # Start between the patrol's wheels and the north barrier. The previous
+    # starting point is now inside the forward wheel.
+    ("RallyL", 0, 163), ("RallyR", 0, -88),
     ("Freight", 0, -176), ("Stores", 0, 198),
     ("Kit", 0, 201), ("Bedroll", 0, 205), ("OfficeCase", 0, 192),
     ("CornerSacks_-1", -132, 0), ("CornerSacks_1", -132, 0),

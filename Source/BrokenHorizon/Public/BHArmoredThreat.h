@@ -4,6 +4,8 @@
 #include "GameFramework/Actor.h"
 #include "BHArmoredThreat.generated.h"
 
+class UPointLightComponent;
+class UStaticMesh;
 class UStaticMeshComponent;
 
 UCLASS(Blueprintable)
@@ -66,6 +68,17 @@ protected:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Armored Threat")
     TObjectPtr<UStaticMeshComponent> BarrelMesh;
 
+    // Optional level references. The base level and dedicated server use
+    // the same blocking geometry without these local presentation meshes.
+    UPROPERTY(EditInstanceOnly, Category = "First Light|Presentation")
+    TObjectPtr<UStaticMesh> PatrolVehicle;
+
+    UPROPERTY(EditInstanceOnly, Category = "First Light|Presentation")
+    TObjectPtr<UStaticMesh> PatrolBase;
+
+    UPROPERTY(EditInstanceOnly, Category = "First Light|Presentation")
+    TObjectPtr<UStaticMesh> PatrolHead;
+
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category = "Armored Threat|Persistence")
     FName PersistenceID = TEXT("EasternDepotArmoredThreat01");
 
@@ -112,6 +125,29 @@ protected:
 
 private:
     void UpdateLocalContactPresentation();
+
+    void ConfigureFirstLightPatrol();
+    void PoseHead(const FRotator& Aim);
+    void AdvanceHead();
+    void FinishFlash();
+
+    UFUNCTION()
+    void OnRep_PatrolAim();
+
+    UFUNCTION(NetMulticast, Unreliable)
+    void MulticastPatrolShot(FRotator Direction);
+
+    UPROPERTY(ReplicatedUsing = OnRep_PatrolAim)
+    FRotator PatrolAim = FRotator::ZeroRotator;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UPointLightComponent> ShotLight;
+
+    FTimerHandle FlashTimer;
+    FTimerHandle TraverseTimer;
+    FRotator VisibleAim = FRotator::ZeroRotator;
+    bool bPatrol = false;
+    bool bFitted = false;
 
     TWeakObjectPtr<AActor> LastPresentedTarget;
 

@@ -1,5 +1,21 @@
 # Broken Horizon - Test Matrix
 
+## Patrol, smoke and rescue
+
+- `.\Tools\Validate.ps1 -RequireTests` runs
+  `BrokenHorizon.FirstLight.Patrol.TraverseAndSight` and
+  `BrokenHorizon.FirstLight.Patrol.CoverAndContact`. They cover map and
+  marker identity, pivot and ray alignment, blocked shots, traversal,
+  physical cover, smoke, transfer to the standing partner, driver
+  eligibility, armor direction and loss of contact after destruction.
+- [Play checks](EDITOR_HANDOFF.md#check-the-patrol-at-rally) cover the two
+  local network modes and the bare project. Compare the server, driver
+  and observer after the target stops. A moving client can be between
+  replicated frames. Record both player screens for a human run.
+- An assisted run can prove a change in target, smoke consumption, aid,
+  re-engagement and the destruction cue. It cannot establish difficulty
+  or whether a new pair can identify and evade the threat without help.
+
 ## North lane and river
 
 - Run `.\Tools\Validate.ps1 -RequireTests`. The two

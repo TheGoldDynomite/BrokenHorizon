@@ -1,5 +1,30 @@
 # Broken Horizon - Architecture
 
+## The patrol at Rally
+
+`ABHArmoredThreat::ConfigureFirstLightPatrol` recognizes the First Light map
+suffix, tag, persistence ID and two recorded placements. The serialized
+legacy pose stays intact. At BeginPlay all peers use the parking space
+in [BHFirstLightPatrol.h](../Source/BrokenHorizon/Private/BHFirstLightPatrol.h).
+The chassis, cab, four wheels and mount take hits. The vehicle, fixed base
+and moving head on the placed actor are optional art references. All three
+must resolve together. A dedicated server uses the same blocking shapes.
+
+The server checks the nearest valid contact at the existing 0.25 s cadence.
+`BHPlayerResolver::CanBeTargeted` checks the selected player or the driver
+of this particular transport, including the 1 HP incapacitation state.
+`ABHEnemyAIController` uses this check for infantry acquisition and combat.
+It does not change the player's damage handling or the bleed-out timer.
+
+For the patrol, the sight line starts at the elevated bore. The server checks
+the vehicle's own roof, smoke and world sight blockers, traverses at 120°/s
+and traces the actual shot from the muzzle when aligned. The replicated
+aim drives the visible head. Interpolation stops at alignment. A cosmetic
+multicast places the flash and snaps to the firing angle. Zero integrity
+clears the target, drops the gun below its firing arc and retains cover.
+Each client rechecks possession on the existing sensing tick because
+transport occupancy and target references can arrive separately.
+
 ## The north lane and the launch
 
 `ABHWaterSurface::BeginPlay` recognizes the tagged First Light footprint.

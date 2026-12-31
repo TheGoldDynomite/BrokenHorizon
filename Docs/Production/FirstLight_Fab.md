@@ -14,6 +14,7 @@
 | [Guard](FirstLight/30-Guards.png) | Distinguish the armed sentry from the red-beret partner. Confirm a hit follows the body, including on a moving target. |
 | [Return](FirstLight/26-Final-Return.png) | From Comms, read the return sign above Security and follow each outside lane to Rally. |
 | [River](FirstLight/74-Riverbank.png) | Follow the bank beyond Rally. The boat carries 15 supply for Eastern Depot. Check the timber posts, cargo and shoreline. |
+| [Patrol](FirstLight/77-Patrol.png) | Follow the stationary tripod and moving head. Look for the [lowered gun](FirstLight/81-Lowered.png) after destruction. |
 
 These are Unreal game views with staged positions. The pictures omit the HUD. Use both clients with the HUD enabled for acceptance.
 
@@ -138,6 +139,8 @@ The linked Fab listings showed **Free** and **Generated with AI** set to **No** 
 | 43 | [Industrial Abandoned Factory Wall Set Concrete Modular 01](https://www.fab.com/listings/5c4c9e0e-c0c2-4fc3-887d-b5a71813c838) | Quixel Megascans | UE medium | Four front and six side quay panels |
 | 44 | [Wooden Post](https://www.fab.com/listings/f4d4e657-f1ea-4081-9279-7c857ebe59ee) | Quixel Megascans | UE medium | Timber fenders |
 | 45 | [Industrial Dock Mooring Bollard Metal Painted 03](https://www.fab.com/listings/63db28c7-b761-4e30-896a-3dea76932c46) | Quixel Megascans | UE medium | Two mooring bollards |
+| 46 | [Tactical 4x4 APC Armored Military Vehicle](https://www.fab.com/listings/141f148d-085b-4547-8582-55e76a4800e3) | Jermesa Studio | GLB | Parked vehicle with its original doors and panels |
+| 47 | [Fixed Machine Gun (Turret)](https://www.fab.com/listings/8e27c133-2541-46d0-bca8-90ef4ee4f656) | LionBlacksmith | FBX | Stationary tripod and independently moving head |
 
 ## Set up a fresh checkout
 
@@ -174,9 +177,10 @@ print(dress.inspect(info["backup"]))
 6. Run `print(dress.save_preview(info["backup"]))`. Reopen First Light from disk. Run `import dress_first_light_fab as dress` and `print(dress.inspect(r"FULL_BACKUP_DIRECTORY"))` with the recorded path. With no pending edits, run `import validate_first_light_graybox as route` then `print(route.validate())`. Expect a First Light route PASS and three opening guards. Reopen First Light if the validator switched levels.
 7. Add entries 31 and 32 at medium quality to the default `/Game/Fab/Megascans` folder. Run `import first_light_drops as drops`, then `print(drops.prepare_materials())`. This enables Nanite use on just the two local material instances where needed. Run `gear = drops.preview()` on the clean dressed map, then `print(gear)`. It creates a verified backup. Only the two blank equipment fields on FL_PlayerStart should change. Run `print(drops.save_preview(gear["folder"]))`. Reopen the saved map and run `print(drops.inspect())`. An already fitted map needs only `inspect()`. [Supply check](../../Content/Python/first_light_drops.py).
 8. Import 40–45 as Unreal medium Megascans. With the saved Comms pass and the two supply references present, run the [landing steps](#fit-the-riverbank) once.
-9. Select **Play > Multiplayer Options > Number of Players = 2**, **Play As Listen Server**, then **New Editor Window (PIE)**. Repeat with **Play As Client** and two clients on the editor server. Use isolated test saves. Restore the previous settings afterward. Follow the [two-player route](../Broken_Horizon_Alpha_GDD_v3.md) and the [input checks](../EDITOR_HANDOFF.md). No Blueprint compile or Save All is needed.
+9. Import 46 and 47, then [fit the patrol](#fit-the-patrol) to the existing marker.
+10. Select **Play > Multiplayer Options > Number of Players = 2**, **Play As Listen Server**, then **New Editor Window (PIE)**. Repeat with **Play As Client** and two clients on the editor server. Use isolated test saves. Restore the previous settings afterward. Follow the [two-player route](../Broken_Horizon_Alpha_GDD_v3.md) and the [input checks](../EDITOR_HANDOFF.md). No Blueprint compile or Save All is needed.
 
-Keep all 45 imports, the helmet paths specified in `.gitignore`, `Content/Fab/`, `Content/Modern_Insurgent_7/`, `Content/PN_interactiveSpruceForest/`, `Content/BrokenHorizon/Environment/FirstLightFab/`, source downloads, backups and the dressed `Content/BrokenHorizon/Maps/L_FirstLight_Graybox.umap` local. The map is tracked. Inspect every staged path. This machine was upgraded in stages. The full sequence on a second fresh checkout remains untested.
+Keep all 47 imports, the helmet paths specified in `.gitignore`, `Content/Fab/`, `Content/Modern_Insurgent_7/`, `Content/PN_interactiveSpruceForest/`, `Content/BrokenHorizon/Environment/FirstLightFab/`, source downloads, backups and the dressed `Content/BrokenHorizon/Maps/L_FirstLight_Graybox.umap` local. The map is tracked. Inspect every staged path. This machine was upgraded in stages. The full sequence on a second fresh checkout remains untested.
 
 ## Solid cover
 
@@ -263,6 +267,46 @@ The source review is in `Saved/AlphaPlan-20261231/Fab45.json`. The boat
 importer warned about its LOD naming pattern. Its one imported LOD loaded
 in Play. Check the selected dependencies before distributing any build.
 
+## Fit the patrol
+
+For a fresh checkout, complete the riverbank first. In Fab use the GLB
+from entry 46 and the FBX from entry 47. Keep the original import paths
+listed in [first_light_patrol.py](../../Content/Python/first_light_patrol.py).
+The two packages produced 39 and nine saved assets respectively. The
+publisher's GLB contains the body as `interior` and panels as
+`DoorRearHatch`. Its reference pose contains four zero-scale light
+switches. The UE mesh build drops collapsed faces. The parked copy has
+38,335 rendered triangles from 38,613 input faces and eight material
+slots. The FBX import warned about missing smoothing groups. The split
+preserves 1,688 stand and 2,579 moving-head faces. Review the materials
+and shading again on any source revision.
+
+Open the clean dressed First Light level. Use **Output Log > Python**
+with the original 125-actor backup directory. Run each step separately.
+The scripts keep local mesh and material copies under `FirstLightFab`.
+
+```python
+import first_light_patrol as patrol
+print(patrol.prepare())
+print(patrol.finish())
+print(patrol.articulate())
+fitting = patrol.preview(r"FULL_ORIGINAL_BACKUP_DIRECTORY")
+print(fitting)
+```
+
+In **World Outliner > FirstLight Armored Threat > Details > First Light >
+Presentation**, confirm `Patrol Vehicle`, `Patrol Base` and `Patrol Head`
+reference `SM_FL_PatrolVehicle`, `SM_FL_PatrolBase` and `SM_FL_PatrolHead`.
+Leave the original actor and its transform in place. Review both lanes in
+Play, then stop. With only the reviewed level dirty, run
+`print(patrol.save_preview(fitting["folder"]))`. Reopen the level and use
+`print(patrol.inspect(r"FULL_ORIGINAL_BACKUP_DIRECTORY"))`. On an already
+fitted level only run the inspection. [Verify the gun and collision](../EDITOR_HANDOFF.md#check-the-patrol-at-rally).
+
+This machine's source review and package counts are in
+`Saved/AlphaPlan-20261231/Fab47.json`. The prior map and comparison
+record are in `Saved/FirstLightFab/20261231T174134011850Z`.
+
 ## Evidence and remaining limits
 
 - Local proof lives in `Saved/FirstLightFab/Review-0811/Summary.json`. Keep `Saved/FirstLightFab/20261231T034314012156Z/` for the original backup. The inspected map SHA-256 was `f717d8a3acca3c6be4a58722acd29e55dc6a4651c6208ee75294eca142560c0a`. The editor was clean after restart.
@@ -272,4 +316,4 @@ in Play. Check the selected dependencies before distributing any build.
 - The RTX 5060 Ti reported 8,151 MiB. The ultrawide host plus a second 1280-wide editor view displayed a 237.43 MB over-budget warning. A separate two-client sample used 7,325 MiB across the whole GPU. The [Epic shadow preset](../../Config/DefaultScalability.ini) uses a directional bias of −0.65 on all maps. Earlier virtual shadow page overflow did not recur in the final samples. Measure frame times, draw cost and peak memory separately in an approved build.
 - Six placed water actors and two placed salvage records remain available for editor inspection. In Play each has one active instance. The [water helper](../../Content/Python/add_first_light_water_route.py) and [salvage helper](../../Content/Python/add_first_light_salvage.py) now find the existing IDs. Boarding is separate from a completed, saved resupply operation.
 - The [small red card](FirstLight/33-Admin-Card.png) now sits on the lid of the existing Quixel crate inside Admin. This runtime change adds no licensed source files. Check its floor fallback on a clean public checkout.
-- The character pack references legacy Humanoid rig metadata. Some unused winter forest examples reference unavailable Pivot Painter content. The sight import warned about a duplicate packed map. Check the selected dependencies during cook. The proxy armored vehicle, support characters and transport still need detail work. Check movement at south cover, both HUD scales, audio and a full run with two people.
+- The character pack references legacy Humanoid rig metadata. Some unused winter forest examples reference unavailable Pivot Painter content. The sight import warned about a duplicate packed map. Check the selected dependencies during cook. Support characters, other vehicles and visible damage still need detail work. Check movement at south cover, both HUD scales, audio and a full run with two people.
