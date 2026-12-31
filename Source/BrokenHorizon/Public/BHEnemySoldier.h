@@ -16,6 +16,7 @@ class UNavigationInvokerComponent;
 class UNiagaraSystem;
 class USceneComponent;
 class USoundBase;
+class UBHFirstLightSounds;
 class UTextRenderComponent;
 class UStaticMeshComponent;
 struct FHitResult;
@@ -1329,6 +1330,7 @@ private:
     void RefreshArchetypePresentation();
 
     FTransform GetPresentationMuzzleTransform() const;
+    TWeakObjectPtr<UBHFirstLightSounds> FirstLightSounds;
     void PlayFirePresentation(AActor* TargetActor);
     void PlayImpactPresentation(const FHitResult& HitResult);
     bool IsHitPartOfTarget(

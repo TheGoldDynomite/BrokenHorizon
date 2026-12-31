@@ -4,6 +4,9 @@
 #include "BHBattlefieldConditions.h"
 #include "BHEnemySoldier.h"
 #include "BHFirstLightRifleView.h"
+#include "BHFirstLightSounds.h"
+#include "BHFirstLightSoundTiming.h"
+#include "BHWeaponComponent.h"
 #include "BHHealthComponent.h"
 #include "BHImpactEffect.h"
 #include "BHUserSettingsSubsystem.h"
@@ -139,6 +142,7 @@ ABHRifle::ABHRifle()
 void ABHRifle::BeginPlay()
 {
     Super::BeginPlay();
+    FirstLightSounds = UBHFirstLightSounds::Find(*this);
 #if !UE_BUILD_SHIPPING
     if (GetOwner() && GetOwner()->HasAuthority() &&
         FParse::Param(FCommandLine::Get(), TEXT("BHTestWeaponAudioRuntime")))
@@ -202,6 +206,20 @@ void ABHRifle::BeginPlay()
 const FBHRifleConfig& ABHRifle::GetConfig() const
 {
     return RifleConfig;
+}
+
+void ABHRifle::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    StopReloadAudio();
+    Super::EndPlay(EndPlayReason);
+}
+
+UBHFirstLightSounds* ABHRifle::GetFirstLightSounds() const
+{
+    if (!FirstLightSounds.IsValid() || !IsValid(GetOwner())) { return nullptr; }
+    const auto* Weapon = GetOwner()->FindComponentByClass<UBHWeaponComponent>();
+    return IsValid(Weapon) && Weapon->GetWeaponRole() == EBHWeaponRole::Assault
+        ? FirstLightSounds.Get() : nullptr;
 }
 
 void ABHRifle::ApplyWeaponConfig(
@@ -1034,28 +1052,10 @@ void ABHRifle::PlayFirePresentation(
         );
     }
 
-    if (IsValid(FireSound))
-    {
-        UGameplayStatics::PlaySoundAtLocation(
-            this,
-            FireSound,
-            MuzzleTransform.GetLocation()
-        );
-    }
-
-    USoundBase* FireTail = IsMuzzleEnvironmentEnclosed(
-        MuzzleTransform.GetLocation()
-    )
-        ? IndoorFireTailSound.Get()
-        : OutdoorFireTailSound.Get();
-    if (IsValid(FireTail))
-    {
-        UGameplayStatics::PlaySoundAtLocation(
-            this,
-            FireTail,
-            MuzzleTransform.GetLocation()
-        );
-    }
+    const FVector ShotOrigin = MuzzleTransform.GetLocation();
+    const bool bEnclosed = IsMuzzleEnvironmentEnclosed(ShotOrigin);
+    UBHFirstLightSounds::Fire(GetFirstLightSounds(), *this, ShotOrigin, bEnclosed, FireSound,
+        bEnclosed ? IndoorFireTailSound.Get() : OutdoorFireTailSound.Get());
 
     PlayImpactPresentation(HitResult, bHadBlockingHit);
 
@@ -1226,7 +1226,8 @@ void ABHRifle::SpawnCasing()
 
 void ABHRifle::PlayDryFirePresentation()
 {
-    if (IsValid(DryFireSound))
+    UBHFirstLightSounds* Sounds = GetFirstLightSounds();
+    if ((!Sounds || !Sounds->PlayEmpty(*this)) && IsValid(DryFireSound))
     {
         UGameplayStatics::PlaySoundAtLocation(
             this,
@@ -1258,9 +1259,24 @@ void ABHRifle::PlayReloadPresentation(float DurationOverride)
         CharacterOwner->PlayFirstPersonReloadMotion(Duration);
     }
 
-    if (IsValid(ReloadSound))
+    if (auto* Sounds = GetFirstLightSounds(); Sounds && Sounds->HasReload())
     {
-        ActiveReloadSound = UGameplayStatics::SpawnSoundAtLocation(this, ReloadSound, GetActorLocation());
+        for (int32 Stage = 0; Stage < BHFirstLight::Sound::ReloadCount; ++Stage)
+        {
+            const float Delay = BHFirstLight::Sound::ReloadStart(Stage, Duration);
+            if (Delay <= 0.f)
+            {
+                PlayReloadStep(Stage);
+                continue;
+            }
+            FTimerHandle& Timer = ReloadStepTimers.AddDefaulted_GetRef();
+            GetWorldTimerManager().SetTimer(Timer,
+                FTimerDelegate::CreateUObject(this, &ABHRifle::PlayReloadStep, Stage), Delay, false);
+        }
+    }
+    else if (IsValid(ReloadSound) && GetNetMode() != NM_DedicatedServer)
+    {
+        ReloadClips.Emplace(UGameplayStatics::SpawnSoundAtLocation(this, ReloadSound, GetActorLocation()));
     }
 
     if (!PlayFirstPersonMontage(FirstPersonReloadMontage))
@@ -1277,6 +1293,34 @@ void ABHRifle::PlayReloadPresentation(float DurationOverride)
     OnReloadPresentation();
 }
 
+void ABHRifle::PlayReloadStep(int32 Stage)
+{
+    if (auto* Sounds = GetFirstLightSounds(); Sounds && ActiveReloadDuration.IsSet())
+    {
+        ReloadClips.Emplace(Sounds->PlayReload(*this, Stage));
+    }
+}
+
+void ABHRifle::StopReloadAudio()
+{
+    if (UWorld* World = GetWorld(); World && !World->bIsTearingDown)
+    {
+        for (FTimerHandle& Timer : ReloadStepTimers)
+        {
+            World->GetTimerManager().ClearTimer(Timer);
+        }
+        for (const auto& Clip : ReloadClips)
+        {
+            if (UAudioComponent* Audio = Clip.Get())
+            {
+                Audio->FadeOut(0.03f, 0.f);
+            }
+        }
+    }
+    ReloadStepTimers.Reset();
+    ReloadClips.Reset();
+}
+
 void ABHRifle::CancelReloadPresentation()
 {
     if (!ActiveReloadDuration.IsSet())
@@ -1284,11 +1328,7 @@ void ABHRifle::CancelReloadPresentation()
         return;
     }
     ActiveReloadDuration.Reset();
-    if (UAudioComponent* Sound = ActiveReloadSound.Get())
-    {
-        Sound->FadeOut(0.03f, 0.f);
-    }
-    ActiveReloadSound.Reset();
+    StopReloadAudio();
     if (!GetWorld() || GetWorld()->bIsTearingDown)
     {
         return;

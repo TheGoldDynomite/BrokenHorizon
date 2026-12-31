@@ -1,5 +1,6 @@
 #include "BHEnemySoldier.h"
 #include "BHBattlefieldConditions.h"
+#include "BHFirstLightSounds.h"
 #include "BHRifle.h"
 
 #include "BHCharacter.h"
@@ -436,6 +437,7 @@ void ABHEnemySoldier::GetLifetimeReplicatedProps(
 void ABHEnemySoldier::BeginPlay()
 {
     Super::BeginPlay();
+    FirstLightSounds = UBHFirstLightSounds::Find(*this);
 
     bIsOperationGarrison = ActorHasTag(
         FName(TEXT("BH_Auto_DefenseA_Garrison"))
@@ -3526,28 +3528,10 @@ void ABHEnemySoldier::PlayFirePresentation(AActor* TargetActor)
         );
     }
 
-    if (IsValid(FireSound))
-    {
-        UGameplayStatics::PlaySoundAtLocation(
-            this,
-            FireSound,
-            MuzzleTransform.GetLocation()
-        );
-    }
-
-    USoundBase* FireTail = IsMuzzleEnvironmentEnclosed(
-        MuzzleTransform.GetLocation()
-    )
-        ? IndoorFireTailSound.Get()
-        : OutdoorFireTailSound.Get();
-    if (IsValid(FireTail))
-    {
-        UGameplayStatics::PlaySoundAtLocation(
-            this,
-            FireTail,
-            MuzzleTransform.GetLocation()
-        );
-    }
+    const FVector ShotOrigin = MuzzleTransform.GetLocation();
+    const bool bEnclosed = IsMuzzleEnvironmentEnclosed(ShotOrigin);
+    UBHFirstLightSounds::Fire(FirstLightSounds.Get(), *this, ShotOrigin, bEnclosed, FireSound,
+        bEnclosed ? IndoorFireTailSound.Get() : OutdoorFireTailSound.Get());
 
     UAnimInstance* AnimInstance = IsValid(GetMesh())
         ? GetMesh()->GetAnimInstance()

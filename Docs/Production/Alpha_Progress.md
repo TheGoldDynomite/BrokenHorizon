@@ -1,5 +1,20 @@
 # Alpha progress
 
+## Hearing the last round
+
+**31 December 2026.** A guest holding the trigger used 30 rounds but
+heard 29 reports. After correction, both views received 30 each in
+all eight [repeat runs](FirstLight_Sound.md). The same input on an
+empty magazine gave one click to the shooter. A hit or a new trigger
+press stopped the staged magazine sounds. Security now names **01
+Admin** when the card is missing. The release and closing latch are
+distinct, with the latter timed to the returning door.
+
+Two people still need to identify the sounds in play. The
+reduced-volume check also exposed a reload tutorial across the sight
+line. Keep the retained or dropped count visible near the ammunition
+while the player checks the next angle.
+
 ## Two windows on one GPU
 
 **31 December 2026.** The game applied a desktop resolution to the

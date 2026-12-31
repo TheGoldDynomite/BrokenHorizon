@@ -421,6 +421,7 @@ void UBHWeaponComponent::StartFiring()
             return;
         }
 
+        LocalBurstAmmo = GetMagazineAmmo();
         bWantsToFire = true;
         SetWeaponState(EBHWeaponState::Firing);
         TryPredictedFire();
@@ -824,14 +825,16 @@ EBHFireMode UBHWeaponComponent::GetFireMode() const
 
 int32 UBHWeaponComponent::GetMagazineAmmo() const
 {
-    return FMath::Max(0, MagazineAmmo - PredictedRounds);
+    const int32 Shown = LocalBurstAmmo == INDEX_NONE ? MagazineAmmo : FMath::Min(LocalBurstAmmo, MagazineAmmo);
+    return FMath::Max(0, Shown);
 }
 
 void UBHWeaponComponent::ClearPredictedRounds()
 {
-    if (PredictedRounds > 0)
+    const int32 Shown = GetMagazineAmmo();
+    LocalBurstAmmo = INDEX_NONE;
+    if (Shown != MagazineAmmo)
     {
-        PredictedRounds = 0;
         OnAmmoChanged.Broadcast(MagazineAmmo, ReserveAmmo);
     }
 }
@@ -1110,7 +1113,20 @@ void UBHWeaponComponent::ClientDryFirePresentation_Implementation()
 
 void UBHWeaponComponent::OnRep_Ammo()
 {
-    PredictedRounds = 0;
+    if (LocalBurstAmmo == 0 && MagazineAmmo == 0)
+    {
+        bWantsToFire = false;
+    }
+    if (!bWantsToFire || IsReloading())
+    {
+        LocalBurstAmmo = INDEX_NONE;
+    }
+    else if (LocalBurstAmmo > 0 && MagazineAmmo < LocalBurstAmmo - 1)
+    {
+        // Allow one confirmed shot to reach the next local timer. Skip a
+        // larger correction instead of playing a backlog after a stall.
+        LocalBurstAmmo = MagazineAmmo;
+    }
 #if !UE_BUILD_SHIPPING
     const APawn* ObservedPawn = Cast<APawn>(GetOwner());
     const APlayerState* ObservedPlayerState = IsValid(ObservedPawn) ? ObservedPawn->GetPlayerState() : nullptr;
@@ -1124,7 +1140,7 @@ void UBHWeaponComponent::OnRep_Ammo()
             ObservedPlayerId, MagazineAmmo, ReserveAmmo, ObservationCycles);
     }
 #endif
-    OnAmmoChanged.Broadcast(MagazineAmmo, ReserveAmmo);
+    OnAmmoChanged.Broadcast(GetMagazineAmmo(), ReserveAmmo);
 #if !UE_BUILD_SHIPPING
     if (bObserveFirstLightAmmo)
     {
@@ -1659,7 +1675,7 @@ void UBHWeaponComponent::TryPredictedFire()
         !CanOperateWeapon() ||
         bWeaponOverheated ||
         WeaponState == EBHWeaponState::Reloading ||
-        GetMagazineAmmo() <= 0)
+        LocalBurstAmmo <= 0)
     {
         bWantsToFire = false;
 
@@ -1700,8 +1716,8 @@ void UBHWeaponComponent::TryPredictedFire()
         return;
     }
 
+    --LocalBurstAmmo;
     EquippedRifle->PlayPredictedFirePresentation();
-    ++PredictedRounds;
     LastPredictedShotTime = World->GetTimeSeconds();
     LastShotTime = LastPredictedShotTime;
 
@@ -1714,10 +1730,8 @@ void UBHWeaponComponent::TryPredictedFire()
     ApplyRecoil();
     OnAmmoChanged.Broadcast(GetMagazineAmmo(), ReserveAmmo);
 
-    if (FireMode == EBHFireMode::Automatic &&
-        Config.bAutomatic &&
-        bWantsToFire &&
-        GetMagazineAmmo() > 0)
+    const bool bHeldAutomatic = FireMode == EBHFireMode::Automatic && Config.bAutomatic && bWantsToFire;
+    if (bHeldAutomatic && LocalBurstAmmo > 0)
     {
         World->GetTimerManager().SetTimer(
             RefireTimerHandle,
@@ -1729,7 +1743,10 @@ void UBHWeaponComponent::TryPredictedFire()
     }
     else
     {
-        bWantsToFire = false;
+        // No more timer. Keep a held empty burst at zero while the last
+        // updates are in flight. Release, cancellation or confirmation
+        // clears the estimate, including a server-rejected final shot.
+        bWantsToFire = bHeldAutomatic && LocalBurstAmmo == 0 && MagazineAmmo > 0;
         SetWeaponState(EBHWeaponState::Idle);
     }
 }

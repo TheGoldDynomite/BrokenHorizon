@@ -17,25 +17,75 @@ bool FBHWeaponAmmoPredictionTest::RunTest(const FString& Parameters)
     // The local automatic burst ran one shot ahead of the last server update.
     Weapon->MagazineAmmo = 7;
     Weapon->ReserveAmmo = 90;
-    Weapon->PredictedRounds = 1;
+    Weapon->LocalBurstAmmo = 6;
     TestEqual(TEXT("HUD accounts for the pending shot"), Weapon->GetMagazineAmmo(), 6);
     TestEqual(TEXT("Prediction leaves the replicated magazine intact"), Weapon->MagazineAmmo, 7);
     Weapon->ClearPredictedRounds();
     TestEqual(TEXT("Releasing fire restores the last confirmed count"), Weapon->GetMagazineAmmo(), 7);
-    TestEqual(TEXT("Release clears the pending shot"), Weapon->PredictedRounds, 0);
+    TestEqual(TEXT("Release clears the pending shot"), Weapon->LocalBurstAmmo, INDEX_NONE);
     TestEqual(TEXT("Release does not spend confirmed ammunition"), Weapon->MagazineAmmo, 7);
     TestEqual(TEXT("Release does not touch the reserve"), Weapon->GetReserveAmmo(), 90);
 
-    Weapon->PredictedRounds = 8;
+    Weapon->LocalBurstAmmo = 0;
     TestEqual(TEXT("Display cannot fall below zero"), Weapon->GetMagazineAmmo(), 0);
-    TestEqual(TEXT("Predicting past empty does not consume reserve"), Weapon->GetReserveAmmo(), 90);
+    TestEqual(TEXT("An empty prediction does not consume reserve"), Weapon->GetReserveAmmo(), 90);
     Weapon->MagazineAmmo = 4;
     Weapon->OnRep_Ammo();
-    TestEqual(TEXT("Replication supersedes prediction"), Weapon->PredictedRounds, 0);
+    TestEqual(TEXT("Replication supersedes prediction"), Weapon->LocalBurstAmmo, INDEX_NONE);
     TestEqual(TEXT("Confirmed rounds are not subtracted twice"), Weapon->GetMagazineAmmo(), 4);
     Weapon->ClearPredictedRounds();
     TestEqual(TEXT("A later release preserves the new magazine"), Weapon->MagazineAmmo, 4);
     TestEqual(TEXT("Reserve is unchanged throughout reconciliation"), Weapon->GetReserveAmmo(), 90);
+
+    // The previous implementation showed 0 at the penultimate shot when
+    // replication won the race with the owner's refire timer.
+    Weapon->bWantsToFire = true;
+    Weapon->LocalBurstAmmo = 2;
+    Weapon->MagazineAmmo = 1;
+    Weapon->OnRep_Ammo();
+    TestEqual(TEXT("An early update caps the HUD"), Weapon->GetMagazineAmmo(), 1);
+    TestEqual(TEXT("The local timer has two cues left"), Weapon->LocalBurstAmmo, 2);
+    --Weapon->LocalBurstAmmo;
+    TestEqual(TEXT("One round still shows after that cue"), Weapon->GetMagazineAmmo(), 1);
+    Weapon->MagazineAmmo = 0;
+    Weapon->OnRep_Ammo();
+    TestEqual(TEXT("The last update does not cancel its cue"), Weapon->LocalBurstAmmo, 1);
+    --Weapon->LocalBurstAmmo;
+    TestEqual(TEXT("No cue after the last"), Weapon->LocalBurstAmmo, 0);
+    TestEqual(TEXT("The magazine really is empty"), Weapon->GetMagazineAmmo(), 0);
+
+    // A held automatic burst reached zero locally with two updates still in flight.
+    Weapon->MagazineAmmo = 2;
+    Weapon->OnRep_Ammo();
+    TestEqual(TEXT("A trailing two cannot refill a held empty HUD"), Weapon->GetMagazineAmmo(), 0);
+    Weapon->MagazineAmmo = 1;
+    Weapon->OnRep_Ammo();
+    TestEqual(TEXT("A trailing one cannot refill a held empty HUD"), Weapon->GetMagazineAmmo(), 0);
+    Weapon->ClearPredictedRounds();
+    TestEqual(TEXT("Release can still correct a rejected last round"), Weapon->GetMagazineAmmo(), 1);
+
+    Weapon->LocalBurstAmmo = 0;
+    Weapon->MagazineAmmo = 0;
+    Weapon->OnRep_Ammo();
+    TestFalse(TEXT("Final confirmation ends prediction"), Weapon->bWantsToFire);
+    TestEqual(TEXT("No predicted remainder after empty"), Weapon->LocalBurstAmmo, INDEX_NONE);
+
+    Weapon->bWantsToFire = true;
+    Weapon->LocalBurstAmmo = 8;
+    Weapon->MagazineAmmo = 9;
+    Weapon->OnRep_Ammo();
+    TestEqual(TEXT("A late acknowledgement cannot raise a held burst"), Weapon->GetMagazineAmmo(), 8);
+    Weapon->MagazineAmmo = 8;
+    Weapon->OnRep_Ammo();
+    TestEqual(TEXT("Acknowledging both retains eight rounds"), Weapon->GetMagazineAmmo(), 8);
+    Weapon->MagazineAmmo = 3;
+    Weapon->OnRep_Ammo();
+    TestEqual(TEXT("Skip missed cues after a large server correction"), Weapon->LocalBurstAmmo, 3);
+    Weapon->MagazineAmmo = 0;
+    Weapon->WeaponState = EBHWeaponState::Reloading;
+    Weapon->OnRep_Ammo();
+    TestEqual(TEXT("A reload clears any presentation budget"), Weapon->LocalBurstAmmo, INDEX_NONE);
+    TestEqual(TEXT("Reconciliation never consumes reserve"), Weapon->GetReserveAmmo(), 90);
     return true;
 }
 #endif

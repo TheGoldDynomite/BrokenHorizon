@@ -2,6 +2,7 @@
 
 #include "BHCharacter.h"
 #include "BHFirstLightGuidance.h"
+#include "BHFirstLightSounds.h"
 #include "BHMissionData.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -124,6 +125,9 @@ void ABHDoor::Interact_Implementation(AActor* InteractingActor)
         return;
     }
 
+    const bool bAtSecurity = PersistenceID == TEXT("FirstLightSecurityDoor") &&
+        GetWorld() && GetWorld()->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox"));
+    const bool bWasLocked = bLocked;
     if (bLocked)
     {
         if (!CanUnlockWithKeycard(*Character))
@@ -137,8 +141,11 @@ void ABHDoor::Interact_Implementation(AActor* InteractingActor)
             }
             else
             {
+                if (bAtSecurity) { MulticastSecurityLatch(EBHSecurityLatch::Denied); }
                 Character->ShowPriorityStatusNotification(
-                    FText::Format(
+                    bAtSecurity && RequiresAdminCard(*Character)
+                    ? NSLOCTEXT("BrokenHorizon", "FirstLightCardRequired", "LOCKED // RED CARD IN 01 ADMIN")
+                    : FText::Format(
                         NSLOCTEXT(
                             "BrokenHorizon",
                             "DoorAccessDeniedNotification",
@@ -195,6 +202,11 @@ void ABHDoor::Interact_Implementation(AActor* InteractingActor)
     }
 
     bIsOpen = !bIsOpen;
+    bPendingCloseSound = bAtSecurity && !bIsOpen;
+    if (bAtSecurity && bIsOpen)
+    {
+        MulticastSecurityLatch(bWasLocked ? EBHSecurityLatch::Release : EBHSecurityLatch::Open);
+    }
     if (!bIsOpen)
     {
         PassageOccupant.Reset();
@@ -253,6 +265,19 @@ void ABHDoor::Tick(float DeltaTime)
     );
 
     DoorRoot->SetRelativeRotation(NewRotation);
+    if (bPendingCloseSound && !bIsOpen && NewRotation.Equals(ClosedRotation, 3.f))
+    {
+        bPendingCloseSound = false;
+        MulticastSecurityLatch(EBHSecurityLatch::Close);
+    }
+}
+
+void ABHDoor::MulticastSecurityLatch_Implementation(EBHSecurityLatch Cue)
+{
+    if (auto* Sounds = UBHFirstLightSounds::Find(*this))
+    {
+        Sounds->PlayLatch(*this, IsValid(DoorMesh) ? DoorMesh->Bounds.Origin : GetActorLocation(), Cue);
+    }
 }
 
 FName ABHDoor::GetPersistenceID() const
@@ -267,6 +292,7 @@ bool ABHDoor::IsUnlocked() const
 
 void ABHDoor::RestoreUnlockedState(bool bShouldBeUnlocked)
 {
+    bPendingCloseSound = false;
     bLocked = !bShouldBeUnlocked;
 
     if (bLocked)

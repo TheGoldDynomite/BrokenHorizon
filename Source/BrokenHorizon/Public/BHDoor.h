@@ -9,6 +9,15 @@ class USceneComponent;
 class UStaticMeshComponent;
 class ABHCharacter;
 
+UENUM()
+enum class EBHSecurityLatch : uint8
+{
+    Denied,
+    Release,
+    Open,
+    Close
+};
+
 UCLASS()
 class BROKENHORIZON_API ABHDoor
     : public AActor,
@@ -101,6 +110,10 @@ protected:
     virtual void BeginPlay() override;
 
 private:
+    UFUNCTION(NetMulticast, Unreliable)
+    void MulticastSecurityLatch(EBHSecurityLatch Cue);
+
+    bool bPendingCloseSound = false;
     bool IsPassageOpen() const;
     TWeakObjectPtr<APawn> PassageOccupant;
     double PassageExpiresAt = 0.0;

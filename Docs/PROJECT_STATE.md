@@ -3,6 +3,29 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## First Light audio and burst prediction on 2026-12-31
+
+**Verified in UE 5.9 PIE.** The local level reopened with 756 actors
+and 13 sound references on `FL_PlayerStart`. The [Fab register](Production/FirstLight_Fab.md#fit-the-sound-cues)
+now includes 47 visual sources and two sound packs. The base map and
+module retain a path without these private downloads.
+
+A firing guest could lose the last cue when the updated magazine
+reached `UBHWeaponComponent` before the corresponding local timer.
+With the correction, [eight 30-round holds](Production/FirstLight_Sound.md)
+produced 240 shots per view across listen and dedicated PIE. None of
+441 sampled ammo changes increased the display during the hold. These
+checks include 75 and 125 ms per direction. Testing with two people
+on separate PCs remains open.
+
+`Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed.
+`AutomationReport-20261231-110412` recorded 200 clean passes, six
+warning-only passes and no skipped or failed tests.
+The isolated build matched 1,939 staged inputs. `AutomationReport-20261231-111159`
+also passed all 206 checks. In a separate listen PIE run, two players
+on the original 125-actor level fired and reloaded without either
+private sound pack. Both finished at 30 loaded and 89 in reserve.
+
 ## Two-player preview size on 2026-12-31
 
 **Verified in UE 5.9 PIE.** The video preferences in

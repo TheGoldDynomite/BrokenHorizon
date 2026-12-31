@@ -1,5 +1,21 @@
 # Broken Horizon - Test Matrix
 
+## First Light audio and ammunition
+
+- `BrokenHorizon.FirstLight.Audio.OptionalReferences` exercises an
+  untagged start, absent component, empty references and invalid index.
+  `ReloadTiming` checks three transients against the assault profile
+  at both reload speeds.
+- `BrokenHorizon.Gameplay.Weapon.AmmoPrediction` covers early and late
+  updates, the last round, release, correction, reload and reserve.
+  Run `Tools/Validate.ps1 -RequireTests`.
+- Repeat the [two-player listening test](EDITOR_HANDOFF.md#listen-to-first-light).
+  For each 30-round hold compare action count, muzzle reports, tails and
+  displayed ammo. The post-empty press should click only for its owner.
+  A dropped unreliable event on a remote connection remains a separate
+  test. Compare the [local results](Production/FirstLight_Sound.md)
+  with an unmodified base level and with two people on separate machines.
+
 ## Preview size and memory
 
 - [Profile both windows](EDITOR_HANDOFF.md#profile-both-first-light-windows)

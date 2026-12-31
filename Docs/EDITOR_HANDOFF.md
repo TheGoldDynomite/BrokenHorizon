@@ -4,6 +4,36 @@ These items remain pending because C++ build and NullRHI automation cannot
 prove Blueprint assignments, binary asset wiring, rendered layout, navigation,
 interaction feel, or client/server presentation.
 
+## Listen to First Light
+
+Use the [local setup](Production/FirstLight_Fab.md#fit-the-sound-cues)
+and a separate test profile. The fitted map is
+`/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`. No Blueprint edits
+or changes to project audio defaults are required.
+
+1. In **Editor Preferences > Level Editor > Play**, note the previous
+   settings. Enable game sound. Select **New Editor Window (PIE)**, two
+   players, one process, and **Play As Listen Server**. Focus each view
+   to hear its mix. Repeat as **Play As Client** with two clients.
+2. At staging, aim away from the partner. Hold fire through 30 rounds.
+   Compare the last shot on both views. The display should reach zero
+   once. Press fire again for one dry click, then R for an empty reload.
+3. Fire once, press R, then interrupt with fire before seating the new
+   magazine. Listen for a missing or late insertion. Repeat with damage,
+   then finish a reload. Double-tap R on a partial magazine and compare
+   the faster three stages with the motion and reserve count.
+4. At Security, try F before the card. The refusal should identify
+   **01 Admin**. Have one player take the card and the other unlock.
+   Listen to the release, swing the door closed and reopen it. Expect
+   one closing click as the leaf meets the frame.
+5. Compare an indoor shot with one outside. Check the guard and roof
+   gun from cover. Repeat at reduced game volume. Record any callout
+   that disappears behind the gunfire or lacks a visual counterpart.
+6. Stop Play, restore the previous editor settings and leave the map
+   unchanged. For a diagnostic repeat, enter
+   `Log LogBHFirstLightSound Verbose` in **Output Log**. Return it to
+   `Log LogBHFirstLightSound Warning` afterward. Each trace line names the world and source.
+
 ## Profile both First Light windows
 
 1. On an isolated test profile open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`.

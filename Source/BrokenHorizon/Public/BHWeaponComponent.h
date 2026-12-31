@@ -426,9 +426,9 @@ private:
 
     void TryPredictedFire();
 
-    // Local presentation only. Never debit the server's replicated count for
-    // a shot predicted between the last ammo update and trigger release.
-    int32 PredictedRounds = 0;
+    // The local trigger and replicated magazine advance independently. An
+    // acknowledgement may arrive before the timer for the same round.
+    int32 LocalBurstAmmo = INDEX_NONE;
     void ClearPredictedRounds();
 
     void FinishReload();

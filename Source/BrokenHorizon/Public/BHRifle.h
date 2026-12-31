@@ -10,6 +10,7 @@ class ABHWeaponCasing;
 class UAnimMontage;
 class UAnimSequenceBase;
 class UAudioComponent;
+class UBHFirstLightSounds;
 class UCameraShakeBase;
 class UMaterialInterface;
 class UNiagaraSystem;
@@ -245,6 +246,7 @@ public:
 
 protected:
     virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Rifle")
     TObjectPtr<USceneComponent> RifleRoot;
@@ -524,7 +526,12 @@ private:
 
     FTimerHandle MuzzleFlashLightTimerHandle;
     TOptional<float> ActiveReloadDuration;
-    TWeakObjectPtr<UAudioComponent> ActiveReloadSound;
+    TWeakObjectPtr<UBHFirstLightSounds> FirstLightSounds;
+    UBHFirstLightSounds* GetFirstLightSounds() const;
+    void PlayReloadStep(int32 Stage);
+    void StopReloadAudio();
+    TArray<FTimerHandle, TInlineAllocator<3>> ReloadStepTimers;
+    TArray<TWeakObjectPtr<UAudioComponent>, TInlineAllocator<3>> ReloadClips;
 
     mutable bool bHasMuzzleEnvironmentCache = false;
     mutable bool bCachedMuzzleEnvironmentEnclosed = false;

@@ -1,5 +1,25 @@
 # Broken Horizon - Architecture
 
+## First Light sound
+
+`UBHFirstLightSounds` in `Source/BrokenHorizon/Private` holds optional
+level references on the tagged `FL_PlayerStart`. It builds transient
+spatial attenuation and per-owner voice limits once during play.
+`ABHRifle` and `ABHEnemySoldier` cache the level component weakly.
+`ABHArmoredThreat` resolves it on a burst. The muzzle report cycles
+through three clips locally. The existing environment check selects
+the reflection. The mounted weapon uses the outdoor reflection.
+A dedicated server skips playback. The audio path cannot trigger
+another damage trace, stimulus or ammunition change.
+
+`ABHRifle` owns the magazine sounds and their timers. Its active reload
+duration drives three stages. Cancellation clears pending timers and
+fades live components. `ABHDoor` emits an unreliable cosmetic event
+for denial, unlocking, ordinary opening and finishing the closing
+swing. The saved door state does not replay a latch. Gameplay still
+depends on the replicated lock and door state. A missing sound set
+keeps the rifle and infantry fallback paths available.
+
 ## Display mode during Play in Editor
 
 `UBHUserSettingsSubsystem::ApplyVideoSettings` runs at Game Instance
@@ -549,10 +569,13 @@ ABHRifle. ABHRifle performs configurable hitscan/ballistic response and
 presentation/audio hooks. Existing tests cover weapon state persistence,
 reload interruption presentation, role profiles, and replication contracts.
 
-The owner predicts the displayed magazine count using `PredictedRounds`
-without writing to `MagazineAmmo`. `OnRep_Ammo` accepts the server count.
-Releasing fire or stopping actions discards any outstanding prediction
-so a rejected last shot cannot leave the owner one round short.
+On the owning client, `UBHWeaponComponent` counts down `LocalBurstAmmo`
+once per predicted presentation. The HUD takes the lower of this value
+and the server's `MagazineAmmo`. A server update that wins the race by a
+round leaves the next local cue intact. Larger corrections skip the
+missed cues. An empty held burst stops its timer while the last updates
+arrive. Releasing the trigger, cancelling or changing roles discards the
+estimate. The server remains the sole writer of confirmed ammunition.
 
 ABHCharacter sends frag press, release or cancellation and smoke requests
 through its owning connection. The server rechecks possession, health,

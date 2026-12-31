@@ -141,6 +141,8 @@ The linked Fab listings showed **Free** and **Generated with AI** set to **No** 
 | 45 | [Industrial Dock Mooring Bollard Metal Painted 03](https://www.fab.com/listings/63db28c7-b761-4e30-896a-3dea76932c46) | Quixel Megascans | UE medium | Two mooring bollards |
 | 46 | [Tactical 4x4 APC Armored Military Vehicle](https://www.fab.com/listings/141f148d-085b-4547-8582-55e76a4800e3) | Jermesa Studio | GLB | Parked vehicle with its original doors and panels |
 | 47 | [Fixed Machine Gun (Turret)](https://www.fab.com/listings/8e27c133-2541-46d0-bca8-90ef4ee4f656) | LionBlacksmith | FBX | Stationary tripod and independently moving head |
+| 48 | [Free Weapon Sound Effects](https://www.fab.com/listings/1697af22-7e2a-410e-b8c0-88239216520d) | SoundLab1 | UE content | Three shots, two tails and three reload stages |
+| 49 | [Latches: Mechanical Locking / Unlocking_SFX_Pack1](https://www.fab.com/listings/2a90a855-ec57-4475-bcb4-fe5a8af60813) | ShashiRaj Productions | UE content | One empty click and four Security latch cues |
 
 ## Set up a fresh checkout
 
@@ -178,9 +180,10 @@ print(dress.inspect(info["backup"]))
 7. Add entries 31 and 32 at medium quality to the default `/Game/Fab/Megascans` folder. Run `import first_light_drops as drops`, then `print(drops.prepare_materials())`. This enables Nanite use on just the two local material instances where needed. Run `gear = drops.preview()` on the clean dressed map, then `print(gear)`. It creates a verified backup. Only the two blank equipment fields on FL_PlayerStart should change. Run `print(drops.save_preview(gear["folder"]))`. Reopen the saved map and run `print(drops.inspect())`. An already fitted map needs only `inspect()`. [Supply check](../../Content/Python/first_light_drops.py).
 8. Import 40–45 as Unreal medium Megascans. With the saved Comms pass and the two supply references present, run the [landing steps](#fit-the-riverbank) once.
 9. Import 46 and 47, then [fit the patrol](#fit-the-patrol) to the existing marker.
-10. Select **Play > Multiplayer Options > Number of Players = 2**, **Play As Listen Server**, then **New Editor Window (PIE)**. Repeat with **Play As Client** and two clients on the editor server. Use isolated test saves. Restore the previous settings afterward. Follow the [two-player route](../Broken_Horizon_Alpha_GDD_v3.md) and the [input checks](../EDITOR_HANDOFF.md). No Blueprint compile or Save All is needed.
+10. Add 48 and 49, then [fit the sound cues](#fit-the-sound-cues) on the same local level.
+11. Select **Play > Multiplayer Options > Number of Players = 2**, **Play As Listen Server**, then **New Editor Window (PIE)**. Repeat with **Play As Client** and two clients on the editor server. Use isolated test saves. Restore the previous settings afterward. Follow the [two-player route](../Broken_Horizon_Alpha_GDD_v3.md) and the [input checks](../EDITOR_HANDOFF.md). No Blueprint compile or Save All is needed.
 
-Keep all 47 imports, the helmet paths specified in `.gitignore`, `Content/Fab/`, `Content/Modern_Insurgent_7/`, `Content/PN_interactiveSpruceForest/`, `Content/BrokenHorizon/Environment/FirstLightFab/`, source downloads, backups and the dressed `Content/BrokenHorizon/Maps/L_FirstLight_Graybox.umap` local. The map is tracked. Inspect every staged path. This machine was upgraded in stages. The full sequence on a second fresh checkout remains untested.
+Keep all 49 imports, the helmet paths specified in `.gitignore`, `Content/Fab/`, `Content/FreeWeaponSFX/`, `Content/Latches_Mechanical_Locking_Unlocking_SFX_Pack1/`, `Content/Modern_Insurgent_7/`, `Content/PN_interactiveSpruceForest/`, `Content/BrokenHorizon/Environment/FirstLightFab/`, source downloads, backups and the dressed `Content/BrokenHorizon/Maps/L_FirstLight_Graybox.umap` local. The map is tracked. Inspect every staged path. This machine was upgraded in stages. The full sequence on a second fresh checkout remains untested.
 
 ## Solid cover
 
@@ -306,6 +309,51 @@ fitted level only run the inspection. [Verify the gun and collision](../EDITOR_H
 This machine's source review and package counts are in
 `Saved/AlphaPlan-20261231/Fab47.json`. The prior map and comparison
 record are in `Saved/FirstLightFab/20261231T174134011850Z`.
+
+## Fit the sound cues
+
+The first 47 listings supply visual assets. Entries 48 and 49 are
+artist-made audio packs. Both offered the Standard license at $0 on
+the Personal and Professional tiers and declared no generative AI.
+The weapon publisher describes original sound design. The patrol
+uses the rifle report at 0.80 pitch until a distinct approved recording
+is available. This is a temporary distinction between the two weapons.
+
+Use **Fab > My Library > Add to Project** for each sound pack. The
+local UE 5.9 editor read both UE 5.7 packs. The imports added 94 and
+1,662 packages respectively. Leave the publisher folders in place.
+The [binding script](../../Content/Python/first_light_sounds.py) checks
+the 13 stereo clips, rates and loop flags. The rifle WAVs are 44.1 kHz.
+The mechanical clips are the 48 kHz versions.
+
+On a newly fitted copy only, open the saved patrol level. In **Output
+Log > Python**, run the following with the original 125-actor backup.
+Record the folder returned by the preview.
+
+```python
+import first_light_sounds as sounds
+binding = sounds.preview(r"FULL_ORIGINAL_BACKUP_DIRECTORY")
+print(binding)
+```
+
+In **World Outliner > FL_PlayerStart > BHFirstLightSounds > Details >
+First Light > Sound**, check the three shots in order, indoor and
+outdoor tails 01 and 02, and magazine out, draw and insert. The empty
+click is 2. Denied, release, open and close use 99, 43, 8 and 241.
+Run the [two-player sound check](../EDITOR_HANDOFF.md#listen-to-first-light)
+and stop Play. Save the preview with
+`print(sounds.save_preview(binding["folder"]))` only if this is the sole
+dirty level. Reopen it. On any already fitted copy, use only
+`print(sounds.inspect(r"FULL_ORIGINAL_BACKUP_DIRECTORY"))` to verify
+the setup. No import, Blueprint compilation or second component is needed.
+
+The local copy backed up the patrol map under
+`Saved/FirstLightFab/20261231T184926739816Z/`. Saving only First Light
+produced SHA-256
+`8b40a665f89d46badddcfae3bea0d9d1b81cf4733e19b2673a1cd643ddb0ccfc`.
+The editor reopened 756 actors. The 13 clips are level references. The
+game module has no hard reference to either pack. Keep all isolated
+exports and in-game recordings under `Saved` out of the repository.
 
 ## Evidence and remaining limits
 

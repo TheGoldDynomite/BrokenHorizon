@@ -3,6 +3,7 @@
 #include "BHCharacter.h"
 #include "BHFieldTransport.h"
 #include "BHFirstLightPatrol.h"
+#include "BHFirstLightSounds.h"
 #include "BHPlayerResolver.h"
 #include "BHTacticalSupportZone.h"
 #include "Components/PointLightComponent.h"
@@ -270,7 +271,10 @@ void ABHArmoredThreat::MulticastPatrolShot_Implementation(FRotator Direction)
         ShotLight->SetAttenuationRadius(360.f);
         ShotLight->RegisterComponent();
     }
-    ShotLight->SetWorldLocation(BHFirstLight::Patrol::Muzzle(Direction));
+    const FVector Origin = BHFirstLight::Patrol::Muzzle(Direction);
+    UBHFirstLightSounds::Fire(UBHFirstLightSounds::Find(*this), *this, Origin,
+        false, nullptr, nullptr, true);
+    ShotLight->SetWorldLocation(Origin);
     ShotLight->SetVisibility(true);
     GetWorldTimerManager().SetTimer(FlashTimer, this, &ABHArmoredThreat::FinishFlash, 0.085f, false);
 }
