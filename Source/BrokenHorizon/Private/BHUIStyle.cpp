@@ -324,6 +324,18 @@ void StyleProgressBar(
 }
 }
 
+float BHUIStyle::GetHUDScale(UUserWidget& Widget)
+{
+    UGameInstance* GameInstance = Widget.GetGameInstance();
+    const UBHUserSettingsSubsystem* Settings = IsValid(GameInstance)
+        ? GameInstance->GetSubsystem<UBHUserSettingsSubsystem>() : nullptr;
+    float Scale = IsValid(Settings) ? Settings->GetHUDScale() : 1.0f;
+#if !UE_BUILD_SHIPPING
+    FParse::Value(FCommandLine::Get(), TEXT("BHTestHUDScale="), Scale);
+#endif
+    return FMath::Clamp(Scale, 0.75f, 1.5f);
+}
+
 void BHUIStyle::Apply(
     UUserWidget& Widget,
     EBHUIStyleContext Context
@@ -342,7 +354,7 @@ void BHUIStyle::Apply(
     }
     StyledWidgets.Add(&Widget, Context);
 
-    float HUDScale = 1.0f;
+    const float HUDScale = GetHUDScale(Widget);
     EBHColorVisionMode ColorVisionMode = EBHColorVisionMode::Standard;
     bool bHighContrast = false;
     bool bReducedMotion = false;
@@ -352,7 +364,6 @@ void BHUIStyle::Apply(
         if (const UBHUserSettingsSubsystem* Settings =
             GameInstance->GetSubsystem<UBHUserSettingsSubsystem>())
         {
-            HUDScale = Settings->GetHUDScale();
             ColorVisionMode = Settings->GetColorVisionMode();
             bHighContrast = Settings->IsHighContrastHUDEnabled();
             bReducedMotion = Settings->IsReducedMotionEnabled();
@@ -361,14 +372,6 @@ void BHUIStyle::Apply(
     }
 
 #if !UE_BUILD_SHIPPING
-    float TestHUDScale = HUDScale;
-    if (FParse::Value(
-            FCommandLine::Get(),
-            TEXT("BHTestHUDScale="),
-            TestHUDScale))
-    {
-        HUDScale = FMath::Clamp(TestHUDScale, 0.75f, 1.5f);
-    }
     float TestSafeAreaScale = SafeAreaScale;
     if (FParse::Value(
             FCommandLine::Get(),

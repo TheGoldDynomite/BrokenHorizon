@@ -175,6 +175,9 @@ public:
     UFUNCTION(BlueprintPure, Category = "Weapon")
     bool IsFiring() const;
 
+    // Includes locally predicted shots so the HUD can react before server confirmation.
+    bool HasFiredWithin(float Seconds) const;
+
     UFUNCTION(BlueprintPure, Category = "Weapon")
     bool IsReloading() const;
 

@@ -22,6 +22,10 @@
   network roles, recovery amounts, shared results and return to shelter.
   `Saved/Logs/Codex/Coop_*.json` records process arguments and profile
   paths for the screenshots.
+  Use `-MaxPlayerAHUDScale` to test player A at the maximum in-game
+  HUD scale instead of the default. It passes `-BHTestHUDScale=1.5`
+  only to A. Player B keeps the separate 150% application scale.
+  This works on a fresh run or restart without writing user settings.
 - Add `-Casualty` to start the First Light medical check. For example,
   run `Tools/TestFirstLightCoop.ps1 -Topology Listen -Casualty` and
   repeat with `-Topology Dedicated`. The server applies two controlled

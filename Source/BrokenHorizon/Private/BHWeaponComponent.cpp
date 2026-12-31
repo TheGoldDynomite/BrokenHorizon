@@ -745,6 +745,15 @@ bool UBHWeaponComponent::IsFiring() const
     return WeaponState == EBHWeaponState::Firing;
 }
 
+bool UBHWeaponComponent::HasFiredWithin(float Seconds) const
+{
+    const UWorld* World = GetWorld();
+    if (!IsValid(World) || Seconds <= 0.0f) { return false; }
+
+    const float Elapsed = World->GetTimeSeconds() - LastShotTime;
+    return Elapsed >= 0.0f && Elapsed < Seconds;
+}
+
 bool UBHWeaponComponent::IsReloading() const
 {
     return WeaponState == EBHWeaponState::Reloading;

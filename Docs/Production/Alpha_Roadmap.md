@@ -3,7 +3,9 @@
 Updated 2026-12-30. **Pre-alpha.** The target is **G5 Alpha**, a complete
 playable limited-region resistance campaign (M6). A0 scope agreement
 and A1 First Light acceptance remain open. Q2 health and stamina passed
-at 150% HUD scale. Two players completed scripted First Light in the
+at 150% HUD scale. The report also passed with the in-game slider at
+150% and separately with application scale at 150%.
+Two players completed scripted First Light in the
 Editor and in Win64 Development. Both packaged players ran on a
 player host and again on a separate Editor server. Both hosting modes
 passed the extended Editor check with field aid, a replacement at the

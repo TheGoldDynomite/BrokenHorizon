@@ -3,6 +3,7 @@ param(
     [string]$ProjectRoot,
     [string]$EngineRoot,
     [string]$PackageRoot,
+    [switch]$MaxPlayerAHUDScale,
     [Parameter(ParameterSetName='Play')]
     [ValidateSet('Dedicated','Listen')][string]$Topology = 'Dedicated',
     [Parameter(ParameterSetName='Play')][switch]$Casualty,
@@ -66,6 +67,7 @@ $processes = @{}
 $serverRole = if ($Topology -eq 'Listen') { 'A' } else { 'Host' }
 $summary = [ordered]@{
     run=$run; topology=$Topology; serverRole=$serverRole
+    maxPlayerAHUDScale=[bool]$MaxPlayerAHUDScale
     scenario=$(if ($resume) { 'Recovery' } elseif ($Casualty) { 'RescueRoute' } else { 'Route' })
     runtime=$(if (!$game) { 'Editor' } elseif ($Topology -eq 'Listen') { 'Packaged' } else { 'EditorServerPackagedClients' })
     result='Failed'; roles=$roles; failure=''; cleanupErrors=@()
@@ -117,6 +119,7 @@ function Start-BHCoopRole {
         if ($Role -eq $serverRole) { $arguments += @('-BHFirstLightListen', "-port=$port") }
         $overrides = '-ini:Engine:[SystemSettings]:r.Nanite.Streaming.StreamingPoolSize=128,[SystemSettings]:r.RayTracing=0'
         if ($Role -eq 'B') { $overrides += ',[/Script/Engine.UserInterfaceSettings]:ApplicationScale=1.5' }
+        if ($Role -eq 'A' -and $MaxPlayerAHUDScale) { $arguments += '-BHTestHUDScale=1.5' }
         $probe = if ($resume) { 'BH.TestFirstLightRecovery' }
                  elseif ($Casualty) { 'BH.TestFirstLightCasualty' }
                  else { 'BH.TestFirstLightCoop' }
@@ -275,6 +278,9 @@ function Test-BHCoopRoute {
         }
         if ($client -notmatch "role=$role phase=prompt_layout [^\r\n]*below=1") {
             throw "Prompt overlapped the aiming point on $role"
+        }
+        if ($client -notmatch "role=$role phase=combat_prompt visible=[01] close_door=0 transport=0 checkpoint=0\b") {
+            throw "A routine interaction hint was not cleared during live fire on $role"
         }
         if ($role -eq 'B' -and ($client -notmatch 'role=B phase=scroll [^\r\n]*exercised=1' -or
             !(Get-Item -LiteralPath (Join-Path $roles[$role].profile 'DebriefEnd.png')).Length)) {

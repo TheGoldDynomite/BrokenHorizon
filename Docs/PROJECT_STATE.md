@@ -3,6 +3,35 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## First Light combat and command on 2026-12-30
+
+Two players finished the opening operation on a player host in
+`Coop_29b1a70095aa4308aa2de0c57723def3`. In the first dedicated
+run with in-game HUD scale at 150%, `Coop_a44a75ac8c51487097e11d35edbf349b`,
+the report overran the screen and hid the Continue hint. The panel
+now stays within the safe area while the text scales inside it.
+
+The dedicated repeat `Coop_07aaf7c8cba841869c9d396eea4bee37`
+passed. A used the in-game HUD scale at 150%. B used 150% application
+scale. Both crossed Security, fired with no close-door, checkpoint
+or transport hints on the sampled shot, and reached the same
+`BC167EE2` report. All text fitted on A's screen. B scrolled to
+the last line and back. Both kept the Continue hint in view and
+reached Defend Korona Crossroads with distinct kits. A had 46 HP
+and 30/72 rounds. B had 52.9 HP and 30/79 rounds.
+
+Strategic Command now separates the gear warning from the counts.
+The warning still requires a second confirmation for a material risk.
+The two checks above used isolated, offscreen sessions on one machine.
+They do not establish physical control, audio or lighting acceptance.
+
+`Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed
+on the UE 5.9 override. `AutomationReport-20261230-170515` had 170
+clean and nine warning successes with zero failures or skips.
+The command map, UI and presentation Python checks passed in
+`Saved/AttackPlayerQA/FirstLightCombatHUD_*`. The next milestone is
+a player-hosted squad moving into the captured compound's defense.
+
 ## First Light teammate rescue on 2026-12-30
 
 The first co-op rescue found a downed player at 1 HP with no

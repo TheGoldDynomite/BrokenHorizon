@@ -1,6 +1,7 @@
 """Validate Broken Horizon Strategic War Map v1."""
 
 import os
+import re
 
 import unreal
 
@@ -47,6 +48,49 @@ def _validate_reflection():
 
     _log("PASS native war-map widget and character class are reflected.")
     _log("PASS character defaults to the native war-map implementation.")
+
+
+def _validate_readiness(widget):
+    # Look at the live preview, not the historical format examples in comments.
+    preview = widget.partition("FBHDeploymentLoadoutPreview BuildDeploymentLoadoutPreview(")[2]
+    preview = " ".join(preview.partition("\n}")[0].split())
+    for expression in (
+        "Preview.bMaterialRisk = bAmmoRisk || bMedicalRisk || bConditionRisk || bArmorRisk;",
+        'Preview.StatusText = RiskLabels.IsEmpty() ? NSLOCTEXT("BrokenHorizon", '
+        '"WarMapLoadoutReady", "READY").ToString() : Preview.RiskSummary;',
+        '"LOADOUT // AMMO {0}/{1} // DRESS {2} // MED {3} // ARMOR {4}% // FRAGS {5}"',
+        "FText::AsNumber(TotalAmmo), FText::AsNumber(RecommendedAmmo), "
+        "FText::AsNumber(DressingCount), FText::AsNumber(MedkitCount), "
+        "FText::AsNumber(FMath::RoundToInt(ArmorPercentage * 100.0f)), "
+        "FText::AsNumber(GrenadeCount)).ToString();",
+    ):
+        if expression not in preview:
+            raise RuntimeError("Loadout preview is missing: " + expression)
+
+    rows = re.findall(
+        r"Row\(Right,\s*(\d+),\s*Deployment(Loadout|LoadoutStatus|FieldSquad)Text,",
+        widget,
+    )
+    if [label for _, label in rows] != ["Loadout", "LoadoutStatus", "FieldSquad"] or not (
+        int(rows[0][0]) < int(rows[1][0]) < int(rows[2][0])
+    ):
+        raise RuntimeError("Equipment, risk and squad need separate ordered readiness rows.")
+
+    deploy = widget.partition("bool UBHWarMapWidget::TryDeploySelectedOperation()")[2]
+    deploy = " ".join(deploy.partition("\n}")[0].split())
+    for step in (
+        "BuildDeploymentLoadoutPreview(this, OperationType);",
+        "if (LoadoutPreview.bMaterialRisk && !IsDeploymentRiskConfirmationActive())",
+        "DeploymentRiskConfirmationExpiresAt = World->GetTimeSeconds() + 4.0f;",
+        "SetStrategicActionFeedback(",
+        "*LoadoutPreview.RiskSummary, *LoadoutPreview.RecoveryGuidance",
+        "return false; }",
+        "DeploymentRiskConfirmationExpiresAt = -1.0f;",
+        "OnDeployRequested.Broadcast(TargetSectorID, OperationType);",
+    ):
+        _, found, deploy = deploy.partition(step)
+        if not found:
+            raise RuntimeError("Missing or out-of-order deployment confirmation: " + step)
 
 
 def _validate_source_contract():
@@ -198,8 +242,14 @@ def _validate_source_contract():
             "GetFieldDressingCount()",
             "GetMedkitCount()",
             "GetBodyArmorDurabilityPercentage()",
-            '"LOADOUT // AMMO %d/%d // DRESS %d // MED %d "',
-            '"// ARMOR %.0f%% // FRAG %d // %s"',
+            "Player->GetFragGrenadeCount()",
+            "DeploymentLoadoutText = LoadoutPreview.Text;",
+            "DeploymentLoadoutStatusText = LoadoutPreview.StatusText;",
+            "BuildDeploymentFieldSquadPreview(this);",
+            "DeploymentFieldSquadText = FieldSquadPreview.Text;",
+            "UBHCombatStatusWidget::BuildFieldSquadDebriefStatusLabel(",
+            "Player->GetOperationSupportRoster()",
+            '"STAGED SUPPORT {0} // {1} ROUNDS REMAINING"',
             "IsDeploymentRiskConfirmationActive()",
             '"READINESS WARNING // %s // %s "',
             "FOLLOW GREEN RESUPPLY MARKER",
@@ -293,6 +343,7 @@ def _validate_source_contract():
     )
 
     widget = _read("Source/BrokenHorizon/Private/BHWarMapWidget.cpp")
+    _validate_readiness(widget)
     for layout in ("WarMapCampaignHeaderWide", "WarMapCampaignHeaderCompact"):
         header = widget.partition('"' + layout + '"')[2].partition(").ToString()")[0]
         if "FText::FromString(StrategicPulseText)" not in header:
@@ -322,8 +373,7 @@ def _validate_source_contract():
     _log("PASS blocked deployment input explains the exact constraint.")
     _log("PASS deployment previews expected hostile and support forces.")
     _log(
-        "PASS deployment reports ammunition, medical, armor, and "
-        "grenade readiness."
+        "PASS deployment shows equipment, readiness risks and squad status on separate rows."
     )
     _log(
         "PASS materially underprepared deployments require "

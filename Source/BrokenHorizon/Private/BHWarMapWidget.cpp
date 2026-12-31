@@ -44,8 +44,6 @@ namespace BHStrategicCommandSourceContract
 // "%s // HOSTILES %dx%d // SUPPORT %d // GARRISON %d"
 // "%s // HOSTILES %d + %dx%d // SUPPORT %d // GARRISON %d"
 // "OCC %d/%d // REAR GAR %d%s" " // OCCUPATION SHORTFALL" " // REAR EXPOSED"
-// "LOADOUT // AMMO %d/%d // DRESS %d // MED %d "
-// "// ARMOR %.0f%% // FRAG %d // %s"
 // "FIELD PLAN // %.1f KM // WINDOW %.1f MIN "
 // "// ETA %.1f MIN // RANGE %.0f KM // %s"
 // WarSubsystem->MobilizeSectorMilitia(SectorID)
@@ -1055,6 +1053,7 @@ FBHDeploymentTravelPreview BuildDeploymentTravelPreview(
 struct FBHDeploymentLoadoutPreview
 {
     FString Text;
+    FString StatusText;
     FLinearColor Color = FLinearColor(
         0.56f,
         0.64f,
@@ -1176,16 +1175,16 @@ FBHDeploymentLoadoutPreview BuildDeploymentLoadoutPreview(
         RiskLabels,
         TEXT(" + ")
     );
-    const FString StatusLabel = RiskLabels.IsEmpty()
+    Preview.StatusText = RiskLabels.IsEmpty()
         ? NSLOCTEXT("BrokenHorizon", "WarMapLoadoutReady", "READY").ToString()
         : Preview.RiskSummary;
     Preview.Text = FText::Format(
-        NSLOCTEXT("BrokenHorizon", "WarMapLoadoutSummary",
-            "LOADOUT // AMMO {0}/{1} // DRESS {2} // MED {3} // ARMOR {4}% // FRAGS {5} // {6}"),
+        NSLOCTEXT("BrokenHorizon", "WarMapLoadoutEquipment",
+            "LOADOUT // AMMO {0}/{1} // DRESS {2} // MED {3} // ARMOR {4}% // FRAGS {5}"),
         FText::AsNumber(TotalAmmo), FText::AsNumber(RecommendedAmmo),
         FText::AsNumber(DressingCount), FText::AsNumber(MedkitCount),
         FText::AsNumber(FMath::RoundToInt(ArmorPercentage * 100.0f)),
-        FText::AsNumber(GrenadeCount), FText::FromString(StatusLabel)).ToString();
+        FText::AsNumber(GrenadeCount)).ToString();
     Preview.Color = Preview.bMaterialRisk
         ? FLinearColor(0.94f, 0.30f, 0.18f, 1.0f)
         : bGrenadeGap
@@ -3242,6 +3241,7 @@ int32 UBHWarMapWidget::NativePaint(
     FString DeploymentReadinessText;
     FString DeploymentTravelText;
     FString DeploymentLoadoutText;
+    FString DeploymentLoadoutStatusText;
     FString DeploymentFieldSquadText;
     FLinearColor DeploymentReadinessColor = Muted;
     FLinearColor DeploymentTravelColor = Muted;
@@ -3302,6 +3302,7 @@ int32 UBHWarMapWidget::NativePaint(
                     SelectedOperationType
             );
             DeploymentLoadoutText = LoadoutPreview.Text;
+            DeploymentLoadoutStatusText = LoadoutPreview.StatusText;
             DeploymentLoadoutColor = LoadoutPreview.Color;
             const FBHDeploymentFieldSquadPreview FieldSquadPreview =
                 BuildDeploymentFieldSquadPreview(this);
@@ -3581,7 +3582,8 @@ int32 UBHWarMapWidget::NativePaint(
                 HeaderFont, White, ColumnWidth);
             Row(Right, 54, DeploymentReadinessText, SmallFont, DeploymentReadinessColor, ColumnWidth);
             Row(Right, 86, DeploymentLoadoutText, SmallFont, DeploymentLoadoutColor, ColumnWidth);
-            Row(Right, 114, DeploymentFieldSquadText, SmallFont, DeploymentFieldSquadColor, ColumnWidth);
+            Row(Right, 114, DeploymentLoadoutStatusText, SmallFont, DeploymentLoadoutColor, ColumnWidth);
+            Row(Right, 142, DeploymentFieldSquadText, SmallFont, DeploymentFieldSquadColor, ColumnWidth);
         }
         Row(Left, 190, FooterText, SmallFont, Gold, FullWidth);
         Row(Left, 218, DeploymentActions, SmallFont, White, FullWidth);

@@ -32,7 +32,14 @@ void UBHMissionCompleteWidget::NativeOnInitialized()
     DebriefScrollBox = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("NativeDebriefScroll"));
     ContinuePrompt = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("NativeDebriefContinue"));
     WidgetTree->RootWidget = Root;
-    Root->AddChildToCanvas(DebriefBackdrop);
+    // Stretch before applying the HUD style so only the text grows.
+    // The scroll viewport and Continue row must stay inside the safe area.
+    if (UCanvasPanelSlot* CanvasSlot = Root->AddChildToCanvas(DebriefBackdrop))
+    {
+        CanvasSlot->SetAnchors(FAnchors(0.06f, 0.07f, 0.94f, 0.93f));
+        CanvasSlot->SetOffsets(FMargin(0.0f));
+        CanvasSlot->SetAutoSize(false);
+    }
     DebriefBackdrop->SetContent(Layout);
     UVerticalBoxSlot* BodySlot = Layout->AddChildToVerticalBox(DebriefScrollBox);
     BodySlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
@@ -50,12 +57,7 @@ void UBHMissionCompleteWidget::ApplyDebriefLayout(const FVector2D& ViewSize)
     if (!IsValid(MissionCompleteText) || !IsValid(DebriefBackdrop) ||
         !IsValid(DebriefScrollBox) || !IsValid(ContinuePrompt)) { return; }
     LastLayoutSize = ViewSize;
-    if (UCanvasPanelSlot* CanvasSlot = Cast<UCanvasPanelSlot>(DebriefBackdrop->Slot))
-    {
-        CanvasSlot->SetAnchors(FAnchors(0.06f, 0.07f, 0.94f, 0.93f));
-        CanvasSlot->SetOffsets(FMargin(0.0f));
-        CanvasSlot->SetAutoSize(false);
-    }
+    const float HUDScale = BHUIStyle::GetHUDScale(*this);
     DebriefBackdrop->SetBrushColor(FLinearColor(0.015f, 0.02f, 0.025f, 0.97f));
     DebriefBackdrop->SetPadding(FMargin(24.0f));
     DebriefBackdrop->SetHorizontalAlignment(HAlign_Fill);
@@ -67,11 +69,11 @@ void UBHMissionCompleteWidget::ApplyDebriefLayout(const FVector2D& ViewSize)
     MissionCompleteText->SetJustification(ETextJustify::Left);
     MissionCompleteText->SetLineHeightPercentage(1.0f);
     FSlateFontInfo BodyFont = MissionCompleteText->GetFont();
-    BodyFont.Size = 24;
+    BodyFont.Size = FMath::RoundToInt(24.f * HUDScale);
     MissionCompleteText->SetFont(BodyFont);
     MissionCompleteText->SetColorAndOpacity(FSlateColor(FLinearColor(0.92f, 0.95f, 0.88f, 1.0f)));
     FSlateFontInfo FooterFont = ContinuePrompt->GetFont();
-    FooterFont.Size = 20;
+    FooterFont.Size = FMath::RoundToInt(20.f * HUDScale);
     ContinuePrompt->SetFont(FooterFont);
     ContinuePrompt->SetJustification(ETextJustify::Center);
     ContinuePrompt->SetAutoWrapText(true);

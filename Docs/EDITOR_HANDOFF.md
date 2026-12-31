@@ -109,13 +109,21 @@ cannot prove player traversal or feel.
    other player uses **F** at **02 / Security**. Both pass the open leaf,
    fire with **left mouse**, check the hit indicators and reload with **R**.
    Use **H** for bleeding and **J** for a medkit when needed.
+   At 1280 by 720 repeat with **Settings > HUD Scale** at its 150%
+   maximum. Apply the change, then check that **UNLOCKED** clears the
+   objective list and health bars. While firing through the door, check
+   that no checkpoint, close-door or boarding hint covers the bleeding
+   warning. Stop firing and face
+   the open door. Its close hint should return after 0.4 seconds.
+   Verify that **F** still works. Reopen the door before regrouping.
 7. After the three guards fall, turn back toward Security. Take either
    outer lane alongside the compound and round the far end. Watch for
    the armored vehicle. Regroup at **04 / Rally** and enter the marked
    zone. Verify that both views have a readable **04 / Rally** sign.
    The vehicle label should clear the upper-left objective list. Compare
    both reports before either player continues.
-8. On an overflowing report, use the wheel, **Page Down**, **Page Up**,
+8. Verify the report and Continue hint fit on screen at 150% HUD scale.
+   On an overflowing report, use the wheel, **Page Down**, **Page Up**,
    **End** and **Home**. Check the final line and the fixed Continue hint.
    Have one player press **Enter** and the other **M**. Check both are
    at the shelter, the next priority is **Defend Korona Crossroads**, and
@@ -142,7 +150,14 @@ cannot prove player traversal or feel.
     and confirm the rescue did not award an extra result. With no
     operation committed, stay in Command beyond the old two-minute
     interval. Look for **UPDATE ON HOLD**. Both players should still
-    see the same turn and sector ownership. Stop PIE.
+    see the same turn and sector ownership.
+12. With a wounded player below 60% health and out of medkits, open
+    the deployment panel for **Defend Korona Crossroads**. Check the
+    equipment counts, **WOUNDED + MEDICAL GAP** and the squad summary
+    on three separate lines. One press of **Enter** should warn the
+    player. Let the four-second warning expire without confirming.
+    Restore the previous HUD scale, apply it and stop PIE.
+    No Blueprint or map changes are required.
 
 **PIE verification:** The four objective IDs advance exactly once in order;
 the locked door does not open without the required credential; the correct

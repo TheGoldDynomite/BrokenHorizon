@@ -153,11 +153,10 @@ void ABHDoor::Interact_Implementation(AActor* InteractingActor)
         );
 
         Character->ShowPriorityStatusNotification(
-            NSLOCTEXT(
-                "BrokenHorizon",
-                "DoorAccessGrantedNotification",
-                "ACCESS GRANTED // SECURITY DOOR UNLOCKED"
-            ),
+            PersistenceID == TEXT("FirstLightSecurityDoor")
+                ? NSLOCTEXT("BrokenHorizon", "FirstLightDoorUnlocked", "UNLOCKED")
+                : NSLOCTEXT("BrokenHorizon", "DoorAccessGrantedNotification",
+                    "ACCESS GRANTED // SECURITY DOOR UNLOCKED"),
             EBHNotificationPriority::High
         );
 

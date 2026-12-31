@@ -7,6 +7,8 @@ Run `Tools/TestFirstLightCoop.ps1 -EngineRoot <engine>` and repeat with
 server. In the second, A must be the local authority with B as the only
 remote. Both runs require loopback. Each uses two offscreen Editor
 game views at 1280 × 720. B uses 150% application scale.
+Repeat with `-MaxPlayerAHUDScale` to check the separate 150%
+in-game HUD setting on A. B keeps the same application scale.
 The probe in `BHFirstLightCoopSmokeTest.cpp` sends simulated inputs to
 the game and the focused report. It does not award objectives, change
 health or complete the route on the server. Retain both profiles in
@@ -26,6 +28,12 @@ health or complete the route on the server. Retain both profiles in
   Enter and B uses M. Compare both players' health, equipment and the
   new defense priority after five seconds in command. Check retained
   images for clipping or unreadable prompts.
+- In `Combat.png`, check that the Security notice, when shown, clears
+  objectives and vitals. Both views must keep injury text readable.
+  Require `phase=combat_prompt` with zeroes for open-door, transport
+  and checkpoint hints. In `Command.png`, inspect the equipment counts, complete
+  warning list or READY, then the next squad on a third line.
+  Recheck the ready and wounded cases at 1280 by 720.
 - At `Start.png` and `Extraction.png` check both players have one
   visible local corridor with sky, post-processing and the Security
   and Rally signs. Repeat at `Field.png` after each host restart.

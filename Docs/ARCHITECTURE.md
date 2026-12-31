@@ -100,12 +100,23 @@ TargetActor->Implements<UBHInteractable>() before Execute_Interact.
 
 `AttachInteractionPrompt` handles both initial widget setup and
 creation after possession. First Light places the prompt below the
-aiming point on solo and network players. Other maps keep the original anchor.
+aiming point at 60% of viewport height on solo and network players.
+Other maps keep the original anchor. In First Light,
+`ABHCharacter::UpdateInteractionPrompt` hides open-door, checkpoint and
+transport hints for 0.4 seconds after a shot. `UBHWeaponComponent::HasFiredWithin`
+uses the last live or locally predicted shot. This leaves aid, locked
+doors, breach warnings, input handling and server target checks intact.
 `UBHInteractionPromptWidget` owns visibility. The interaction trace
 continues to resolve the current text, including input bindings.
 The widget skips an unchanged visible line and a second clear of
 an already collapsed prompt. A different action or forced hide
 causes an update on the next prompt.
+
+`UBHMissionCompleteWidget` anchors its debrief panel before applying
+the HUD style. `BHUIStyle::GetHUDScale` scales the body and footer fonts
+inside the safe area. The footer stays outside the scroll box.
+`UBHWarMapWidget` puts the equipment counts, loadout risks and squad
+on separate rows. The same risks inform deployment confirmation.
 
 In network play, `ABHCharacter::ResolveInteractionTarget` checks nearby
 incapacitated team members in the game state's player list. The camera

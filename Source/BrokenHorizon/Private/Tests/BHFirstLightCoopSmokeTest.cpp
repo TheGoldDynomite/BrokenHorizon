@@ -2,8 +2,10 @@
 
 #include "BHAmmoHUDWidget.h"
 #include "BHCharacter.h"
+#include "BHCheckpoint.h"
 #include "BHDoor.h"
 #include "BHEnemySoldier.h"
+#include "BHFieldTransport.h"
 #include "BHFirstLightShelter.h"
 #include "BHHealthComponent.h"
 #include "BHHitMarkerWidget.h"
@@ -99,7 +101,7 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
     int32 Earned = 0;
     FName ResultID;
     int32 LayoutCount = 0;
-    uint64 ObjectiveFrame = 0;
+    uint64 ObjectiveFrame = 0, FirstShotFrame = 0;
     double ObjectiveSince = 0, ScrollSince = 0;
     enum class EScroll { Initial, PageDown, PageUp, End, Captured, Home };
     EScroll ScrollStep = EScroll::Initial;
@@ -151,6 +153,7 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
             !FGuid::ParseExact(Suffix.Mid(Prefix.Len(), 32), EGuidFormats::Digits, ID) || !ID.IsValid()) { return false; }
         const bool bListenRequested = FParse::Param(Args, TEXT("BHFirstLightListen"));
         bool bListenMap = false, bLocalBind = false, bHostMap = false, bAidCommand = false;
+        bool bMaxHudScale = false;
         FString Token, ClientProfiles;
         while (FParse::Token(Args, Token, false))
         {
@@ -173,6 +176,12 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
             {
                 if (bLocalBind || Token != TEXT("-multihome=127.0.0.1")) { return false; }
                 bLocalBind = true;
+            }
+            if (Token.Equals(TEXT("-BHTestHUDScale=1.5"), ESearchCase::CaseSensitive))
+            {
+                if (!Role.Equals(TEXT("A"), ESearchCase::CaseSensitive) || bServer || bMaxHudScale) { return false; }
+                bMaxHudScale = true;
+                continue;
             }
             if ((Token.StartsWith(TEXT("-BHTest")) || Token.StartsWith(TEXT("/BHTest")) || Token.StartsWith(TEXT("BHTest"))) &&
                 Token != TEXT("-BHTestSaveSlotSuffix=") + Suffix) { return false; }
@@ -588,6 +597,31 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
         return Best;
     }
 
+    bool CombatPromptClear() const
+    {
+        if (!World.IsValid() || !PC.IsValid()) { return false; }
+        const auto* Hud = Widget<UBHInteractionPromptWidget>();
+        if (!Gate.IsValid() || !Hud || !Hud->GetWidgetFromName(TEXT("NativeInteractionPromptText"))) { return false; }
+        const FString Text = Label(Hud, TEXT("NativeInteractionPromptText"));
+        // Compare the actual rendered, remapped actions. Aid and other legitimate interactions stay available.
+        const bool bCloseDoor = !Text.IsEmpty() && Gate->IsOpen() && Prompt(Gate.Get());
+        bool bTransport = false, bCheckpoint = false;
+        if (!Text.IsEmpty())
+        {
+            for (TActorIterator<ABHFieldTransport> It(World.Get()); It; ++It)
+            {
+                if (Prompt(*It)) { bTransport = true; break; }
+            }
+            for (TActorIterator<ABHCheckpoint> It(World.Get()); It; ++It)
+            {
+                if (Prompt(*It)) { bCheckpoint = true; break; }
+            }
+        }
+        UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=combat_prompt visible=%d close_door=%d transport=%d checkpoint=%d text=%s"),
+            *Role, !Text.IsEmpty(), bCloseDoor, bTransport, bCheckpoint, *Text);
+        return !bCloseDoor && !bTransport && !bCheckpoint;
+    }
+
     bool Fight(double Now, const UBHWeaponComponent& Weapon)
     {
         const int32 Magazine = Weapon.GetMagazineAmmo();
@@ -596,7 +630,16 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
             bSpent = true;
             UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=fire before=%d after=%d hits=%d"),
                 *Role, InitialAmmo, Magazine, Hits);
-            Go(EStep::Fight, TEXT("Combat.png"));
+            FirstShotFrame = GFrameCounter;
+            Since = Now;
+        }
+        // Keep aiming and firing while the character tick refreshes the prompt after the first shot.
+        if (FirstShotFrame && GFrameCounter > FirstShotFrame && Weapon.HasFiredWithin(0.4f))
+        {
+            FirstShotFrame = 0;
+            if (!CombatPromptClear()) { return Finish(TEXT("combat_prompt_obstructed")); }
+            Shot = Folder / TEXT("Combat.png");
+            FScreenshotRequest::RequestScreenshot(Shot, true, false);
         }
         if (Completed == 3)
         {
@@ -615,6 +658,7 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
                 return true;
             }
             if (!bSpent || Hits == 0) { return Now - ClearedAt < 2.0 || Finish(TEXT("no_confirmed_local_hit")); }
+            if (FirstShotFrame) { return Finish(TEXT("no_live_combat_prompt_sample")); }
             for (const auto& Ref : Guards) { if (Ref.IsValid() && !Ref->IsDead()) { return true; } }
             UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=cleared guards=0 hits=%d lethal=%d"), *Role, Hits, Kills);
             return Go(EStep::Reload);
@@ -775,19 +819,27 @@ struct FFirstLightCoopProbe : TSharedFromThis<FFirstLightCoopProbe>
     {
         // Slate applies the requested scroll offset during layout. Sample the painted text on a later frame.
         if (Now - ScrollSince < 0.35) { return true; }
+        const auto* Backdrop = Cast<UBorder>(Report.GetWidgetFromName(TEXT("NativeDebriefBackdrop")));
         const auto* Scroll = Cast<UScrollBox>(Report.GetWidgetFromName(TEXT("NativeDebriefScroll")));
         const auto* Text = Cast<UTextBlock>(Report.GetWidgetFromName(TEXT("MissionCompleteText")));
         const auto* Footer = Cast<UTextBlock>(Report.GetWidgetFromName(TEXT("NativeDebriefContinue")));
-        if (!Scroll || !Scroll->IsVisible() || !Footer || !Footer->IsVisible() || Footer->GetText().IsEmpty() ||
+        if (!IsValid(Backdrop) || !Backdrop->IsVisible() || !Scroll || !Scroll->IsVisible() ||
+            !Footer || !Footer->IsVisible() || Footer->GetText().IsEmpty() ||
             !Text || !Text->IsVisible() || Text->GetText().ToString() != OriginalReport ||
             Me->GetMissionCompleteMessage().ToString() != OriginalReport) { return Finish(TEXT("report_changed")); }
         const FBox2f Panel = Bounds(Scroll->GetTickSpaceGeometry()), Body = TextBounds(*Text), Hint = TextBounds(*Footer);
+        const FBox2f Screen = ScreenBounds(), Frame = Bounds(Backdrop->GetTickSpaceGeometry());
         const float Offset = Scroll->GetScrollOffset(), MaxOffset = Scroll->GetScrollOffsetOfEnd();
         if (ScrollStep == EScroll::Initial) { FooterBounds = Hint; Extent = MaxOffset; }
         if (Body.GetArea() <= 0 || Panel.GetArea() <= 0 || Hint.GetArea() <= 0 || Hint.Min.Y < Panel.Max.Y - 1.f ||
-            !ScreenBounds().ExpandBy(2.f).IsInside(Hint) || !Hint.Min.Equals(FooterBounds.Min, 1.f) ||
+            Frame.GetArea() <= 0 || !Screen.ExpandBy(2.f).IsInside(Frame) || !Screen.ExpandBy(2.f).IsInside(Panel) ||
+            !Screen.ExpandBy(2.f).IsInside(Hint) || !Hint.Min.Equals(FooterBounds.Min, 1.f) ||
             !Hint.Max.Equals(FooterBounds.Max, 1.f) || !FMath::IsNearlyEqual(MaxOffset, Extent, 1.f))
         {
+            UE_LOG(LogTemp, Display, TEXT("BH_TEST_FIRST_LIGHT_COOP role=%s phase=report_layout step=%d screen=%s..%s backdrop=%s..%s scroll=%s..%s body=%s..%s footer=%s..%s expected_footer=%s..%s offset=%.2f extent=%.2f expected_extent=%.2f"),
+                *Role, int32(ScrollStep), *Screen.Min.ToString(), *Screen.Max.ToString(), *Frame.Min.ToString(), *Frame.Max.ToString(),
+                *Panel.Min.ToString(), *Panel.Max.ToString(), *Body.Min.ToString(), *Body.Max.ToString(), *Hint.Min.ToString(),
+                *Hint.Max.ToString(), *FooterBounds.Min.ToString(), *FooterBounds.Max.ToString(), Offset, MaxOffset, Extent);
             return Finish(TEXT("report_layout"));
         }
 

@@ -33,6 +33,7 @@
 #include "Engine/World.h"
 #include "BHInteractable.h"
 #include "BHDoor.h"
+#include "BHCheckpoint.h"
 #include "Blueprint/UserWidget.h"
 #include "BHInteractionPromptWidget.h"
 #include "BHObjectiveWidget.h"
@@ -94,16 +95,20 @@
 
 namespace
 {
+bool IsFirstLightPromptWorld(const UWorld* World)
+{
+    return IsValid(World) && World->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox"));
+}
+
 void AttachInteractionPrompt(UBHInteractionPromptWidget& Prompt)
 {
     // Leave the upper half free for compound orders and the bottom for
     // subtitles, ammunition and injury information.
-    const UWorld* World = Prompt.GetWorld();
-    const bool bFirstLight = IsValid(World) && World->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox"));
+    const bool bFirstLight = IsFirstLightPromptWorld(Prompt.GetWorld());
     Prompt.SetAlignmentInViewport(FVector2D(0.5f, 0.5f));
     Prompt.SetPositionInViewport(FVector2D::ZeroVector, false);
     Prompt.SetDesiredSizeInViewport(FVector2D(760.0f, 96.0f));
-    Prompt.SetAnchorsInViewport(FAnchors(0.5f, bFirstLight ? 0.65f : 0.42f));
+    Prompt.SetAnchorsInViewport(FAnchors(0.5f, bFirstLight ? 0.60f : 0.42f));
     Prompt.AddToViewport(60);
     Prompt.SetVisibility(ESlateVisibility::Collapsed);
 }
@@ -7477,6 +7482,15 @@ void ABHCharacter::UpdateInteractionPrompt()
         ))
     {
         const ABHDoor* Door = Cast<ABHDoor>(HitActor);
+        // Defer routine hints between shots without changing the target or blocking interaction.
+        if (((Door && Door->IsOpen()) || HitActor->IsA<ABHFieldTransport>() || HitActor->IsA<ABHCheckpoint>()) &&
+            IsValid(WeaponComponent) && WeaponComponent->HasFiredWithin(0.4f) &&
+            IsFirstLightPromptWorld(GetWorld()))
+        {
+            InteractionPromptWidget->ClearInteractionText();
+            return;
+        }
+
         // Preserve the planted-charge warning even if this player has a card.
         const FText PromptText = Door && Door->CanBeBreached() && Door->CanUnlockWithKeycard(*this)
             ? NSLOCTEXT("BrokenHorizon", "KeycardOpenDoorPrompt",
