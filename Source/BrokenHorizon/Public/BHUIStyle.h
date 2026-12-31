@@ -71,7 +71,7 @@ namespace BHUIStyle
     );
 
     void RefreshAll(UWorld& World);
-    float GetHUDScale(UUserWidget& Widget);
+    float GetHUDScale(const UUserWidget& Widget);
     FLinearColor ResolveFriendlyColor(EBHColorVisionMode Mode);
     FLinearColor ResolveDangerColor(EBHColorVisionMode Mode);
     FMargin CalculateSafeAreaInsets(float SafeAreaScale);

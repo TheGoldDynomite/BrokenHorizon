@@ -173,7 +173,7 @@ public:
         float IntegrityPercentage
     );
 
-    void SetObjectivePanel(UWidget* Panel) { ObjectivePanel = Panel; }
+    void SetObjectivePanel(UWidget* Panel);
 
     UFUNCTION(BlueprintCallable, Category = "Combat Status")
     void SetTransportWaypoint(
@@ -422,6 +422,7 @@ protected:
 private:
     void InitializeVitalsLayout();
     TWeakObjectPtr<UWidget> ObjectivePanel;
+    TWeakObjectPtr<UWidget> ObjectiveBackdrop;
 
     UPROPERTY(Transient)
     TObjectPtr<UCanvasPanel> VitalsGroup;

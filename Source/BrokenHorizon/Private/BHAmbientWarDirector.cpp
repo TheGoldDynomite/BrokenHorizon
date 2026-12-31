@@ -1089,10 +1089,11 @@ void ABHAmbientWarDirector::UpdatePlayerSectorAwareness(
             NSLOCTEXT(
                 "BrokenHorizon",
                 "SectorEntryNotification",
-                "SECTOR // {0}\n{1} // {2}\n\n"
-                "FRIENDLY {3} // SUPPLY {4}\n"
+                "SECTOR // {0}\n{1} // {2}\n"
                 "{5}\n"
+                "FRIENDLY {3} // "
                 "GARRISON F {6} // CAP {7}\n"
+                "SUPPLY {4} // "
                 "SUPPLY FLOW {8} / TURN{9}"
             ),
             SectorDisplayName,

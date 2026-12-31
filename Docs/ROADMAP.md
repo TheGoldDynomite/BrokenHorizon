@@ -9,12 +9,11 @@ defines the gates after this run.
 
 ## 1. Fix the starting HUD and agree on the test setup
 
-Start with the smoke count. The direct First Light spawn showed zero while
-`ABHCharacter::SmokeGrenadeCount` was one. Check initial widget creation in
-`Source/BrokenHorizon/Private/BHCharacterHUD.cpp` and
-`ABHCharacter::RefreshSmokeGrenadeHUD`. Compare the HUD to the actual inventory
-at spawn, after K, after Restart Checkpoint and after Continue. Repeat on both
-roles. Keep the Western FOB Local AO and transport overlap as a separate fix.
+The initial smoke count now matches the kit. A standalone checkpoint kept
+the spent grenade. The [HUD checks](EDITOR_HANDOFF.md) cover the Western FOB
+transport marker and sector report. On a dedicated server the guest still
+spent K and G only on its own screen. Verify server stock and shared effects
+before repeating Restart Checkpoint and Continue with both roles.
 
 Use 100% and 150% HUD scale at 1280 × 720. Record both views, each player's
 kit, test saves, device and settings. Identify who will join the hosted run and

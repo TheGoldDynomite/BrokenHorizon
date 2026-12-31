@@ -324,7 +324,7 @@ void StyleProgressBar(
 }
 }
 
-float BHUIStyle::GetHUDScale(UUserWidget& Widget)
+float BHUIStyle::GetHUDScale(const UUserWidget& Widget)
 {
     UGameInstance* GameInstance = Widget.GetGameInstance();
     const UBHUserSettingsSubsystem* Settings = IsValid(GameInstance)

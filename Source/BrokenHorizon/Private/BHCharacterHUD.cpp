@@ -2,6 +2,7 @@
 
 #include "BHCombatStatusWidget.h"
 #include "BHHealthComponent.h"
+#include "BHObjectiveWidget.h"
 #include "Blueprint/UserWidget.h"
 #include "GameFramework/PlayerController.h"
 
@@ -9,6 +10,7 @@ void ABHCharacter::EnsureCombatStatusWidget()
 {
     if (IsValid(CombatStatusWidget))
     {
+        CombatStatusWidget->SetObjectivePanel(ObjectiveWidget);
         return;
     }
 
@@ -41,6 +43,7 @@ void ABHCharacter::EnsureCombatStatusWidget()
         return;
     }
 
+    CombatStatusWidget->SetObjectivePanel(ObjectiveWidget);
     CombatStatusWidget->AddToViewport();
     CombatStatusWidget->SetHealth(
         HealthComponent
@@ -55,6 +58,7 @@ void ABHCharacter::EnsureCombatStatusWidget()
         MaxStamina
     );
     RefreshFragGrenadeHUD();
+    RefreshSmokeGrenadeHUD();
     RefreshEngineeringHUD();
 
     UE_LOG(

@@ -3,6 +3,23 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Starting kit and Western FOB on 2026-12-31
+
+The starting widget and a late possession use the same inventory refresh.
+Standalone PIE showed one smoke at spawn, zero after K and zero after
+`LoadProgress` from the resulting checkpoint. Both owners in dedicated
+First Light PIE started with one smoke and two frags. Testing the guest's
+throws exposed a separate server ownership issue.
+
+The [Western FOB capture](Production/FirstLight/31-WesternFOB-HUD.png)
+shows the sector report between the vehicle and weapon panels at 150%.
+The same view passed at 1920 × 1080. The waypoint was also inspected
+on both sides and in the center, with longer intel and an immobilized label.
+The editor target and `Validate.ps1 -RequireTests` passed on UE 5.9.
+`AutomationReport-20261231-005017` recorded 180 passes, including the
+same nine warning cases as the previous run. Title-screen Continue and
+human acceptance are separate checks.
+
 ## First Light resistance presentation on 2026-12-31
 
 **Verified locally on UE 5.9.0 CL 61469031.** The [saved pass](Production/FirstLight_Fab.md)

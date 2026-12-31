@@ -21,6 +21,21 @@ then run through the turn-two return below. Compare each HUD at 100% and
 and both results in [Playtests](Production/outputs/01a2c9e4-a366-75c1-bb80-f716339aee5e/Broken_Horizon_Alpha_Timeline.xlsx).
 Restore the previous multiplayer settings after stopping PIE.
 
+### Starting equipment and Western FOB
+
+Use a fresh test profile. Open **L_FirstLight_Graybox** and choose **New
+Editor Window (PIE)**. At each spawn compare the lower-left kit with
+inventory. Look for **SMOKES 1 [K]** and **FRAGS 2 [G]**. In standalone,
+throw smoke with K and load the checkpoint. Expect zero smoke after
+loading. Repeat from the title screen with Continue using a separate save.
+
+Open **L_BrokenHorizon_World** and wait for streaming. Walk forward at the
+Western Forward Base. In **Settings > Audio, Display + Accessibility** compare HUD scale
+100% and 150%. Turn so the vehicle icon passes under the objective, across
+the middle and under Local AO. The label should stay clear of both panels.
+Check the sector report against the bottom ammunition block at 1280 × 720
+and 1920 × 1080. Restore your original preferences. No asset edits are needed.
+
 ## Task: Verify the player Blueprint contract
 
 **Why Editor work is required:**

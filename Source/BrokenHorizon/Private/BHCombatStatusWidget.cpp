@@ -1,5 +1,6 @@
 #include "BHCombatStatusWidget.h"
 #include "BHDefenseAMultiplayerTest.h"
+#include "BHTransportWaypointLayout.h"
 #include "BHOperationDestination.h"
 
 #include "BHUIStyle.h"
@@ -609,7 +610,9 @@ int32 DrawTransportWaypoint(
     bool bImmobilized,
     const FSlateRect& SafeRect,
     const FSlateRect& VitalsRect,
-    const FSlateRect& ObjectiveRect
+    const FSlateRect& ObjectiveRect,
+    const FSlateRect& StatusPanels,
+    float HUDScale
 )
 {
     const FVector2D WidgetSize = Geometry.GetLocalSize();
@@ -619,19 +622,10 @@ int32 DrawTransportWaypoint(
         return LayerId;
     }
 
-    const float NormalizedBearing = FMath::Clamp(
-        DirectionAngleRadians / PI,
-        -1.0f,
-        1.0f
-    );
-    const float MarkerX =
-        (WidgetSize.X * 0.5f) +
-        (NormalizedBearing * WidgetSize.X * 0.42f);
-    // Preserve the bearing when the objective list wraps onto the vehicle icon.
-    const bool bHasObjective = ObjectiveRect.Right > ObjectiveRect.Left;
-    const bool bMarkerOverPanel = bHasObjective && MarkerX + 18.0f > ObjectiveRect.Left &&
-        MarkerX - 18.0f < ObjectiveRect.Right;
-    const float MarkerY = bMarkerOverPanel ? FMath::Max(214.0f, ObjectiveRect.Bottom + 22.0f) : 214.0f;
+    const FBHTransportWaypointLayout Lane = FBHTransportWaypointLayout::Resolve(
+        static_cast<float>(WidgetSize.X), DirectionAngleRadians, SafeRect, ObjectiveRect, VitalsRect, StatusPanels);
+    const float MarkerX = Lane.MarkerX;
+    const float MarkerY = Lane.MarkerY;
     const FLinearColor MarkerColor = bImmobilized
         ? FLinearColor(1.0f, 0.28f, 0.08f, 0.98f)
         : FLinearColor(0.30f, 0.72f, 1.0f, 0.98f);
@@ -675,31 +669,12 @@ int32 DrawTransportWaypoint(
         5.0f
     );
 
-    const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 15);
+    const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), FMath::RoundToInt(15.f * HUDScale));
     const float FontScale = Geometry.GetAccumulatedLayoutTransform().GetScale();
-    float LaneLeft = SafeRect.Left + 18.0f;
-    float LaneRight = FMath::Max(LaneLeft + 1.0f, SafeRect.Right - 18.0f);
-    float LabelY = MarkerY + 16.0f;
-    if (bHasObjective && LabelY < ObjectiveRect.Bottom + 8.0f)
-    {
-        // Reserve only the part of the lane used by the actual, scaled panel.
-        const float AfterObjective = ObjectiveRect.Right + 12.0f;
-        const float BeforeVitals = VitalsRect.Right > VitalsRect.Left && LabelY < VitalsRect.Bottom
-            ? FMath::Min(LaneRight, VitalsRect.Left - 12.0f) : LaneRight;
-        if (BeforeVitals - AfterObjective >= 220.0f) { LaneLeft = FMath::Max(LaneLeft, AfterObjective); }
-        else { LabelY = ObjectiveRect.Bottom + 12.0f; }
-    }
-    float LabelWidth = FMath::Min(680.0f, LaneRight - LaneLeft);
-    FWrappedHUDText WrappedLabel = WrapHUDText(Label, Font, LabelWidth, FontScale, FontScale);
-    if (VitalsRect.Right > VitalsRect.Left && LabelY < VitalsRect.Bottom &&
-        LabelY + WrappedLabel.Height() > VitalsRect.Top)
-    {
-        LaneRight = FMath::Max(LaneLeft + 1.0f, FMath::Min(LaneRight, VitalsRect.Left - 12.0f));
-        LabelWidth = FMath::Min(680.0f, LaneRight - LaneLeft);
-        WrappedLabel = WrapHUDText(Label, Font, LabelWidth, FontScale, FontScale);
-    }
-    const FVector2D TextPosition(FMath::Clamp(MarkerX - WrappedLabel.MeasuredWidth * 0.5f,
-        LaneLeft, FMath::Max(LaneLeft, LaneRight - WrappedLabel.MeasuredWidth)), LabelY);
+    const float Width = FMath::Min(680.f * HUDScale, Lane.TextRight - Lane.TextLeft);
+    const FWrappedHUDText WrappedLabel = WrapHUDText(Label, Font, Width, FontScale, FontScale);
+    const FVector2D TextPosition(FMath::Clamp(MarkerX - WrappedLabel.MeasuredWidth * .5f,
+        Lane.TextLeft, FMath::Max(Lane.TextLeft, Lane.TextRight - WrappedLabel.MeasuredWidth)), Lane.TextTop);
     // Give the cyan text contrast against daylight without shading the full lane.
     const FVector2D Padding(8.0f, 3.0f);
     const FVector2D LabelSize(WrappedLabel.MeasuredWidth, WrappedLabel.Height());
@@ -711,6 +686,27 @@ int32 DrawTransportWaypoint(
 
     return LayerId + 2;
 }
+}
+
+void UBHCombatStatusWidget::SetObjectivePanel(UWidget* Panel)
+{
+    if (ObjectivePanel.Get() == Panel) { return; }
+    ObjectivePanel = Panel;
+    ObjectiveBackdrop.Reset();
+
+    // The viewport slot is unscaled. The objective's border and text are
+    // scaled independently within that slot, so cache the rendered panel.
+    const auto* Objective = Cast<UUserWidget>(Panel);
+    if (IsValid(Objective) && IsValid(Objective->WidgetTree))
+    {
+        Objective->WidgetTree->ForEachWidget([this](UWidget* Child)
+        {
+            if (!ObjectiveBackdrop.IsValid() && IsValid(Child) && Child->IsA<UBorder>())
+            {
+                ObjectiveBackdrop = Child;
+            }
+        });
+    }
 }
 
 void UBHCombatStatusWidget::InitializeVitalsLayout()
@@ -2054,7 +2050,7 @@ int32 UBHCombatStatusWidget::NativePaint(
     {
         if (IsValid(HealthWidget) && HealthWidget->IsVisible())
         {
-            const FGeometry& HealthGeometry = HealthWidget->GetCachedGeometry();
+            const FGeometry& HealthGeometry = HealthWidget->GetPaintSpaceGeometry();
             const FVector2D LocalOrigin = AllottedGeometry.AbsoluteToLocal(HealthGeometry.GetAbsolutePosition());
             if (HealthGeometry.GetLocalSize().X > 1.0f && LocalOrigin.X > NativeSize.X * 0.5f)
             {
@@ -2349,7 +2345,8 @@ int32 UBHCombatStatusWidget::NativePaint(
     const auto LocalRenderedBounds = [&AllottedGeometry](const UWidget* Widget, FSlateRect& OutRect)
     {
         if (!IsValid(Widget) || !Widget->IsVisible()) { return false; }
-        const FGeometry& Geometry = Widget->GetCachedGeometry();
+        // Tick space includes the desktop offset of a floating PIE window.
+        const FGeometry& Geometry = Widget->GetPaintSpaceGeometry();
         if (Geometry.GetLocalSize().X <= 0.0f || Geometry.GetLocalSize().Y <= 0.0f) { return false; }
         const FSlateRect AbsoluteRect = Geometry.GetRenderBoundingRect();
         const FVector2D A = AllottedGeometry.AbsoluteToLocal(FVector2D(AbsoluteRect.Left, AbsoluteRect.Top));
@@ -2366,148 +2363,32 @@ int32 UBHCombatStatusWidget::NativePaint(
             FMath::Clamp(ParentRect.Right, 0.0f, static_cast<float>(NativeSize.X)),
             FMath::Clamp(ParentRect.Bottom, 0.0f, static_cast<float>(NativeSize.Y)));
     }
-    const float StatusColumnRight = StatusSafeRect.Right - 24.0f;
-    float StatusColumnTop = FMath::Max(StatusSafeRect.Top + 24.0f, bStrategicSituationVisible ? 132.0f : 24.0f);
-    FSlateRect VitalsRect(0.0f, 0.0f, 0.0f, 0.0f);
+    const float HUDScale = BHUIStyle::GetHUDScale(*this);
+    const float PaintScale = AllottedGeometry.GetAccumulatedLayoutTransform().GetScale();
+    const float StatusColumnRight = StatusSafeRect.Right - 24.f;
+    const float MaxColumnWidth = FMath::Max(72.f, StatusColumnRight - StatusSafeRect.Left - 18.f);
+    float StatusColumnTop = FMath::Max(StatusSafeRect.Top + 24.f, bStrategicSituationVisible ? 132.f : 24.f);
+    FSlateRect VitalsRect(0, 0, 0, 0);
     if (LocalRenderedBounds(VitalsGroup, VitalsRect))
     {
-        StatusColumnTop = FMath::Max(StatusColumnTop, VitalsRect.Bottom + 12.0f);
+        // Include the border that extends outside the authored vital bars.
+        VitalsRect.Left -= 12.f * HUDScale;
+        VitalsRect.Bottom += 8.f * HUDScale;
+        StatusColumnTop = FMath::Max(StatusColumnTop, VitalsRect.Bottom + 12.f);
     }
 
-    if (bTransportWaypointVisible)
+    FSlateRect StatusPanels(StatusColumnRight, StatusColumnTop, StatusColumnRight, StatusColumnTop);
+    const auto PlaceStatusPanel = [&](const FVector2D& Size)
     {
-        const FString DistanceLabel =
-            TransportWaypointDistanceCentimeters >= 100000.0f
-                ? FString::Printf(
-                    TEXT("%.1f KM"),
-                    TransportWaypointDistanceCentimeters /
-                        100000.0f
-                )
-                : FString::Printf(
-                    TEXT("%.0f M"),
-                    TransportWaypointDistanceCentimeters / 100.0f
-                );
-        const FString WaypointLabel =
-            bTransportWaypointImmobilized
-                ? FString::Printf(
-                    TEXT(
-                        "FIELD TRANSPORT // IMMOBILIZED // "
-                        "FUEL %d%% // HULL %d%% // %s // "
-                        "RECOVER AT FRIENDLY RESUPPLY"
-                    ),
-                    FMath::RoundToInt(
-                        TransportWaypointFuelPercentage * 100.0f
-                    ),
-                    FMath::RoundToInt(
-                        TransportWaypointHullPercentage * 100.0f
-                    ),
-                    *DistanceLabel
-                )
-                : FString::Printf(
-                    TEXT(
-                        "FIELD TRANSPORT // FUEL %d%% // "
-                        "HULL %d%% // %s"
-                    ),
-                    FMath::RoundToInt(
-                        TransportWaypointFuelPercentage * 100.0f
-                    ),
-                    FMath::RoundToInt(
-                        TransportWaypointHullPercentage * 100.0f
-                    ),
-                    *DistanceLabel
-                );
-
-        FSlateRect ObjectiveRect(0, 0, 0, 0);
-        LocalRenderedBounds(ObjectivePanel.Get(), ObjectiveRect);
-        MaxLayer = DrawTransportWaypoint(
-            AllottedGeometry,
-            OutDrawElements,
-            MaxLayer + 1,
-            TransportWaypointDirectionAngleRadians,
-            WaypointLabel,
-            bTransportWaypointImmobilized,
-            StatusSafeRect,
-            VitalsRect,
-            ObjectiveRect
-        );
-    }
-
-    const FSlateFontInfo FieldFont = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 14);
-    const float FieldFontScale = AllottedGeometry.GetAccumulatedLayoutTransform().GetScale();
-    const FString FieldLabel = bFieldSquadStatusVisible ? BuildFieldSquadStatusLabel(
-        LivingFieldSquadOperatives, MaximumFieldSquadOperatives, bFieldSquadHolding,
-        bFieldSquadEmbarked, FieldSquadMembersNeedingService, FieldSquadMembersRequiringEvacuation,
-        FieldSquadAverageReadiness, FieldSquadLowestReadiness, FieldSquadContextStatusLine, SquadOrderPrompt) : FString();
-    const FWrappedHUDText WrappedField = WrapHUDText(FieldLabel, FieldFont, 364.0f, FieldFontScale, FieldFontScale);
-    const float FieldPanelHeight = FMath::Max(FieldSquadContextStatusLine.IsEmpty() ? 84.0f : 104.0f,
-        WrappedField.Height() + 18.0f);
-
-
-    if (bFieldSquadStatusVisible)
-    {
-        const FVector2D PanelSize(
-            400.0f,
-            FieldPanelHeight
-        );
-        const FVector2D PanelPosition(
-            FMath::Max(
-                StatusSafeRect.Left + 18.0f,
-                StatusColumnRight - PanelSize.X
-            ),
-            StatusColumnTop + (bStrategicSituationVisible ? 142.0f : 0.0f)
-        );
-        const FLinearColor FireteamColor =
-            FieldSquadMembersNeedingService > 0
-                ? FLinearColor(1.0f, 0.44f, 0.12f, 0.98f)
-                : FieldSquadLowestReadiness < 0.35f
-                ? FLinearColor(1.0f, 0.20f, 0.16f, 0.98f)
-                : FieldSquadLowestReadiness < 0.65f
-                ? FLinearColor(1.0f, 0.66f, 0.14f, 0.98f)
-                : bFieldSquadEmbarked
-                ? FLinearColor(0.20f, 0.88f, 0.64f, 0.98f)
-                : bFieldSquadHolding
-                    ? FLinearColor(1.0f, 0.66f, 0.14f, 0.98f)
-                    : FLinearColor(0.18f, 0.80f, 0.92f, 0.98f);
-        FSlateDrawElement::MakeBox(
-            OutDrawElements,
-            MaxLayer + 1,
-            AllottedGeometry.ToPaintGeometry(
-                PanelSize,
-                FSlateLayoutTransform(PanelPosition)
-            ),
-            FCoreStyle::Get().GetBrush(TEXT("WhiteBrush")),
-            ESlateDrawEffect::None,
-            FLinearColor(0.015f, 0.025f, 0.035f, 0.84f)
-        );
-        DrawPolyline(
-            AllottedGeometry,
-            OutDrawElements,
-            MaxLayer + 2,
-            {
-                PanelPosition,
-                PanelPosition + FVector2D(PanelSize.X, 0.0f),
-                PanelPosition + PanelSize,
-                PanelPosition + FVector2D(0.0f, PanelSize.Y),
-                PanelPosition
-            },
-            FireteamColor,
-            2.0f
-        );
-        DrawWrappedHUDText(AllottedGeometry, OutDrawElements, MaxLayer + 3, WrappedField,
-            PanelPosition + FVector2D(18.0f, 9.0f), FieldFont, FLinearColor(0.94f, 0.97f, 1.0f, 0.98f));
-        MaxLayer += 3;
-    }
+        const FVector2D Position(StatusColumnRight - Size.X, StatusColumnTop);
+        StatusPanels.Left = FMath::Min(StatusPanels.Left, static_cast<float>(Position.X));
+        StatusPanels.Bottom = StatusColumnTop + static_cast<float>(Size.Y);
+        StatusColumnTop = StatusPanels.Bottom + 12.f;
+        return Position;
+    };
 
     if (bStrategicSituationVisible)
     {
-        const FVector2D PanelSize(440.0f, 130.0f);
-        const FVector2D PanelPosition(
-            FMath::Max(
-                StatusSafeRect.Left + 18.0f,
-                StatusColumnRight - PanelSize.X
-            ),
-            StatusColumnTop
-        );
         const FLinearColor FactionColor =
             StrategicSectorOwner == EBHWarFaction::Friendly
                 ? FLinearColor(
@@ -2592,6 +2473,11 @@ int32 UBHCombatStatusWidget::NativePaint(
             StrategicEnemyResponsePressure,
             *ReconLabel
         );
+        const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), FMath::RoundToInt(14.f * HUDScale));
+        const float Width = FMath::Min(440.f * HUDScale, MaxColumnWidth);
+        const FWrappedHUDText Wrapped = WrapHUDText(SituationLabel, Font, Width - 36.f, PaintScale, PaintScale);
+        const FVector2D PanelSize(Width, FMath::Max(130.f * HUDScale, Wrapped.Height() + 40.f));
+        const FVector2D PanelPosition = PlaceStatusPanel(PanelSize);
 
         FSlateDrawElement::MakeBox(
             OutDrawElements,
@@ -2621,9 +2507,8 @@ int32 UBHCombatStatusWidget::NativePaint(
             2.0f
         );
 
-        const FVector2D SupplyBarPosition =
-            PanelPosition + FVector2D(18.0f, 111.0f);
-        const FVector2D SupplyBarSize(404.0f, 5.0f);
+        const FVector2D SupplyBarPosition = PanelPosition + FVector2D(18.f, PanelSize.Y - 19.f);
+        const FVector2D SupplyBarSize(PanelSize.X - 36.f, 5.f);
         FSlateDrawElement::MakeBox(
             OutDrawElements,
             MaxLayer + 2,
@@ -2654,21 +2539,127 @@ int32 UBHCombatStatusWidget::NativePaint(
             ESlateDrawEffect::None,
             FactionColor
         );
-        FSlateDrawElement::MakeText(
-            OutDrawElements,
-            MaxLayer + 4,
-            AllottedGeometry.ToPaintGeometry(
-                FVector2D(404.0f, 90.0f),
-                FSlateLayoutTransform(
-                    PanelPosition + FVector2D(18.0f, 12.0f)
-                )
-            ),
-            SituationLabel,
-            FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 14),
-            ESlateDrawEffect::None,
-            FLinearColor(0.92f, 0.95f, 0.98f, 0.98f)
-        );
+        DrawWrappedHUDText(AllottedGeometry, OutDrawElements, MaxLayer + 4, Wrapped,
+            PanelPosition + FVector2D(18.f, 12.f), Font, FLinearColor(0.92f, 0.95f, 0.98f, 0.98f));
         MaxLayer += 4;
+    }
+
+    if (bFieldSquadStatusVisible)
+    {
+        const FSlateFontInfo FieldFont = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 14);
+        const FString FieldLabel = BuildFieldSquadStatusLabel(
+            LivingFieldSquadOperatives, MaximumFieldSquadOperatives, bFieldSquadHolding,
+            bFieldSquadEmbarked, FieldSquadMembersNeedingService, FieldSquadMembersRequiringEvacuation,
+            FieldSquadAverageReadiness, FieldSquadLowestReadiness, FieldSquadContextStatusLine, SquadOrderPrompt);
+        const float Width = FMath::Min(400.f, MaxColumnWidth);
+        const FWrappedHUDText WrappedField = WrapHUDText(FieldLabel, FieldFont, Width - 36.f, PaintScale, PaintScale);
+        const FVector2D PanelSize(Width, FMath::Max(FieldSquadContextStatusLine.IsEmpty() ? 84.f : 104.f,
+            WrappedField.Height() + 18.f));
+        const FVector2D PanelPosition = PlaceStatusPanel(PanelSize);
+        const FLinearColor FireteamColor =
+            FieldSquadMembersNeedingService > 0
+                ? FLinearColor(1.0f, 0.44f, 0.12f, 0.98f)
+                : FieldSquadLowestReadiness < 0.35f
+                ? FLinearColor(1.0f, 0.20f, 0.16f, 0.98f)
+                : FieldSquadLowestReadiness < 0.65f
+                ? FLinearColor(1.0f, 0.66f, 0.14f, 0.98f)
+                : bFieldSquadEmbarked
+                ? FLinearColor(0.20f, 0.88f, 0.64f, 0.98f)
+                : bFieldSquadHolding
+                    ? FLinearColor(1.0f, 0.66f, 0.14f, 0.98f)
+                    : FLinearColor(0.18f, 0.80f, 0.92f, 0.98f);
+        FSlateDrawElement::MakeBox(
+            OutDrawElements,
+            MaxLayer + 1,
+            AllottedGeometry.ToPaintGeometry(
+                PanelSize,
+                FSlateLayoutTransform(PanelPosition)
+            ),
+            FCoreStyle::Get().GetBrush(TEXT("WhiteBrush")),
+            ESlateDrawEffect::None,
+            FLinearColor(0.015f, 0.025f, 0.035f, 0.84f)
+        );
+        DrawPolyline(
+            AllottedGeometry,
+            OutDrawElements,
+            MaxLayer + 2,
+            {
+                PanelPosition,
+                PanelPosition + FVector2D(PanelSize.X, 0.0f),
+                PanelPosition + PanelSize,
+                PanelPosition + FVector2D(0.0f, PanelSize.Y),
+                PanelPosition
+            },
+            FireteamColor,
+            2.0f
+        );
+        DrawWrappedHUDText(AllottedGeometry, OutDrawElements, MaxLayer + 3, WrappedField,
+            PanelPosition + FVector2D(18.0f, 9.0f), FieldFont, FLinearColor(0.94f, 0.97f, 1.0f, 0.98f));
+        MaxLayer += 3;
+    }
+
+    if (bTransportWaypointVisible)
+    {
+        const FString DistanceLabel =
+            TransportWaypointDistanceCentimeters >= 100000.0f
+                ? FString::Printf(
+                    TEXT("%.1f KM"),
+                    TransportWaypointDistanceCentimeters /
+                        100000.0f
+                )
+                : FString::Printf(
+                    TEXT("%.0f M"),
+                    TransportWaypointDistanceCentimeters / 100.0f
+                );
+        const FString WaypointLabel =
+            bTransportWaypointImmobilized
+                ? FString::Printf(
+                    TEXT(
+                        "FIELD TRANSPORT // IMMOBILIZED // "
+                        "FUEL %d%% // HULL %d%% // %s // "
+                        "RECOVER AT FRIENDLY RESUPPLY"
+                    ),
+                    FMath::RoundToInt(
+                        TransportWaypointFuelPercentage * 100.0f
+                    ),
+                    FMath::RoundToInt(
+                        TransportWaypointHullPercentage * 100.0f
+                    ),
+                    *DistanceLabel
+                )
+                : FString::Printf(
+                    TEXT(
+                        "FIELD TRANSPORT // FUEL %d%% // "
+                        "HULL %d%% // %s"
+                    ),
+                    FMath::RoundToInt(
+                        TransportWaypointFuelPercentage * 100.0f
+                    ),
+                    FMath::RoundToInt(
+                        TransportWaypointHullPercentage * 100.0f
+                    ),
+                    *DistanceLabel
+                );
+
+        FSlateRect ObjectiveRect(0, 0, 0, 0);
+        if (ObjectivePanel.IsValid() && ObjectivePanel->IsVisible() &&
+            !LocalRenderedBounds(ObjectiveBackdrop.Get(), ObjectiveRect))
+        {
+            LocalRenderedBounds(ObjectivePanel.Get(), ObjectiveRect);
+        }
+        MaxLayer = DrawTransportWaypoint(
+            AllottedGeometry,
+            OutDrawElements,
+            MaxLayer + 1,
+            TransportWaypointDirectionAngleRadians,
+            WaypointLabel,
+            bTransportWaypointImmobilized,
+            StatusSafeRect,
+            VitalsRect,
+            ObjectiveRect,
+            StatusPanels,
+            HUDScale
+        );
     }
 
     if (bVehicleReadinessVisible)
@@ -3155,7 +3146,7 @@ int32 UBHCombatStatusWidget::NativePaint(
         );
         const FString SmokeGrenadePrompt = GetBindingPrompt(
             FName(TEXT("SmokeGrenade")),
-            TEXT("R")
+            TEXT("K")
         );
         const FString EngineeringPrompt = GetBindingPrompt(
             FName(TEXT("Engineering")),

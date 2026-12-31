@@ -346,6 +346,8 @@ void UBHObjectiveNotificationWidget::PresentNotification(
 
     const FVector2D ViewportSize =
         UWidgetLayoutLibrary::GetViewportSize(this);
+    const FString Report = Message.ToString();
+    const float HUDScale = BHUIStyle::GetHUDScale(*this);
     const float ResponsiveWrapWidth = FMath::Clamp(
         ViewportSize.X * 0.62f,
         440.0f,
@@ -356,17 +358,21 @@ void UBHObjectiveNotificationWidget::PresentNotification(
     {
         CanvasSlot->SetAnchors(FAnchors(0.5f, 0.5f));
         CanvasSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-        CanvasSlot->SetPosition(FVector2D::ZeroVector);
-        // Text starts at the top of this centered slot. Leave the transport waypoint
-        // and its label clear above the briefing at the 1080-unit HUD reference size.
-        CanvasSlot->SetSize(FVector2D(
-            ResponsiveWrapWidth,
-            FMath::Clamp(
-                ViewportSize.Y * 0.68f,
-                320.0f,
-                520.0f
-            )
-        ));
+        const float SlotHeight = FMath::Clamp(ViewportSize.Y * 0.68f, 320.0f, 520.0f);
+        // Slate scales this centered slot about its pivot. Keep multiline reports
+        // below the upper HUD as it grows, in the same DPI-adjusted canvas units.
+        float OffsetY = 0.f;
+        if (Report.Contains(TEXT("\n")))
+        {
+            const float ViewHeight = ViewportSize.Y /
+                FMath::Max(0.1f, UWidgetLayoutLibrary::GetViewportScale(this));
+            const float Top = (ViewHeight - SlotHeight * HUDScale) * 0.5f;
+            const float ReportTop = ViewHeight * FMath::Lerp(0.31f, 0.45f,
+                FMath::Clamp((HUDScale - 1.f) * 2.f, 0.f, 1.f));
+            OffsetY = FMath::Max(0.f, ReportTop - Top);
+        }
+        CanvasSlot->SetPosition(FVector2D(0.f, OffsetY));
+        CanvasSlot->SetSize(FVector2D(ResponsiveWrapWidth, SlotHeight));
         CanvasSlot->SetAutoSize(false);
     }
     NotificationText->SetAutoWrapText(true);
@@ -382,12 +388,13 @@ void UBHObjectiveNotificationWidget::PresentNotification(
     bActiveDeferDuringCombat = bDeferDuringCombat;
     BHUIStyle::Apply(*this, EBHUIStyleContext::Overlay);
     FSlateFontInfo NotificationFont = NotificationText->GetFont();
-    const int32 MessageLength = Message.ToString().Len();
-    if (MessageLength >= 120)
+    if (Report.Len() >= 120)
     {
+        // Keep the last line above the ammunition panel. At 150% this still
+        // renders at 30 points, up from 24 at the default 1080p scale.
         const int32 LongFormFontSize = ViewportSize.Y < 900.0f
             ? 20
-            : 24;
+            : FMath::Min(24, FMath::FloorToInt(30.f / HUDScale));
         NotificationFont.Size = FMath::Min(
             NotificationFont.Size,
             LongFormFontSize

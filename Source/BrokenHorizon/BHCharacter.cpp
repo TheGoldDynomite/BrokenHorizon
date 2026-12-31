@@ -771,35 +771,10 @@ void ABHCharacter::BeginPlay()
         }
     }
 
-    if (CombatStatusWidgetClass &&
-        IsValid(PlayerController) &&
-        PlayerController->GetLocalPlayer() != nullptr)
+    if (CombatStatusWidgetClass)
     {
-        CombatStatusWidget =
-            CreateWidget<UBHCombatStatusWidget>(
-                PlayerController,
-                CombatStatusWidgetClass
-            );
-
-        if (IsValid(CombatStatusWidget))
-        {
-            CombatStatusWidget->SetObjectivePanel(ObjectiveWidget);
-            CombatStatusWidget->AddToViewport();
-            CombatStatusWidget->SetHealth(
-                HealthComponent
-                    ? HealthComponent->GetCurrentHealth()
-                    : 0.0f,
-                HealthComponent
-                    ? HealthComponent->GetMaxHealth()
-                    : 1.0f
-            );
-            CombatStatusWidget->SetStamina(
-                CurrentStamina,
-                MaxStamina
-            );
-            RefreshFragGrenadeHUD();
-            RefreshEngineeringHUD();
-        }
+        // Initial possession and delayed widget creation must use the same inventory snapshot.
+        EnsureCombatStatusWidget();
     }
 
     if (IsValid(InjuryComponent))
