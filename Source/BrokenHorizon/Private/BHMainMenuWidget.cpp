@@ -74,10 +74,11 @@ void EnsureMainMenuButtonLabel(
 
 FText UBHMainMenuWidget::BuildSessionStatusText(
     EBHSessionState State,
-    const FText& Message
+    const FText& Message,
+    bool bHostLost
 )
 {
-    const FText StateHeading = [State]()
+    const FText StateHeading = [State, bHostLost]()
     {
         switch (State)
         {
@@ -112,6 +113,10 @@ FText UBHMainMenuWidget::BuildSessionStatusText(
                     "MULTIPLAYER // LEAVING"
                 );
             case EBHSessionState::Error:
+                if (bHostLost)
+                {
+                    return NSLOCTEXT("BrokenHorizon", "SessionHeadingHostLost", "MULTIPLAYER // CONNECTION LOST");
+                }
                 return NSLOCTEXT(
                     "BrokenHorizon", "SessionHeadingError",
                     "MULTIPLAYER // ACTION FAILED"
@@ -318,6 +323,13 @@ void UBHMainMenuWidget::FocusControl(
 
 void UBHMainMenuWidget::FocusInitialControl()
 {
+    const UBHSessionSubsystem* Session = GetSessionSubsystem();
+    if (IsValid(Session) && Session->LostHostConnection() && IsValid(JoinCampaignButton) &&
+        JoinCampaignButton->GetIsEnabled() && JoinCampaignButton->IsVisible())
+    {
+        FocusControl(JoinCampaignButton, TEXT("join"));
+        return;
+    }
     if (IsValid(SoloCampaignButton))
     {
         if (SoloCampaignButton->GetIsEnabled()) { FocusControl(SoloCampaignButton, TEXT("solo")); }
@@ -575,7 +587,8 @@ void UBHMainMenuWidget::HandleSessionStateChanged(
             SoloHeading->SetVisibility(bShowStatus ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
         }
         SessionStatusText->SetVisibility(bShowStatus ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
-        SessionStatusText->SetText(bSolo ? Message : BuildSessionStatusText(State, Message));
+        SessionStatusText->SetText(bSolo ? Message : BuildSessionStatusText(
+            State, Message, IsValid(Session) && Session->LostHostConnection()));
         SessionStatusText->SetColorAndOpacity(
             GetSessionStatusColor(State)
         );

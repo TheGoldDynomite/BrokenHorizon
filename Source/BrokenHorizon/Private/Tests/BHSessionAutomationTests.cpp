@@ -187,9 +187,15 @@ struct FBHSessionSubsystemTestAccess
     {
         Session.HandleTravelFailure(World, ETravelFailure::InvalidURL, TEXT("Scoped session test failure"));
     }
-    static void NetworkFailure(UBHSessionSubsystem& Session, UWorld* World, UNetDriver* Driver)
+    static void NetworkFailure(UBHSessionSubsystem& Session, UWorld* World, UNetDriver* Driver,
+        ENetworkFailure::Type Failure = ENetworkFailure::ConnectionLost)
     {
-        Session.HandleNetworkFailure(World, Driver, ENetworkFailure::ConnectionLost, TEXT("Scoped connection loss"));
+        Session.HandleNetworkFailure(World, Driver, Failure, TEXT("Scoped connection loss"));
+    }
+    static void GuestState(UBHSessionSubsystem& Session, EBHSessionState State, UWorld* Leaving = nullptr)
+    {
+        Session.DepartingWorld = Leaving;
+        Session.SetSessionState(State, FText::GetEmpty());
     }
     static void Complete(UBHSessionSubsystem& Session, UWorld* World) { Session.HandlePostLoadMap(World); }
     static void Bind(UBHSessionSubsystem& Session) { Session.BindTravelDelegates(); }
@@ -408,6 +414,73 @@ bool FBHSessionFailureOwnershipTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Null-world callback cannot use another pending driver"), Owned.Session->GetSessionState(), EBHSessionState::Traveling);
     FBHSessionSubsystemTestAccess::NetworkFailure(*Owned.Session, nullptr, Owned.Driver.Get());
     TestEqual(TEXT("Exact pending driver proves ownership without a world"), Owned.Session->GetSessionState(), EBHSessionState::Error);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FBHSessionGuestRecoveryTest,
+    "BrokenHorizon.Multiplayer.Session.GuestRecovery",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter
+)
+bool FBHSessionGuestRecoveryTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    FBHScopedSessionWorld F;
+    FBHScopedSessionWorld Other;
+    UBHSessionSubsystem& Session = *F.Session;
+    using Access = FBHSessionSubsystemTestAccess;
+    AddExpectedMessagePlain(TEXT("BH_SESSION_NETWORK_FAILURE type="), ELogVerbosity::Warning,
+        EAutomationExpectedMessageFlags::Contains, 3);
+    Access::NetworkFailure(Session, F.World(), F.Driver.Get(), ENetworkFailure::FailureReceived);
+    TestEqual(TEXT("Host stays ready when a guest goes away"), Session.GetSessionState(), EBHSessionState::Idle);
+    F.Driver->ServerConnection = NewObject<USimulatedClientNetConnection>(F.Driver.Get());
+    Access::NetworkFailure(Session, Other.World(), F.Driver.Get());
+    Access::NetworkFailure(Session, F.World(), Other.Driver.Get());
+    Access::NetworkFailure(Session, nullptr, F.Driver.Get());
+    TestEqual(TEXT("Foreign drivers and missing worlds cannot mark guest loss"), Session.GetSessionState(), EBHSessionState::Idle);
+
+    Access::GuestState(Session, EBHSessionState::Leaving);
+    Access::NetworkFailure(Session, F.World(), F.Driver.Get());
+    TestEqual(TEXT("Leaving in progress is silent"), Session.GetSessionState(), EBHSessionState::Leaving);
+    Access::GuestState(Session, EBHSessionState::Idle, F.World());
+    Access::NetworkFailure(Session, F.World(), F.Driver.Get());
+    TestEqual(TEXT("Queued menu travel is silent"), Session.GetSessionState(), EBHSessionState::Idle);
+
+    for (const auto State : {EBHSessionState::Idle, EBHSessionState::InSession})
+    {
+        Access::GuestState(Session, State);
+        Access::NetworkFailure(Session, F.World(), F.Driver.Get(), ENetworkFailure::FailureReceived);
+        TestTrue(TEXT("Direct and joined guests recognize host loss"), Session.LostHostConnection());
+        TestFalse(TEXT("Guest can retry"), Session.IsSessionActionPending());
+        const FText Detail = Session.GetSessionStatusMessage();
+        const FString Text = UBHMainMenuWidget::BuildSessionStatusText(
+            Session.GetSessionState(), Detail, Session.LostHostConnection()).ToString();
+        TestTrue(TEXT("Status names the control and the kit consequence"), Text.Contains(TEXT("CONNECTION LOST")) &&
+            Text.Contains(TEXT("JOIN CAMPAIGN")) && Text.Contains(TEXT("fresh kit")));
+        TestFalse(TEXT("Raw diagnostic stays out of the menu"), Text.Contains(TEXT("Scoped connection loss")));
+        Access::NetworkFailure(Session, F.World(), F.Driver.Get(), ENetworkFailure::OutdatedServer);
+        Access::Complete(Session, F.World());
+        TestTrue(TEXT("Departure callback cannot clear the warning"), Session.LostHostConnection());
+        UWorld* Menu = F.ReplaceWorld();
+        Menu->SetNetDriver(nullptr);
+        Access::Complete(Session, Menu);
+        TestTrue(TEXT("Duplicate failure and menu travel preserve the first cause"),
+            Session.LostHostConnection() && Session.GetSessionStatusMessage().EqualTo(Detail));
+        if (State == EBHSessionState::Idle)
+        {
+            Access::Complete(Session, F.ReplaceWorld());
+            TestEqual(TEXT("Direct rejoin clears the error in a new client world"),
+                Session.GetSessionState(), EBHSessionState::InSession);
+            TestFalse(TEXT("Reconnected client can detect the next loss"), Session.LostHostConnection());
+        }
+        Access::GuestState(Session, EBHSessionState::Searching);
+        TestFalse(TEXT("New search clears loss and its default focus"), Session.LostHostConnection());
+    }
+    F.ReplaceWorld();
+    Access::GuestState(Session, EBHSessionState::InSession);
+    Access::NetworkFailure(Session, F.World(), F.Driver.Get(), ENetworkFailure::NetChecksumMismatch);
+    TestTrue(TEXT("Version mismatch directs both players to the same build"), Session.LostHostConnection() &&
+        Session.GetSessionStatusMessage().ToString().Contains(TEXT("same build")));
     return true;
 }
 

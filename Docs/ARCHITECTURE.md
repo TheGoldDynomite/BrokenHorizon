@@ -1,5 +1,16 @@
 # Broken Horizon - Architecture
 
+## Session loss and return
+
+`UBHSessionSubsystem::HandleNetworkFailure` accepts a played guest's
+failure only from that game instance's current client world and driver.
+Direct entries can still be Idle. A menu exit marks the departing world,
+and the first loss stays visible through menu construction. A new
+direct client world clears the old error. Normal session search and
+travel keep their own pending driver checks. `UBHMainMenuWidget`
+shows the recovery message and initially focuses Join Campaign.
+A disconnect does not establish identity or restore a remote kit.
+
 ## Field kit and action prompts
 
 `FBHFieldKitLayout` allocates the lower-left kit column in the local

@@ -3,6 +3,20 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Returning after a lost host on 2026-12-31
+
+**Verified in UE 5.9 PIE.** A guest who loses the host gets a
+[connection notice](Production/FirstLight/59-Host-Loss.png), the name of
+the retry button and the fresh kit policy. Join Campaign receives focus.
+Choosing Return to Menu leaves that notice hidden. Two dedicated clients
+reconnected twice by direct address. The listen test kept the host ready
+and reported the loss to the guest. See the [procedure](EDITOR_HANDOFF.md#lose-and-rejoin-a-host).
+
+`Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed.
+`AutomationReport-20261231-044306` recorded 183 clean tests, six with
+warnings and zero failures. A separate menu route into the two-player
+campaign is next. LAN discovery on two machines remains unverified.
+
 ## A readable field kit on 2026-12-31
 
 **Verified in UE 5.9 PIE.** `UBHCombatStatusWidget` scales the lower-left

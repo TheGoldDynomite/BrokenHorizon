@@ -50,6 +50,7 @@ public:
 
     bool PlaySoloCampaign(bool bContinue);
     bool IsOpeningSoloCampaign() const;
+    bool LostHostConnection() const { return SessionState == EBHSessionState::Error && bLostHostConnection; }
     bool IsSoloCampaignStatus() const
     {
         return IsOpeningSoloCampaign() || (SessionState == EBHSessionState::Error && bSoloLaunchFailed);
@@ -122,7 +123,7 @@ private:
         EBHSessionState NewState,
         const FText& Message
     );
-    void FailSessionAction(const FText& Message);
+    void FailSessionAction(const FText& Message, bool bHostLost = false);
     void ClearSessionDelegates();
     void HandleCreateSessionComplete(
         FName SessionName,
@@ -193,6 +194,8 @@ private:
 
     TWeakObjectPtr<UEngine> BoundTravelEngine;
     bool bSoloLaunchFailed = false;
+    bool bLostHostConnection = false;
+    TWeakObjectPtr<UWorld> DepartingWorld;
     TWeakObjectPtr<UWorld> PendingTravelOrigin;
     FString PendingTravelPackage;
     ENetMode PendingTravelMode = NM_Standalone;

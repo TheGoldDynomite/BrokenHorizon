@@ -1,5 +1,15 @@
 # Broken Horizon - Test Matrix
 
+## Guest connection recovery
+
+`Tools/Validate.ps1 -RequireTests` runs
+`BrokenHorizon.Multiplayer.Session.GuestRecovery`. It exercises a direct
+guest, a joined guest, deliberate exit, wrong world or driver, duplicate
+events, a build mismatch, retry and the transition back to a client world.
+The test expects three specific network warning events. It opens no sockets.
+[Live checks](Production/Alpha_Progress.md#losing-a-host-on-2026-12-31)
+use a listener and a dedicated server in separate PIE runs. Repeat on two machines.
+
 ## Kit size and full reserves
 
 Run `Tools/Validate.ps1 -RequireTests`. The editor test

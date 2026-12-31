@@ -4,6 +4,23 @@ These items remain pending because C++ build and NullRHI automation cannot
 prove Blueprint assignments, binary asset wiring, rendered layout, navigation,
 interaction feel, or client/server presentation.
 
+## Lose and rejoin a host
+
+1. Use a test profile. Open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`.
+   In Play options select two players, Play As Listen Server and New Editor Window.
+2. On the host choose **Esc**, then **Return to Menu**. Expect the host
+   to save. On the guest check **Connection Lost**, **Join Campaign**
+   focus and the fresh kit warning. The host should see the usual menu.
+3. Start a fresh test session. This time leave on the guest. Expect no
+   warning on the guest and no interruption on the host. In a direct PIE
+   test, use `open 127.0.0.1:<port>` with the active port from Output Log.
+   Repeat once and verify both characters can move.
+4. On separate machines with a LAN host, retry through **Join Campaign**.
+   Compare the order, identities and kits before and after returning.
+   The direct editor connection cannot prove LAN discovery.
+
+No widget graph or level edit is required.
+
 ## Compare kit and action labels
 
 1. In the First Light map, choose two players and **Play As Client**

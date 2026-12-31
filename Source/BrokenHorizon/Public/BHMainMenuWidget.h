@@ -23,7 +23,8 @@ public:
 
     static FText BuildSessionStatusText(
         EBHSessionState State,
-        const FText& Message
+        const FText& Message,
+        bool bHostLost = false
     );
 
     static FLinearColor GetSessionStatusColor(

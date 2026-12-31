@@ -129,7 +129,7 @@ void UBHSessionSubsystem::HandleTravelFailure(UWorld* World, ETravelFailure::Typ
 
 void UBHSessionSubsystem::HandleNetworkFailure(UWorld* World, UNetDriver* NetDriver, ENetworkFailure::Type FailureType, const FString& ErrorString)
 {
-    if (!IsValid(NetDriver) || SessionState == EBHSessionState::Idle || SessionState == EBHSessionState::Error || SessionState == EBHSessionState::Leaving)
+    if (!IsValid(NetDriver) || SessionState == EBHSessionState::Error || SessionState == EBHSessionState::Leaving)
     {
         return;
     }
@@ -145,8 +145,11 @@ void UBHSessionSubsystem::HandleNetworkFailure(UWorld* World, UNetDriver* NetDri
     {
         return;
     }
-    if (SessionState == EBHSessionState::InSession &&
-        (!bOwnedCurrentDriver || World->GetNetMode() != NM_Client))
+    // Direct-map and PIE guests can be connected without a menu Join action.
+    // A pending connection, another PIE world or our own Leave is not a lost host.
+    const bool bWasPlaying = SessionState == EBHSessionState::InSession || SessionState == EBHSessionState::Idle;
+    if (bWasPlaying && (!bOwnedCurrentDriver || World == DepartingWorld.Get() || World->bIsTearingDown ||
+        World->GetNetMode() != NM_Client || !NetDriver->ServerConnection))
     {
         return;
     }
@@ -164,7 +167,23 @@ void UBHSessionSubsystem::HandleNetworkFailure(UWorld* World, UNetDriver* NetDri
     }
 #endif
     UE_LOG(LogTemp, Warning, TEXT("BH_SESSION_NETWORK_FAILURE type=%d detail=%s"), static_cast<int32>(FailureType), *ErrorString);
-    FailSessionAction(NSLOCTEXT("BrokenHorizon", "SessionNetworkFailure", "Campaign connection failed. Please try again."));
+    if (bWasPlaying) { DepartingWorld = World; }
+    if (FailureType == ENetworkFailure::NetGuidMismatch || FailureType == ENetworkFailure::NetChecksumMismatch ||
+        FailureType == ENetworkFailure::OutdatedClient || FailureType == ENetworkFailure::OutdatedServer)
+    {
+        FailSessionAction(NSLOCTEXT("BrokenHorizon", "SessionVersionMismatch",
+            "Campaign versions differ. Check that both players have the same build before joining."), bWasPlaying);
+    }
+    else if (bWasPlaying)
+    {
+        FailSessionAction(NSLOCTEXT("BrokenHorizon", "SessionHostLost",
+            "Wait for the host to reopen the LAN campaign.\nChoose JOIN CAMPAIGN. You will return with a fresh kit."), true);
+    }
+    else
+    {
+        FailSessionAction(NSLOCTEXT("BrokenHorizon", "SessionNetworkFailure",
+            "Campaign connection failed. Check the host and your connection, then try again."));
+    }
 }
 
 bool UBHSessionSubsystem::IsOpeningSoloCampaign() const
@@ -667,6 +686,7 @@ bool UBHSessionSubsystem::OpenMainMenu()
     ClearPendingTravel();
     bPendingContinueCampaign = false;
     bLoadContinueAfterListenTravel = false;
+    DepartingWorld = GetWorld();
     UGameplayStatics::OpenLevel(this, FName(*PackageName));
     SetSessionState(
         EBHSessionState::Idle,
@@ -684,12 +704,13 @@ void UBHSessionSubsystem::SetSessionState(
     const FText& Message
 )
 {
+    if (NewState != EBHSessionState::Error) { bLostHostConnection = false; }
     SessionState = NewState;
     SessionStatusMessage = Message;
     OnSessionStateChanged.Broadcast(NewState, Message);
 }
 
-void UBHSessionSubsystem::FailSessionAction(const FText& Message)
+void UBHSessionSubsystem::FailSessionAction(const FText& Message, bool bHostLost)
 {
     const bool bFailedContinue = PendingContinueRequestID.IsValid();
     const bool bSolo = IsOpeningSoloCampaign();
@@ -705,13 +726,16 @@ void UBHSessionSubsystem::FailSessionAction(const FText& Message)
     bLoadContinueAfterListenTravel = false;
     ClearPendingTravel();
     bSoloLaunchFailed = bSolo;
+    bLostHostConnection = bHostLost;
     SetSessionState(EBHSessionState::Error, Message);
-    UE_LOG(
-        LogTemp,
-        Error,
-        TEXT("BH_SESSION_ERROR %s"),
-        *Message.ToString()
-    );
+    if (bHostLost)
+    {
+        UE_LOG(LogTemp, Display, TEXT("BH_SESSION_HOST_LOST %s"), *Message.ToString());
+    }
+    else
+    {
+        UE_LOG(LogTemp, Error, TEXT("BH_SESSION_ERROR %s"), *Message.ToString());
+    }
     if (bFailedContinue) { ReturnToMenuAfterContinueFailure(); }
 }
 void UBHSessionSubsystem::ClearSessionDelegates()
@@ -862,7 +886,7 @@ void UBHSessionSubsystem::HandleFindSessionsComplete(
             NSLOCTEXT(
                 "BrokenHorizon",
                 "SessionNoneFound",
-                "No joinable Broken Horizon campaign was found."
+                "No open campaign found. Check that the host is in game with a free slot, then choose JOIN CAMPAIGN."
             )
         );
         return;
@@ -1100,7 +1124,20 @@ void UBHSessionSubsystem::HandleContinueLoadComplete(FGuid RequestID, EBHLoadPro
 
 void UBHSessionSubsystem::HandlePostLoadMap(UWorld* LoadedWorld)
 {
-    if (IsCurrentSessionWorld(LoadedWorld)) { bContinueFailureMenuTravelPending = false; }
+    if (IsCurrentSessionWorld(LoadedWorld))
+    {
+        bContinueFailureMenuTravelPending = false;
+        // A direct connection can bypass the search and join states entirely.
+        // Keep the explanation through the menu, then retire it on a new client world.
+        const UNetDriver* Driver = LoadedWorld->GetNetDriver();
+        if (LostHostConnection() && LoadedWorld != DepartingWorld.Get() && !LoadedWorld->bIsTearingDown &&
+            IsValid(Driver) && Driver->ServerConnection && LoadedWorld->GetNetMode() == NM_Client)
+        {
+            DepartingWorld.Reset();
+            SetSessionState(EBHSessionState::InSession, NSLOCTEXT("BrokenHorizon", "SessionConnected", "Connected to campaign."));
+            return;
+        }
+    }
     if (IsOpeningSoloCampaign() && IsCurrentSessionWorld(LoadedWorld) &&
         LoadedWorld->GetNetMode() == NM_Standalone && LoadedWorld != PendingTravelOrigin.Get() &&
         UWorld::RemovePIEPrefix(LoadedWorld->GetOutermost()->GetName()) == PendingTravelPackage)

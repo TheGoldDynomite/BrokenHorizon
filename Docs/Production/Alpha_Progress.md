@@ -1,5 +1,20 @@
 # Alpha progress
 
+## Losing a host on 2026-12-31
+
+Previously a direct guest saw Ready when the host left. The
+[720p guest view](FirstLight/59-Host-Loss.png) now explains how to rejoin
+and what happens to the kit. In the listen run, the host saved one
+checkpoint and saw the idle menu. The guest had Join Campaign enabled,
+with user and keyboard focus. Voluntary departure did not display a warning.
+
+For a repeatable interruption, the test reopened the map on the dedicated
+PIE server alone. Each of the two clients got one message. Both rejoined
+over loopback with new player IDs. A second interruption and return worked
+again. Both sessions reported In Session after each return. Each forced
+drop produced the expected Unreal FailureReceived and ConnectionLost events.
+This exercise did not search other computers or test recovery over the internet.
+
 ## Using the kit under pressure on 2026-12-31
 
 The same client is looking at the Admin card in the first five views.
