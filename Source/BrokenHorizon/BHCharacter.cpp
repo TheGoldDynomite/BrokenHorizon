@@ -8953,7 +8953,7 @@ bool ABHCharacter::AdoptSharedMissionStateFrom(
     // Restoring those empty IDs as an active mission would restart the card hunt.
     const bool bAtStaging = SourceCharacter->bOperationDebriefAcknowledged &&
         !SourceCharacter->bRuntimeWarOperation && SourceCharacter->GetCurrentObjectiveID().IsNone() &&
-        BHOperationRoute::HasFirstLightVictory(GetWorld());
+        (BHOperationRoute::HasFirstLightVictory(GetWorld()) || BHOperationRoute::HasKoronaDefenseVictory(GetWorld()));
     bool bAdopted = true;
     if (bAtStaging)
     {
@@ -11686,7 +11686,7 @@ bool ABHCharacter::ExecuteDeployOperationRequest(
     // save owner regardless of which player's deployment input arrived first.
     if (GetNetMode() == NM_ListenServer && !IsLocallyControlled() &&
         SectorID == TEXT("KoronaCrossroads") && OperationType == EBHWarPriorityType::Defend &&
-        BHOperationRoute::HasFirstLightVictory(GetWorld()))
+        (BHOperationRoute::HasFirstLightVictory(GetWorld()) || BHOperationRoute::HasKoronaDefenseVictory(GetWorld())))
     {
         ABHCharacter* Host = BHPlayerResolver::Find(this);
         if (!IsValid(Host) || !Host->IsLocallyControlled() || Host->bIsHandlingMissionComplete ||

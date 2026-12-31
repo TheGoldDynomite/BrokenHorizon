@@ -1,5 +1,77 @@
 # Alpha progress
 
+## From the title to turn two on 2026-12-31
+
+The [new campaign view](FirstLight/60-First-Light-LAN.png) is a live
+1280 × 720 window. The 3434 × 1402 check also kept the controls clear of
+the partner's face. With three profiles, the [title](FirstLight/61-Resume-First-Light.png)
+showed Solo at Admin, the pair at Comms and Host Continue enabled.
+
+### Join, leave and recover
+
+The three-window run used UE's LAN search with a test tag unique to this
+editor. Menu callbacks drove Host and Join. Searching before launch
+showed a retry instruction. Once the host resumed, the same guest found
+the game. A third window tried the local address directly. It stayed on
+the menu and reported a full campaign. The pair kept playing.
+
+The guest walked, fired and reloaded. The host saw 30 loaded and 89 spare.
+After leaving voluntarily the guest saw Ready. A new connection received
+30 and 90. The host still had no smoke. Ending the game put the guest on
+[Join Campaign](FirstLight/62-Join-First-Light.png). Swapping which
+window hosted worked again. The solo and shared file hashes matched
+their pre-test values. In separate fixtures a damaged primary recovered
+from backup and two invalid files stayed intact with hosting disabled.
+
+### A fresh pair with uneven supplies
+
+The following run used ordinary gameplay actions driven by scripts.
+The script aimed, injected movement and actions and sent report keys.
+No player teleports, forced kills or injected gear were used in this run.
+It does not measure how quickly two people can understand the game.
+
+| Step | Result |
+| --- | --- |
+| Security | Early refusal left the card and two charges intact. The guest took the card. The host opened the door. |
+| Comms | The host died, returned with 15 rounds loaded and 90 spare and walked back from the shelter. The guest was down. One dressing stabilized the guest at 1 HP. One medkit restored movement at 35 HP. |
+| Rally | They cleared three guards and took opposite lanes. Both had 82 HP. The host had 30 loaded and two spare, the guest 30 and 68. One medkit remained on the host and none on the guest. Both read turn one and 94 merit. |
+| Defense | One supply charge reduced Western FOB from 80 to 70. The connected restart kept both kits and the order. Both views counted four attackers defeated in two waves and eight seconds held. |
+| Return | The guest reached staging first. Both views counted one of two. Both players and both support fighters made it back. The shared report showed 191 merit, two returning support fighters and 138 rounds between those fighters. |
+
+The host returned to the [title](FirstLight/63-Defended-Korona.png).
+A different editor process opened the pair's saved game. Both windows
+showed turn two, 53% local support, 45% enemy response and the same
+10-supply defense at Korona. The host had 82 HP and 19 rounds with no
+reserve. A fresh guest had 100 HP and the starting kit. Neither had a
+report blocking movement. Both opened Command with the map action.
+
+The resumed HUD lacked a next step. Command showed the host's 19 rounds
+against a recommendation of 90 in the same format the field uses for
+loaded and spare rounds. Record the two numbers separately on the repeat.
+Two PCs, a controller and an unaided pair remain separate checks.
+
+### Replaying the same defense checkpoint
+
+The staged code and original tracked map ran in a separate UE 5.9
+project without the local scenery or follow-up mission changes. The
+pair repelled four attackers, returned with two support fighters and
+earned 191 merit. The host saved from Command. On the next join,
+three guards reappeared. The guest was told to find the red card,
+which had already been collected.
+
+The successful defense had replaced the capture as the latest report.
+[BHOperationRoute](../../Source/BrokenHorizon/Private/BHOperationDestination.cpp)
+now recognizes the completed defense at a friendly Korona. Save restore
+can remove the opening guards and a new pawn can join the host between
+orders. The listen host remains the save owner.
+
+Repeat by resuming that turn-two save in a fresh process and joining
+from the title. Both clients should have an unlocked door, no card, no
+opening hostiles and no active mission. The same files passed after
+the fix. The host had 64 HP and 30 loaded plus 71 reserve. The guest
+had 100 HP and 30 plus 90. Both saw 53% support, 45% response and
+another defense order. The corrected resume logged no network failure.
+
 ## Losing a host on 2026-12-31
 
 Previously a direct guest saw Ready when the host left. The

@@ -363,3 +363,18 @@ An interrupted connection rejoins with starting stock. The order and cost
 still stand. A seamless restart can restore both personal kits, including
 their positions. This adds no account identifiers or save format changes.
 Rejoining with the former kit remains a separate identity decision.
+
+## D-030 - Give the pair an independent First Light campaign
+
+**Accepted 2026-12-31.** Host First Light and Resume First Light share
+a two-seat LAN campaign. The host owns `BrokenHorizon_FirstLightCoop`
+and its `_Backup` slot. Both must describe the First Light map before
+they can be used. The existing solo and world slot names remain valid.
+Direct map launches still use the shared profile. The game instance
+selects the campaign before travel and clears the selection at the menu.
+
+This lets a pair continue the opening without replacing either player's
+solo or world campaign. A reconnect uses the starting kit under D-029.
+An unreadable pair of files blocks this host action and leaves the files
+intact. Automatic LAN selection presumes one available campaign. Discovery
+among multiple intended hosts and remote identity remain open.

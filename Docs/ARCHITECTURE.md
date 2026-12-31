@@ -1,5 +1,29 @@
 # Broken Horizon - Architecture
 
+## First Light from the title
+
+[UBHMainMenuWidget](../Source/BrokenHorizon/Private/BHFirstLightMenu.cpp)
+presents a pair action alongside Solo and the world campaign.
+[UBHSessionSubsystem](../Source/BrokenHorizon/Private/BHSessionSubsystem.cpp)
+resolves the online subsystem for the current world. HostFirstLightPair
+requests two LAN seats and an explicit destination. The menu reads
+summary data before travel. Loading the checkpoint must finish before
+success. A failed launch clears the pair selection and drops a newly
+created advertisement. PIE can restrict searches to its own editor.
+
+[UBHSaveSubsystem](../Source/BrokenHorizon/Private/BHSaveSubsystem.cpp)
+keeps the selected profile on the game instance through travel. Solo and
+pair slots validate the First Light map. A campaign reset discards the
+old squad snapshots. [ABHGameMode](../Source/BrokenHorizon/BHGameMode.cpp)
+also enforces the two-player cap on the host so a direct connection
+cannot claim a third seat.
+
+[SBHFirstLightBackdrop](../Source/BrokenHorizon/Private/BHFirstLightBackdrop.h)
+shares the captured game frame across open title screens. The procedural
+fallback remains available when the file is missing. The Slate folder
+has an explicit staging entry in `Config/DefaultGame.ini`. Verify it in
+an approved build before relying on it outside the editor.
+
 ## Session loss and return
 
 `UBHSessionSubsystem::HandleNetworkFailure` accepts a played guest's

@@ -280,7 +280,7 @@ void UBHMainMenuWidget::NativeConstruct()
     }
     else
     {
-        RefreshSoloEntry();
+        RefreshFirstLightEntries();
         RefreshContinueState();
     }
 }
@@ -333,6 +333,10 @@ void UBHMainMenuWidget::FocusInitialControl()
     if (IsValid(SoloCampaignButton))
     {
         if (SoloCampaignButton->GetIsEnabled()) { FocusControl(SoloCampaignButton, TEXT("solo")); }
+        else if (IsValid(FirstLightPairButton) && FirstLightPairButton->GetIsEnabled())
+        {
+            FocusControl(FirstLightPairButton, TEXT("first_light_pair"));
+        }
         else { FocusControl(SettingsButton, TEXT("settings")); }
         return;
     }
@@ -368,7 +372,7 @@ void UBHMainMenuWidget::RefreshContinueState()
     {
         ContinueButton->SetIsEnabled(
             IsValid(SaveSubsystem) &&
-            !bMenuBusy && !SaveSubsystem->IsSoloCampaign() && SaveSubsystem->HasValidSaveGame() &&
+            !bMenuBusy && SaveSubsystem->IsSharedCampaign() && SaveSubsystem->HasValidSaveGame() &&
             (!IsValid(SessionSubsystem) ||
                 !SessionSubsystem->IsSessionActionPending())
         );
@@ -382,13 +386,27 @@ void UBHMainMenuWidget::HandleSoloClicked()
         !SoloCampaignButton->GetIsEnabled() || Session->IsSessionActionPending()) { return; }
     if (!Session->PlaySoloCampaign(bSoloContinue))
     {
-        RefreshSoloEntry();
+        RefreshFirstLightEntries();
         if (IsValid(SoloDetails))
         {
             SoloDetails->SetText(NSLOCTEXT("BrokenHorizon", "SoloOpenRejected",
                 "Solo campaign could not open. Your checkpoint was left intact."));
         }
         FocusInitialControl();
+    }
+}
+
+void UBHMainMenuWidget::HandleFirstLightPairClicked()
+{
+    auto* Session = GetSessionSubsystem();
+    if (bMenuBusy || !IsValid(Session) || !IsValid(FirstLightPairButton) ||
+        !FirstLightPairButton->GetIsEnabled() || Session->IsSessionActionPending()) { return; }
+
+    if (!Session->HostFirstLightPair(bPairContinue))
+    {
+        RefreshFirstLightEntries();
+        ReportSessionActionStartFailure(Session, NSLOCTEXT("BrokenHorizon", "PairOpenRejected",
+            "First Light could not open for two players. Your saves are unchanged."));
     }
 }
 
@@ -400,7 +418,7 @@ void UBHMainMenuWidget::HandleNewGameClicked()
         ? GameInstance->GetSubsystem<UBHSaveSubsystem>()
         : nullptr;
 
-    if (!IsValid(SaveSubsystem) || SaveSubsystem->IsSoloCampaign() ||
+    if (!IsValid(SaveSubsystem) || !SaveSubsystem->IsSharedCampaign() ||
         !SaveSubsystem->DeleteSaveGame())
     {
         OnMenuActionFailed(
@@ -441,7 +459,7 @@ void UBHMainMenuWidget::HandleContinueClicked()
     UBHSessionSubsystem* SessionSubsystem =
         GetSessionSubsystem();
 
-    if (!IsValid(SaveSubsystem) || SaveSubsystem->IsSoloCampaign() ||
+    if (!IsValid(SaveSubsystem) || !SaveSubsystem->IsSharedCampaign() ||
         !SaveSubsystem->HasValidSaveGame() ||
         !IsValid(SessionSubsystem) ||
         !SessionSubsystem->HostCampaign(true))
@@ -528,7 +546,7 @@ void UBHMainMenuWidget::HandleSettingsClosed()
 {
     SettingsWidget = nullptr;
     SetVisibility(ESlateVisibility::Visible);
-    RefreshSoloEntry();
+    RefreshFirstLightEntries();
     RefreshContinueState();
     FocusControl(SettingsButton, TEXT("settings"));
 }
@@ -546,11 +564,12 @@ void UBHMainMenuWidget::HandleSessionStateChanged(
         State == EBHSessionState::Leaving;
 
     bMenuBusy = bActionPending;
-    if (IsValid(SoloCampaignButton))
+    if (bActionPending)
     {
-        if (bActionPending) { SoloCampaignButton->SetIsEnabled(false); }
-        else { RefreshSoloEntry(); }
+        if (IsValid(SoloCampaignButton)) { SoloCampaignButton->SetIsEnabled(false); }
+        if (IsValid(FirstLightPairButton)) { FirstLightPairButton->SetIsEnabled(false); }
     }
+    else { RefreshFirstLightEntries(); }
 
     if (IsValid(NewGameButton))
     {
@@ -576,11 +595,16 @@ void UBHMainMenuWidget::HandleSessionStateChanged(
         {
             SoloDetails->SetVisibility(bShowStatus ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
         }
+        if (IsValid(PairDetails))
+        {
+            PairDetails->SetVisibility(bShowStatus ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+        }
         if (IsValid(SoloCaption))
         {
             SoloCaption->SetText(bShowStatus && !bSolo
                 ? NSLOCTEXT("BrokenHorizon", "SessionCaption", "SESSION STATUS")
-                : NSLOCTEXT("BrokenHorizon", "CampaignCaption", "SOLO CAMPAIGN"));
+                : bSolo ? NSLOCTEXT("BrokenHorizon", "CampaignCaption", "SOLO CAMPAIGN")
+                : NSLOCTEXT("BrokenHorizon", "FirstLightLocation", "KORONA CROSSROADS"));
         }
         if (IsValid(SoloHeading))
         {

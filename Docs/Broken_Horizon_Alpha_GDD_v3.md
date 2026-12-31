@@ -1,6 +1,6 @@
 # Broken Horizon game design for the two-player alpha
 
-**Version 3.1, 31 December 2026.** First Light and the six-sector resistance campaign. Pre-alpha on Unreal Engine 5.9 for Windows. The [design modules](GDD_Modules/Broken_Horizon_Modular_GDD_Index.docx) hold the wider scope.
+**Version 3.2, 31 December 2026.** First Light and the six-sector resistance campaign. Pre-alpha on Unreal Engine 5.9 for Windows. The [design modules](GDD_Modules/Broken_Horizon_Modular_GDD_Index.docx) hold the wider scope.
 
 ## A foothold at Korona
 
@@ -12,7 +12,9 @@ Broken Horizon is a first-person guerrilla warfare simulation. The pair works fo
 
 ### The first playable milestone
 
-Two people start at Korona, clear First Light, defend the captured compound and return with the survivors. They compare one shared report, check their separate kits and explain their next order. Repeat with the roles reversed, using normal controls without developer help.
+On the same LAN, choose **Host First Light**. Once the host is in the field, the partner chooses **Join Campaign**. On a later visit the host chooses **Resume First Light**. See the [title screen](Production/FirstLight/60-First-Light-LAN.png).
+
+Clear First Light at Korona, repel the counterattack and return with the survivors. Compare one shared report and two personal kits. Each player explains the next order. Repeat with the roles reversed and no developer help.
 
 Aim for **15–25 minutes from staging to the first report** with a new pair. Time the counterattack separately. These are [pacing targets](GDD_Modules/GDD-06_Missions_and_First_Light.docx). A timed human run is still due.
 
@@ -56,12 +58,12 @@ The server decides each outcome. Players share access and orders, each with thei
 | --- | --- |
 | First Light and idle planning | In First Light, pause strategic time between orders. The first result advances one turn. Active orders keep their deadlines. |
 | Connected restart | Keep one order and one charge. Restoring distinct kits currently requires the original connection and matching primary save. |
-| Lost connection | Explain how to rejoin. Check identity, item counts and the order after reconnecting. Never transfer a stranger’s kit. |
+| Lost connection | The host reopens the campaign. A guest uses Join Campaign and gets a fresh kit. Saved progress stays with the host. |
 | Continue | Report success after loading. Offer a valid backup if needed. If both files fail, preserve them and explain why. |
 
-**Save boundaries.** Start Solo uses BrokenHorizon_Solo. Hosted and direct-map games use BrokenHorizon_Checkpoint. Each has its own backup. Use separate test profiles.
+**Save boundaries.** First Light uses BrokenHorizon_FirstLightCoop for a pair and BrokenHorizon_Solo for one player. The world campaign and direct map starts use BrokenHorizon_Checkpoint. Each has a backup.
 
-**Hosting.** Test one listen host and one guest, then two clients on a dedicated server. Compare both reports and inventories. This UE 5.9 installation lists Game and Editor targets. A packaged server still needs a build path.
+**Hosting.** Host New Campaign replaces world progress. Test with separate profiles. Repeat as a listen pair and on a dedicated server. A packaged server still needs a build path.
 
 ## Keeping the resistance alive
 

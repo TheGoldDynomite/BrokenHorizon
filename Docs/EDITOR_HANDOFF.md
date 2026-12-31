@@ -4,6 +4,41 @@ These items remain pending because C++ build and NullRHI automation cannot
 prove Blueprint assignments, binary asset wiring, rendered layout, navigation,
 interaction feel, or client/server presentation.
 
+## Host First Light
+
+Use `/Game/BrokenHorizon/Maps/L_MainMenu`. This path starts at the
+[title screen](Production/FirstLight/60-First-Light-LAN.png) in UE 5.9.
+No controller Blueprint changes or new assets are required for the controls.
+Use separate test profiles. The pair keeps one host save and backup.
+
+1. Open **Play options > Advanced Settings > Multiplayer Options**.
+   Use **Play Standalone**, **Number of Players 2** and
+   **Run Under One Process**. Use **New Editor Window (PIE)**.
+   To restrict the search to this editor, enter `bh.Session.LocalPIEOnly 1`
+   in the Output Log before starting. For the connected checkpoint test
+   also enter `net.AllowPIESeamlessTravel 1`.
+2. In one window choose **Host First Light**. Wait until the character
+   can move. In the other choose **Join Campaign**. Check Admin on both.
+   For a repeat use [Resume First Light](Production/FirstLight/61-Resume-First-Light.png).
+   Do not click **Host New Campaign** for this test. It starts over in
+   the separate world campaign.
+3. Give the characters different kits. Have the guest leave and return.
+   Check for starting gear on the new connection and the host's current
+   objective. Compare a connected restart during defense separately.
+4. Return to the menu as host. Check that the guest sees
+   [Join Campaign](Production/FirstLight/62-Join-First-Light.png) highlighted.
+   Resume as host and rejoin. Check the campaign location and inventory.
+   On another pass reverse the hosting roles using separate test saves.
+5. Stop PIE and restore the original window, player and console settings.
+   Both console variables default to 0 here. For two PCs keep the local
+   search filter at 0 and use one standalone PIE window on each machine.
+   Test on a LAN with only the intended open campaign. Search currently
+   selects the first eligible game.
+
+Check the title at 1280 × 720 and at 3434 × 1402. The player's eyes and
+the objectives should stay clear of the controls. Inspect the partner's
+trigger hand and optic in motion. Retry a reload interrupted by damage.
+
 ## Lose and rejoin a host
 
 1. Use a test profile. Open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`.

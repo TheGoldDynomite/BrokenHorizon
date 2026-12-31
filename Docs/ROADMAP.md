@@ -7,11 +7,11 @@ describes the experience. The [timeline](Production/outputs/01a2c9e4-a366-75c1-b
 holds the editable estimates and the [production roadmap](Production/Alpha_Roadmap.md)
 defines the gates after this run.
 
-**Immediate engineering work.** Start a two-player First Light session
-from the title screen and explain how a guest can return after host loss.
-The [scripted pair](Production/Alpha_Progress.md) checked the scaled kit
-and the fixed stores after rejoining. Check recognition of friendly
-reinforcements and time to regroup with two people.
+**Immediate engineering work.** The [title route](EDITOR_HANDOFF.md#host-first-light)
+passed a scripted two-player run through the defense and a cold resume.
+Next, make Command discoverable at the shelter and separate ammunition
+on hand from the amount recommended for the order. Check the next order
+and both kits with two people on separate PCs.
 
 ## 1. Fix the starting HUD and agree on the test setup
 

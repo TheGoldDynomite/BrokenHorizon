@@ -47,6 +47,9 @@ protected:
     void HandleSoloClicked();
 
     UFUNCTION()
+    void HandleFirstLightPairClicked();
+
+    UFUNCTION()
     void HandleNewGameClicked();
 
     UFUNCTION()
@@ -75,6 +78,9 @@ protected:
 
     UPROPERTY(Transient)
     TObjectPtr<UButton> SoloCampaignButton;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UButton> FirstLightPairButton;
 
     UPROPERTY(meta = (BindWidgetOptional))
     TObjectPtr<UButton> NewGameButton;
@@ -106,9 +112,10 @@ private:
 
     void EnsureMultiplayerMenuControls();
     void BuildCampaignMenu();
-    void RefreshSoloEntry();
+    void RefreshFirstLightEntries();
 
     bool bSoloContinue = false;
+    bool bPairContinue = false;
     bool bMenuBusy = false;
 
     UPROPERTY(Transient)
@@ -119,6 +126,9 @@ private:
 
     UPROPERTY(Transient)
     TObjectPtr<UTextBlock> SoloDetails;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UTextBlock> PairDetails;
 
     void ReportSessionActionStartFailure(
         UBHSessionSubsystem* SessionSubsystem,

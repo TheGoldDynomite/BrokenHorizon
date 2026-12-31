@@ -77,6 +77,25 @@ bool BHOperationRoute::HasFirstLightVictory(const UWorld* World)
         War->GetSectorState(Result.SectorID).Owner == EBHWarFaction::Friendly;
 }
 
+bool BHOperationRoute::HasKoronaDefenseVictory(const UWorld* World)
+{
+    if (!IsValid(World) || World->GetNetMode() == NM_Standalone ||
+        !World->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox")))
+    {
+        return false;
+    }
+
+    const auto* Game = World->GetGameInstance();
+    const auto* War = IsValid(Game) ? Game->GetSubsystem<UBHWarSubsystem>() : nullptr;
+    if (!IsValid(War)) { return false; }
+
+    const auto& Progress = War->GetCampaignProgression();
+    const auto& Result = Progress.LastAfterAction;
+    return Progress.SuccessfulOperations >= 2 && Result.bSucceeded &&
+        Result.OperationType == EBHWarPriorityType::Defend && Result.SectorID == TEXT("KoronaCrossroads") &&
+        War->GetSectorState(Result.SectorID).Owner == EBHWarFaction::Friendly;
+}
+
 TArray<ABHEnemySoldier*> BHOperationRoute::FindAssaultGarrison(const UWorld* World)
 {
     TArray<ABHEnemySoldier*> Guards;

@@ -1,5 +1,24 @@
 # Broken Horizon - Test Matrix
 
+## Title launch and save isolation
+
+Run `Tools/Validate.ps1 -RequireTests`. The session suite includes
+`BrokenHorizon.Multiplayer.Session.FirstLightPairProfile`. It checks
+all six slot names, the seat limit, profile selection, rejection of a
+second launch and recovery from a full server. See
+[the tests](../Source/BrokenHorizon/Private/Tests/BHSessionAutomationTests.cpp).
+
+Follow [Host First Light](EDITOR_HANDOFF.md#host-first-light) in PIE.
+Start a guest search before the host starts. Retry with one open seat.
+Try to join a full game, then let the guest leave and rejoin. Compare
+IDs, inventory and the active objective. Exit as host. The guest must
+land on Join Campaign. Verify that the other profiles stayed unchanged.
+
+Use isolated test slots for recovery. On an opening save, check an
+unreadable primary with a usable backup. Two bad files must disable the
+host entry and leave both intact. Test each launch again after an editor
+restart. A second machine and a human pair remain open.
+
 ## Guest connection recovery
 
 `Tools/Validate.ps1 -RequireTests` runs

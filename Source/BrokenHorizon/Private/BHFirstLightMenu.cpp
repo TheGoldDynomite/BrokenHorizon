@@ -38,6 +38,17 @@ void StyleMenuType(UTextBlock& Label, int32 Size, FLinearColor Color, int32 Trac
     Label.SetVisibility(ESlateVisibility::HitTestInvisible);
 }
 
+FText FirstLightCheckpoint(const FBHFirstLightCampaignSummary& Info)
+{
+    // Use the saved objective during the opening, when both slots can still
+    // read turn zero. Later operations use the campaign clock.
+    if (Info.OpeningObjective == TEXT("FindRedKeycard")) { return NSLOCTEXT("BrokenHorizon", "MenuAdmin", "01 Admin"); }
+    if (Info.OpeningObjective == TEXT("UnlockSecurityDoor")) { return NSLOCTEXT("BrokenHorizon", "MenuSecurity", "02 Security"); }
+    if (Info.OpeningObjective == TEXT("EliminateGuard")) { return NSLOCTEXT("BrokenHorizon", "MenuComms", "03 Comms"); }
+    if (Info.OpeningObjective == TEXT("ReachExtraction")) { return NSLOCTEXT("BrokenHorizon", "MenuRally", "04 Rally"); }
+    return FText::Format(NSLOCTEXT("BrokenHorizon", "MenuTurn", "Turn {0}"), Info.Turn);
+}
+
 void StyleMenuAction(UButton& Button, bool bPrimary)
 {
     const auto Brush = [](FLinearColor Color)
@@ -137,27 +148,36 @@ void UBHMainMenuWidget::BuildCampaignMenu()
     auto* Label = WidgetTree->ConstructWidget<UTextBlock>();
     SoloCampaignButton->SetContent(Label);
     SoloCampaignButton->OnClicked.AddUniqueDynamic(this, &UBHMainMenuWidget::HandleSoloClicked);
+    FirstLightPairButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("FirstLightPairButton"));
+    FirstLightPairButton->SetContent(WidgetTree->ConstructWidget<UTextBlock>());
+    FirstLightPairButton->OnClicked.AddUniqueDynamic(this, &UBHMainMenuWidget::HandleFirstLightPairClicked);
     const auto Action = [&Place](UButton* Button, double Y, bool bPrimary = false)
     {
         StyleMenuAction(*Button, bPrimary);
         Place(Button, 96, Y, 410, bPrimary ? 75 : 56);
     };
-    Action(SoloCampaignButton, 293, true);
-    Text(NSLOCTEXT("BrokenHorizon", "MenuMultiplayer", "MULTIPLAYER"), 96, 401, 215, 30, 13, Muted, 170);
-    Rule(265, 413, 241, 1, Muted, 0.38f);
-    Action(NewGameButton, 436);
-    Action(ContinueButton, 500);
-    Action(JoinCampaignButton, 564);
-    Rule(96, 661, 410, 1, Muted, 0.38f);
-    Action(SettingsButton, 701);
-    Action(QuitButton, 765);
+    Action(SoloCampaignButton, 270, true);
+    Text(NSLOCTEXT("BrokenHorizon", "MenuPair", "TWO PLAYERS   /   LAN"), 96, 363, 320, 30, 13, Muted, 120);
+    Rule(343, 375, 163, 1, Muted, 0.38f);
+    Action(FirstLightPairButton, 398);
+    Action(JoinCampaignButton, 462);
+    Text(NSLOCTEXT("BrokenHorizon", "MenuRegion", "WORLD CAMPAIGN"), 96, 538, 320, 30, 13, Muted, 120);
+    Rule(312, 550, 194, 1, Muted, 0.38f);
+    Action(NewGameButton, 573);
+    Action(ContinueButton, 637);
+    Rule(96, 718, 410, 1, Muted, 0.38f);
+    Action(SettingsButton, 744);
+    Action(QuitButton, 808);
 
-    Rule(748, 663, 4, 146, Gold);
-    SoloCaption = Text(NSLOCTEXT("BrokenHorizon", "CampaignCaption", "SOLO CAMPAIGN"), 780, 656, 720, 30, 13, Gold, 170);
-    SoloHeading = Text(NSLOCTEXT("BrokenHorizon", "FirstLightTitle", "FIRST LIGHT"), 778, 686, 720, 58, 30, Paper, 34);
-    SoloDetails = Text(FText::GetEmpty(), 780, 748, 720, 110, 16, Muted);
+    Rule(748, 627, 4, 212, Gold);
+    SoloCaption = Text(NSLOCTEXT("BrokenHorizon", "FirstLightLocation", "KORONA CROSSROADS"), 780, 620, 720, 30, 13, Gold, 170);
+    SoloHeading = Text(NSLOCTEXT("BrokenHorizon", "FirstLightTitle", "FIRST LIGHT"), 778, 650, 720, 58, 30, Paper, 34);
+    SoloDetails = Text(FText::GetEmpty(), 780, 710, 720, 66, 16, Paper);
     SoloDetails->SetAutoWrapText(true);
     SoloDetails->SetWrapTextAt(720);
+    PairDetails = Text(FText::GetEmpty(), 780, 782, 720, 76, 16, Muted);
+    PairDetails->SetAutoWrapText(true);
+    PairDetails->SetWrapTextAt(720);
 
     if (auto* Panel = Cast<UBorder>(SessionStatusText->GetParent()))
     {
@@ -165,7 +185,7 @@ void UBHMainMenuWidget::BuildCampaignMenu()
     }
     StyleMenuType(*SessionStatusText, 17, MenuInk(Paper));
     SessionStatusText->SetWrapTextAt(720);
-    Place(SessionStatusText, 780, 695, 720, 160);
+    Place(SessionStatusText, 780, 671, 720, 175);
 
     auto* Layout = Root->AddChildToCanvas(Scale);
     Layout->SetAnchors(FAnchors(0, 0, 1, 1));
@@ -173,14 +193,49 @@ void UBHMainMenuWidget::BuildCampaignMenu()
     Layout->SetZOrder(21);
 }
 
-void UBHMainMenuWidget::RefreshSoloEntry()
+void UBHMainMenuWidget::RefreshFirstLightEntries()
 {
-    if (!IsValid(SoloCampaignButton) || !IsValid(SoloDetails)) { return; }
+    if (!IsValid(SoloCampaignButton) || !IsValid(SoloDetails) ||
+        !IsValid(FirstLightPairButton) || !IsValid(PairDetails)) { return; }
     auto* Instance = GetGameInstance();
     const auto* Save = Instance ? Instance->GetSubsystem<UBHSaveSubsystem>() : nullptr;
+    const auto* Session = GetSessionSubsystem();
+    const bool bRejoin = IsValid(Session) && Session->LostHostConnection();
+    StyleMenuAction(*SoloCampaignButton, !bRejoin);
+    if (IsValid(JoinCampaignButton)) { StyleMenuAction(*JoinCampaignButton, bRejoin); }
+
+    const bool bReady = !bMenuBusy && IsValid(Save) && Save->IsSharedCampaign();
+    const auto Pair = IsValid(Save) ? Save->GetFirstLightPairSummary() : FBHFirstLightCampaignSummary();
+    bPairContinue = Pair.bExists;
+    FirstLightPairButton->SetIsEnabled(bReady && Pair.bAvailable);
+    if (auto* Label = Cast<UTextBlock>(FirstLightPairButton->GetContent()))
+    {
+        Label->SetText(!Pair.bAvailable ? NSLOCTEXT("BrokenHorizon", "PairUnavailable", "HOST UNAVAILABLE") :
+            bPairContinue ? NSLOCTEXT("BrokenHorizon", "PairContinue", "RESUME FIRST LIGHT") :
+            NSLOCTEXT("BrokenHorizon", "PairStart", "HOST FIRST LIGHT"));
+    }
+    if (!Pair.bAvailable)
+    {
+        PairDetails->SetText(Pair.bExists
+            ? NSLOCTEXT("BrokenHorizon", "PairUnreadable", "Two-player save unavailable. Both files are unchanged.")
+            : NSLOCTEXT("BrokenHorizon", "PairMapMissing", "The two-player map is unavailable."));
+    }
+    else if (Pair.bExists)
+    {
+        PairDetails->SetText(FText::Format(Pair.bFromBackup
+            ? NSLOCTEXT("BrokenHorizon", "PairBackup", "Two players   /   {0}   /   {1} merit\nResume will restore the last valid backup.")
+            : NSLOCTEXT("BrokenHorizon", "PairStats", "Two players   /   {0}   /   {1} merit\nResume, then have your partner choose Join Campaign."),
+            FirstLightCheckpoint(Pair), Pair.Merit));
+    }
+    else
+    {
+        PairDetails->SetText(NSLOCTEXT("BrokenHorizon", "PairStartGuide",
+            "For two players, choose Host First Light.\nOnce in the field, have your partner choose Join Campaign."));
+    }
+
     const auto Info = IsValid(Save) ? Save->GetSoloCampaignSummary() : FBHSoloCampaignSummary();
     bSoloContinue = Info.bExists;
-    SoloCampaignButton->SetIsEnabled(!bMenuBusy && Info.bAvailable && IsValid(Save) && !Save->IsSoloCampaign());
+    SoloCampaignButton->SetIsEnabled(bReady && Info.bAvailable);
     if (auto* Label = Cast<UTextBlock>(SoloCampaignButton->GetContent()))
     {
         Label->SetText(!Info.bAvailable ? NSLOCTEXT("BrokenHorizon", "SoloUnavailable", "SOLO UNAVAILABLE") :
@@ -201,15 +256,16 @@ void UBHMainMenuWidget::RefreshSoloEntry()
             : Info.bVictory ? NSLOCTEXT("BrokenHorizon", "SoloVictory", "All six sectors secured.")
             : NSLOCTEXT("BrokenHorizon", "SoloCheckpoint", "Resume at your last checkpoint.");
         SoloDetails->SetText(FText::Format(
-            NSLOCTEXT("BrokenHorizon", "SoloStats", "Turn {0}     /     {1} {1}|plural(one=operation,other=operations)     /     {2} merit\n{3}"),
-            Info.Turn, Info.Operations, Info.Merit, Status));
+            NSLOCTEXT("BrokenHorizon", "SoloStats", "Solo   /   {0}   /   {1} {1}|plural(one=operation,other=operations)   /   {2} merit\n{3}"),
+            FirstLightCheckpoint(Info), Info.Operations, Info.Merit, Status));
     }
     else
     {
         const auto* Settings = Instance ? Instance->GetSubsystem<UBHUserSettingsSubsystem>() : nullptr;
-        FString Key = IsValid(Settings) ? Settings->GetInputBindingPrompt(TEXT("WarMap")) : FString();
-        SoloDetails->SetText(FText::Format(
-            NSLOCTEXT("BrokenHorizon", "SoloBrief", "Press {0} in the field to open Strategic Command\nand choose your first operation."),
-            FText::FromString(Key.IsEmpty() ? TEXT("M") : Key)));
+        const FString Key = IsValid(Settings) ? Settings->GetInputBindingPrompt(TEXT("Interact")) : FString();
+        SoloDetails->SetText(FText::Format(IsValid(Settings) && Settings->IsHoldInteractionEnabled()
+            ? NSLOCTEXT("BrokenHorizon", "FirstLightHold", "Hold {0} to take the red card in 01 Admin.\nOpen 02 Security and clear the route to Comms.")
+            : NSLOCTEXT("BrokenHorizon", "FirstLightPress", "Press {0} to take the red card in 01 Admin.\nOpen 02 Security and clear the route to Comms."),
+            FText::FromString(Key.IsEmpty() ? TEXT("F") : Key)));
     }
 }

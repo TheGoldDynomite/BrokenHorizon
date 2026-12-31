@@ -1,5 +1,6 @@
 #include "BHFirstLightRifleView.h"
 
+#include "BHCharacter.h"
 #include "BHSquadmateAppearanceComponent.h"
 #include "BHWeaponComponent.h"
 #include "Animation/AnimSequence.h"
@@ -68,9 +69,6 @@ void UBHFirstLightRifleView::Fit(USkeletalMeshComponent& Source, bool bOwnerView
         if (!IsValid(Kit) || !IsValid(Kit->Rifle) || !IsValid(Kit->Optic) ||
             !IsValid(Kit->Optic->GetMaterial(1))) { return; }
 
-        // Match the imported grip and optic to the existing aimed pose.
-        // The original source sockets still control every gameplay transform.
-        const FTransform FitTransform(FQuat::Identity, FVector(-.006, -4.15, -5.635), FVector(.94));
         const USkeleton* Skeleton = Source.GetSkeletalMeshAsset()->GetSkeleton();
         if (!IsValid(Skeleton) || !IsValid(Kit->FireMotion) || !IsValid(Kit->ReloadMotion) ||
             Kit->FireMotion->GetSkeleton() != Skeleton || Kit->ReloadMotion->GetSkeleton() != Skeleton ||
@@ -97,7 +95,6 @@ void UBHFirstLightRifleView::Fit(USkeletalMeshComponent& Source, bool bOwnerView
         View->Model = NewObject<UPoseableMeshComponent>(Weapon, NAME_None, RF_Transient);
         View->Model->SetupAttachment(&Source);
         View->Model->SetSkinnedAssetAndUpdate(Kit->Rifle);
-        View->Model->SetRelativeTransform(FitTransform);
         ConfigurePart(*View->Model);
         View->Sight = NewObject<UStaticMeshComponent>(Weapon, NAME_None, RF_Transient);
         View->Sight->SetupAttachment(View->Model);
@@ -120,6 +117,15 @@ void UBHFirstLightRifleView::Fit(USkeletalMeshComponent& Source, bool bOwnerView
         View->Model->AddTickPrerequisiteComponent(View);
     }
 
+    // The remote mannequin grips higher and further forward than the
+    // first-person arms. Adjust only the display mesh and its attached sight.
+    // Re-evaluate on ownership changes, keeping the source muzzle untouched.
+    const ABHCharacter* Wearer = Cast<ABHCharacter>(Weapon->GetOwner());
+    const bool bPartner = !bOwnerView && IsValid(Wearer) && Wearer->UsesSquadmateBody() &&
+        Source.GetSkeletalMeshAsset()->GetFName() == TEXT("SK_AssaultRifle");
+    View->Model->SetRelativeTransform(bPartner
+        ? FTransform(FRotator(0, 7.8, 11.4), FVector(.42, 2.76, 2.75), FVector(.94))
+        : FTransform(FQuat::Identity, FVector(-.006, -4.15, -5.635), FVector(.94)));
     View->bFirstPerson = bOwnerView;
     View->Model->SetOnlyOwnerSee(bOwnerView);
     View->Sight->SetOnlyOwnerSee(bOwnerView);

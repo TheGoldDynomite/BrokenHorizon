@@ -561,12 +561,11 @@ FString FirstLightPackage()
     return {};
 }
 
-bool IsCompatibleCampaignSlot(const UBHSaveGame* Data, bool bSolo)
+bool IsCompatibleCampaignSlot(const UBHSaveGame* Data, bool bFirstLightOnly)
 {
-    // Reading and rotating the primary must agree on which maps are
-    // usable. A hosted save in the solo slot must never displace its backup.
+    // A world campaign in either First Light slot cannot displace a valid backup.
     return IsCompatibleCampaignSave(Data) &&
-        (!bSolo || Data->SavedLevelName == FName(*FPackageName::GetShortName(FirstLightPackage())));
+        (!bFirstLightOnly || Data->SavedLevelName == FName(*FPackageName::GetShortName(FirstLightPackage())));
 }
 
 FString CampaignTestSuffix()
@@ -584,13 +583,19 @@ FString CampaignTestSuffix()
 }
 }
 
-FString UBHSaveSubsystem::CampaignSlot(bool bSolo, bool bBackup)
+FString UBHSaveSubsystem::CampaignSlot(ECampaignProfile Profile, bool bBackup)
 {
-    // The choice belongs to the GameInstance, including during map travel.
-    // Existing hosted, direct-map and test campaigns retain their slot names.
-    const FString Base = bSolo
-        ? FString(bBackup ? TEXT("BrokenHorizon_Solo_Backup") : TEXT("BrokenHorizon_Solo"))
-        : (bBackup ? BackupSaveSlotName : SaveSlotName);
+    // The GameInstance owns the profile through travel. A direct map start
+    // must never infer a profile from the map name or find the pair's save.
+    FString Base = bBackup ? BackupSaveSlotName : SaveSlotName;
+    if (Profile == ECampaignProfile::Solo)
+    {
+        Base = bBackup ? TEXT("BrokenHorizon_Solo_Backup") : TEXT("BrokenHorizon_Solo");
+    }
+    else if (Profile == ECampaignProfile::FirstLightPair)
+    {
+        Base = bBackup ? TEXT("BrokenHorizon_FirstLightCoop_Backup") : TEXT("BrokenHorizon_FirstLightCoop");
+    }
     return Base + CampaignTestSuffix();
 }
 
@@ -598,30 +603,45 @@ FString UBHSaveSubsystem::CampaignSlot(bool bSolo, bool bBackup)
 UBHSaveGame* UBHSaveSubsystem::ReadPrimaryForTest(bool bSolo)
 {
     if (CampaignTestSuffix().IsEmpty()) { return nullptr; }
-    return LoadProtectedCampaignSave(CampaignSlot(bSolo, false), SaveUserIndex);
+    const auto Profile = bSolo ? ECampaignProfile::Solo : ECampaignProfile::Shared;
+    return LoadProtectedCampaignSave(CampaignSlot(Profile, false), SaveUserIndex);
 }
 
 UBHSaveGame* UBHSaveSubsystem::ReadSoloBackupForTest()
 {
     if (CampaignTestSuffix().IsEmpty()) { return nullptr; }
-    return LoadProtectedCampaignSave(CampaignSlot(true, true), SaveUserIndex);
+    return LoadProtectedCampaignSave(CampaignSlot(ECampaignProfile::Solo, true), SaveUserIndex);
 }
 #endif
 
 FBHSoloCampaignSummary UBHSaveSubsystem::GetSoloCampaignSummary() const
 {
-    FBHSoloCampaignSummary Info;
-    Info.bExists = UGameplayStatics::DoesSaveGameExist(CampaignSlot(true, false), SaveUserIndex) ||
-        UGameplayStatics::DoesSaveGameExist(CampaignSlot(true, true), SaveUserIndex);
+    return GetFirstLightSummary(ECampaignProfile::Solo);
+}
+
+FBHFirstLightCampaignSummary UBHSaveSubsystem::GetFirstLightPairSummary() const
+{
+    return GetFirstLightSummary(ECampaignProfile::FirstLightPair);
+}
+
+FBHFirstLightCampaignSummary UBHSaveSubsystem::GetFirstLightSummary(ECampaignProfile Profile) const
+{
+    FBHFirstLightCampaignSummary Info;
+    Info.bExists = UGameplayStatics::DoesSaveGameExist(CampaignSlot(Profile, false), SaveUserIndex) ||
+        UGameplayStatics::DoesSaveGameExist(CampaignSlot(Profile, true), SaveUserIndex);
     const FString Package = FirstLightPackage();
     if (Package.IsEmpty() || !FPackageName::DoesPackageExist(Package)) { return Info; }
     if (Info.bExists)
     {
-        const UBHSaveGame* Data = LoadCampaignSlots(true, &Info.bFromBackup);
+        const UBHSaveGame* Data = LoadCampaignSlots(Profile, &Info.bFromBackup);
         if (!IsValid(Data)) { return Info; }
         Info.Turn = Data->WarTurnNumber;
         Info.Operations = Data->CampaignProgression.CompletedOperations;
         Info.Merit = Data->CampaignProgression.CampaignMerit;
+        if (!Data->bRuntimeWarOperation && !Data->bMissionComplete && !Data->bMissionFailed)
+        {
+            Info.OpeningObjective = Data->CurrentObjectiveID;
+        }
         Info.bVictory = !Data->WarSectorStates.IsEmpty() &&
             !Data->WarSectorStates.ContainsByPredicate([](const auto& Sector) { return Sector.Owner != EBHWarFaction::Friendly; });
     }
@@ -629,24 +649,25 @@ FBHSoloCampaignSummary UBHSaveSubsystem::GetSoloCampaignSummary() const
     return Info;
 }
 
-bool UBHSaveSubsystem::SelectSoloCampaign(bool bContinue, FString& OutPackage)
+bool UBHSaveSubsystem::SelectFirstLightCampaign(ECampaignProfile Profile, bool bContinue, FString& OutPackage)
 {
     UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
     const auto* Shell = GetDefault<UBHGameShellSettings>();
     if (!IsValid(World) || World->GetNetMode() != NM_Standalone || !IsValid(Shell) ||
         UWorld::RemovePIEPrefix(World->GetOutermost()->GetName()) != Shell->MainMenuMap.ToSoftObjectPath().GetLongPackageName() ||
-        bSoloCampaign || bExecutingLoadMutation || bLoadSubsystemDeinitializing || ActiveLoadRequestID.IsValid())
+        !IsSharedCampaign() || Profile == ECampaignProfile::Shared || bExecutingLoadMutation ||
+        bLoadSubsystemDeinitializing || ActiveLoadRequestID.IsValid())
     {
         return false;
     }
     // Recheck on click. A new or damaged checkpoint cannot be overwritten
     // by a stale Start button, and a missing Continue never starts over.
-    const FBHSoloCampaignSummary Info = GetSoloCampaignSummary();
+    const FBHFirstLightCampaignSummary Info = GetFirstLightSummary(Profile);
     if (!Info.bAvailable || Info.bExists != bContinue) { return false; }
 
     OutPackage = FirstLightPackage();
     TGuardValue<bool> Suppress(bSuppressWarAutosave, true);
-    bSoloCampaign = true;
+    ActiveCampaign = Profile;
     ResetCampaignState(World);
     if (bContinue) { RestoreCampaignBootstrap(); }
     return true;
@@ -654,7 +675,7 @@ bool UBHSaveSubsystem::SelectSoloCampaign(bool bContinue, FString& OutPackage)
 
 void UBHSaveSubsystem::EnterMainMenu()
 {
-    if (!bSoloCampaign || bLoadSubsystemDeinitializing || bExecutingLoadMutation || ActiveLoadRequestID.IsValid()) { return; }
+    if (IsSharedCampaign() || bLoadSubsystemDeinitializing || bExecutingLoadMutation || ActiveLoadRequestID.IsValid()) { return; }
     UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
     const auto* Shell = GetDefault<UBHGameShellSettings>();
     if (!IsValid(World) || !IsValid(Shell) ||
@@ -663,7 +684,7 @@ void UBHSaveSubsystem::EnterMainMenu()
         return;
     }
     TGuardValue<bool> Suppress(bSuppressWarAutosave, true);
-    bSoloCampaign = false;
+    ActiveCampaign = ECampaignProfile::Shared;
     ResetCampaignState(World);
     RestoreCampaignBootstrap();
 }
@@ -873,7 +894,7 @@ bool IsDefenseServer(const UWorld* World)
 
 void UBHSaveSubsystem::RememberSquadDefense(UWorld* World, const UBHSaveGame& Saved, bool bUpdatePosition)
 {
-    if (!IsDefenseServer(World) || bSoloCampaign ||
+    if (!IsDefenseServer(World) || IsSoloCampaign() ||
         !Saved.bRuntimeWarOperation || Saved.bMissionComplete || Saved.bMissionFailed ||
         Saved.WarCommittedOperationID.IsNone() || !Saved.OpenWorldOperationState.bDefendingCapturedCompound ||
         Saved.AssignedWarPriorityType != EBHWarPriorityType::Defend || Saved.AssignedWarSectorID != TEXT("KoronaCrossroads"))
@@ -1648,8 +1669,8 @@ bool UBHSaveSubsystem::BeginPreparedLoad(const FGuid& RequestID, UBHSaveGame* Sa
     // Travel replaces the controllers. Only the same connection and the
     // exact primary campaign image can recover the in-memory equipment.
     bRestoreSquadKits = false;
-        !SquadCheckpoint.IsEmpty() && SaveData->OpenWorldOperationState.bDefendingCapturedCompound)
     if (!bUsedBackup && IsDefenseServer(World) && !SquadKits.IsEmpty() &&
+        !SquadCheckpoint.IsEmpty() && SaveData->OpenWorldOperationState.bDefendingCapturedCompound)
     {
         TArray<uint8> Primary;
         bRestoreSquadKits = UGameplayStatics::LoadDataFromSlot(Primary, GetActiveSaveSlotName(), SaveUserIndex) &&
@@ -2095,6 +2116,10 @@ bool UBHSaveSubsystem::DeleteSaveGame()
 
 void UBHSaveSubsystem::ResetCampaignState(UWorld* World)
 {
+    // Snapshots belong to one active campaign and a live connection.
+    SquadKits.Reset();
+    SquadCheckpoint.Reset();
+    bRestoreSquadKits = false;
     bCheckpointWritesProtected = false;
     ClearPendingWarAutosave(World);
 
@@ -2305,15 +2330,15 @@ bool UBHSaveSubsystem::IsClientCampaignWorld(
         World->GetNetMode() == NM_Client;
 }
 
-UBHSaveGame* UBHSaveSubsystem::LoadCampaignSlots(bool bSolo, bool* bOutUsedBackup) const
+UBHSaveGame* UBHSaveSubsystem::LoadCampaignSlots(ECampaignProfile Profile, bool* bOutUsedBackup) const
 {
     if (bOutUsedBackup)
     {
         *bOutUsedBackup = false;
     }
 
-    const FString ActiveSaveSlot = CampaignSlot(bSolo, false);
-    const FString ActiveBackupSlot = CampaignSlot(bSolo, true);
+    const FString ActiveSaveSlot = CampaignSlot(Profile, false);
+    const FString ActiveBackupSlot = CampaignSlot(Profile, true);
     const FString* SlotNames[] =
     {
         &ActiveSaveSlot,
@@ -2339,7 +2364,7 @@ UBHSaveGame* UBHSaveSubsystem::LoadCampaignSlots(bool bSolo, bool* bOutUsedBacku
             SaveUserIndex
         );
 
-        if (!IsCompatibleCampaignSlot(SaveData, bSolo))
+        if (!IsCompatibleCampaignSlot(SaveData, Profile != ECampaignProfile::Shared))
         {
             UE_LOG(
                 LogTemp,
@@ -2368,7 +2393,7 @@ bool UBHSaveSubsystem::SavePrimaryWithBackup(
 ) const
 {
     if (bCheckpointWritesProtected) { return false; }
-    if (!IsCompatibleCampaignSlot(SaveData, bSoloCampaign))
+    if (!IsCompatibleCampaignSlot(SaveData, !IsSharedCampaign()))
     {
         return false;
     }
@@ -2386,7 +2411,7 @@ bool UBHSaveSubsystem::SavePrimaryWithBackup(
             SaveUserIndex
         );
 
-        const bool bCanRotate = IsCompatibleCampaignSlot(ExistingPrimary, bSoloCampaign);
+        const bool bCanRotate = IsCompatibleCampaignSlot(ExistingPrimary, !IsSharedCampaign());
         if (bCanRotate &&
             !SaveProtectedCampaignSave(
                 ExistingPrimary,
@@ -2815,7 +2840,7 @@ bool UBHSaveSubsystem::ApplySaveData(
         const bool bOpeningCleared = (SaveData->bRuntimeWarOperation
             ? SaveData->OpenWorldOperationState.bDefendingCapturedCompound
             : SaveData->bMissionComplete || SaveData->bOperationDebriefAcknowledged) &&
-            BHOperationRoute::HasFirstLightVictory(World);
+            (BHOperationRoute::HasFirstLightVictory(World) || BHOperationRoute::HasKoronaDefenseVictory(World));
         if (bOpeningCleared || BHOperationRoute::IsKoronaCompoundHeld(World))
         {
             for (TActorIterator<ABHEnemySoldier> It(World); It; ++It)

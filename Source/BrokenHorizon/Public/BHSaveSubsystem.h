@@ -18,7 +18,7 @@ class FSubsystemCollectionBase;
 enum class EBHLoadProgressResult : uint8 { Applied, Failed, TimedOut, Cancelled };
 DECLARE_DELEGATE_FourParams(FBHLoadProgressCompletion, FGuid, EBHLoadProgressResult, FName, UWorld*);
 
-struct FBHSoloCampaignSummary
+struct FBHFirstLightCampaignSummary
 {
     bool bExists = false;
     bool bAvailable = false;
@@ -27,7 +27,10 @@ struct FBHSoloCampaignSummary
     int32 Turn = 0;
     int32 Operations = 0;
     int32 Merit = 0;
+    FName OpeningObjective = NAME_None;
 };
+
+using FBHSoloCampaignSummary = FBHFirstLightCampaignSummary;
 
 struct FBHPendingSurrenderEnemyState
 {
@@ -68,7 +71,11 @@ public:
     bool SaveProgressForCharacter(ABHCharacter* Character);
 
     FBHSoloCampaignSummary GetSoloCampaignSummary() const;
-    bool IsSoloCampaign() const { return bSoloCampaign; }
+    FBHFirstLightCampaignSummary GetFirstLightPairSummary() const;
+    bool IsSoloCampaign() const { return ActiveCampaign == ECampaignProfile::Solo; }
+    bool IsFirstLightPair() const { return ActiveCampaign == ECampaignProfile::FirstLightPair; }
+    bool IsSharedCampaign() const { return ActiveCampaign == ECampaignProfile::Shared; }
+    static constexpr int32 FirstLightPlayerLimit = 2;
     void EnterMainMenu();
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -129,13 +136,18 @@ private:
     static const FString SaveSlotName;
     static const FString BackupSaveSlotName;
     friend class UBHSessionSubsystem;
-    bool SelectSoloCampaign(bool bContinue, FString& OutPackage);
+#if WITH_DEV_AUTOMATION_TESTS
+    friend class FBHFirstLightPairProfileTest;
+#endif
+    enum class ECampaignProfile : uint8 { Shared, Solo, FirstLightPair };
+    ECampaignProfile ActiveCampaign = ECampaignProfile::Shared;
+    FBHFirstLightCampaignSummary GetFirstLightSummary(ECampaignProfile Profile) const;
+    bool SelectFirstLightCampaign(ECampaignProfile Profile, bool bContinue, FString& OutPackage);
     void RestoreCampaignBootstrap();
     void ResetCampaignState(UWorld* World);
-    bool bSoloCampaign = false;
-    static FString CampaignSlot(bool bSolo, bool bBackup);
-    FString GetActiveSaveSlotName() const { return CampaignSlot(bSoloCampaign, false); }
-    FString GetActiveBackupSaveSlotName() const { return CampaignSlot(bSoloCampaign, true); }
+    static FString CampaignSlot(ECampaignProfile Profile, bool bBackup);
+    FString GetActiveSaveSlotName() const { return CampaignSlot(ActiveCampaign, false); }
+    FString GetActiveBackupSaveSlotName() const { return CampaignSlot(ActiveCampaign, true); }
     static constexpr int32 SaveUserIndex = 0;
 
     bool IsClientCampaignWorld(const UWorld* World) const;
@@ -144,9 +156,9 @@ private:
 
     UBHSaveGame* LoadBestSaveGame(bool* bOutUsedBackup = nullptr) const
     {
-        return LoadCampaignSlots(bSoloCampaign, bOutUsedBackup);
+        return LoadCampaignSlots(ActiveCampaign, bOutUsedBackup);
     }
-    UBHSaveGame* LoadCampaignSlots(bool bSolo, bool* bOutUsedBackup) const;
+    UBHSaveGame* LoadCampaignSlots(ECampaignProfile Profile, bool* bOutUsedBackup) const;
 
     bool SavePrimaryWithBackup(UBHSaveGame* SaveData) const;
 

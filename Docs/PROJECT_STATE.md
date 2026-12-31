@@ -3,6 +3,35 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Host and resume First Light on 2026-12-31
+
+**Verified in UE 5.9 PIE.** Start from [Host First Light](EDITOR_HANDOFF.md#host-first-light).
+The pair has a separate save and backup. Solo and world profiles survived
+a failed search, a full lobby, a return to the title and another host.
+The LAN checks used separate windows on this computer.
+
+A separate checkout of the staged game files with the original tracked
+level exposed a [post-defense resume fault](Production/Alpha_Progress.md#replaying-the-same-defense-checkpoint).
+After the fix, a fresh join left both fighters between orders with
+Security unlocked and all three opening guards gone. The isolated UE
+5.9 build and `Tools/RunTests.ps1` passed in report
+`AutomationReport-20261231-054804` with 184 clean tests and six warnings.
+
+A [scripted pair](Production/Alpha_Progress.md) lost a fighter, revived the
+other, captured Korona, restarted its paid defense and brought both support
+fighters home. Both reports matched. A full editor restart recovered
+[turn two and 191 merit](Production/FirstLight/63-Defended-Korona.png).
+The host retained 19 loaded rounds and an empty reserve. The new guest
+received 30 and 90. Both saw Defend Korona Crossroads again.
+
+`Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed.
+`AutomationReport-20261231-051230` recorded 184 clean tests, six with
+warnings and no failures. Local travel logged online session membership
+warnings. The cold resume logged no console errors. The next checks are
+the missing Command prompt at staging and the ambiguous target ammo
+count. A second machine, real controls, a timed pair and packaged play
+remain open.
+
 ## Returning after a lost host on 2026-12-31
 
 **Verified in UE 5.9 PIE.** A guest who loses the host gets a

@@ -4,9 +4,12 @@
 #include "BHGameMode.h"
 
 #include "BHCharacter.h"
+#include "BHSaveSubsystem.h"
 #include "BHWarGameState.h"
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/GameSession.h"
 #include "GameFramework/PlayerController.h"
 
 ABHGameMode::ABHGameMode()
@@ -59,6 +62,16 @@ void ABHGameMode::HandleStartingNewPlayer_Implementation(
 void ABHGameMode::InitGameState()
 {
 	Super::InitGameState();
+
+	// LAN advertising is not an admission check. Apply the same cap to the
+	// server session, even after checkpoint travel or a direct address join.
+	const UGameInstance* Instance = GetGameInstance();
+	const auto* Save = IsValid(Instance) ? Instance->GetSubsystem<UBHSaveSubsystem>() : nullptr;
+	if (IsValid(Save) && Save->IsFirstLightPair() && IsValid(GameSession))
+	{
+		GameSession->MaxPlayers = UBHSaveSubsystem::FirstLightPlayerLimit;
+		GameSession->MaxSpectators = 0;
+	}
 
 	if (!IsValid(Cast<ABHWarGameState>(GameState)))
 	{

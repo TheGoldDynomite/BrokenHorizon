@@ -192,6 +192,10 @@ struct FBHSessionSubsystemTestAccess
     {
         Session.HandleNetworkFailure(World, Driver, Failure, TEXT("Scoped connection loss"));
     }
+    static void FullSession(UBHSessionSubsystem& Session, UNetDriver* Driver)
+    {
+        Session.HandleNetworkFailure(nullptr, Driver, ENetworkFailure::PendingConnectionFailure, TEXT("Server full."));
+    }
     static void GuestState(UBHSessionSubsystem& Session, EBHSessionState State, UWorld* Leaving = nullptr)
     {
         Session.DepartingWorld = Leaving;
@@ -349,6 +353,79 @@ struct FBHScopedSessionWorld
         return Replacement;
     }
 };
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FBHFirstLightPairProfileTest,
+    "BrokenHorizon.Multiplayer.Session.FirstLightPairProfile",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter
+)
+bool FBHFirstLightPairProfileTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    using EProfile = UBHSaveSubsystem::ECampaignProfile;
+    FBHScopedSessionWorld Fixture;
+    TStrongObjectPtr<UBHSaveSubsystem> Save(NewObject<UBHSaveSubsystem>(Fixture.GameInstance.Get()));
+    TestTrue(TEXT("Direct maps stay on the shared slot"), Save->IsSharedCampaign());
+    TestEqual(TEXT("The host counts towards the two seats"), UBHSaveSubsystem::FirstLightPlayerLimit, 2);
+
+    const FString Shared = Save->GetActiveSaveSlotName();
+    const FString Prefix = TEXT("BrokenHorizon_Checkpoint");
+    TestTrue(TEXT("Shared slot retains the established name"), Shared.StartsWith(Prefix));
+    const FString Suffix = Shared.RightChop(Prefix.Len());
+    struct FProfileCase
+    {
+        EProfile Profile;
+        const TCHAR* Base;
+    };
+    TSet<FString> Slots;
+    for (const auto& Entry : {
+        FProfileCase{EProfile::Shared, TEXT("BrokenHorizon_Checkpoint")},
+        FProfileCase{EProfile::Solo, TEXT("BrokenHorizon_Solo")},
+        FProfileCase{EProfile::FirstLightPair, TEXT("BrokenHorizon_FirstLightCoop")}})
+    {
+        Save->ActiveCampaign = Entry.Profile;
+        TestEqual(TEXT("Only the pair enables the admission limit"), Save->IsFirstLightPair(), Entry.Profile == EProfile::FirstLightPair);
+        TestEqual(TEXT("Only solo activates the solo path"), Save->IsSoloCampaign(), Entry.Profile == EProfile::Solo);
+        TestEqual(TEXT("Primary follows the active campaign"), Save->GetActiveSaveSlotName(), FString(Entry.Base) + Suffix);
+        TestEqual(TEXT("Backup uses the same test suffix"), Save->GetActiveBackupSaveSlotName(), FString(Entry.Base) + TEXT("_Backup") + Suffix);
+        Slots.Add(Save->GetActiveSaveSlotName());
+        Slots.Add(Save->GetActiveBackupSaveSlotName());
+    }
+    TestEqual(TEXT("The three primaries and backups never alias"), Slots.Num(), 6);
+    // The scoped world is a listener, not a standalone title. Reject before any disk access.
+    Save->ActiveCampaign = EProfile::Shared;
+    FString Destination;
+    TestFalse(TEXT("A running world cannot create a pair profile"),
+        Save->SelectFirstLightCampaign(EProfile::FirstLightPair, false, Destination));
+    TestFalse(TEXT("A running world cannot resume a pair profile"),
+        Save->SelectFirstLightCampaign(EProfile::FirstLightPair, true, Destination));
+    TestTrue(TEXT("Rejection leaves the active profile untouched"), Save->IsSharedCampaign() && Destination.IsEmpty());
+    const UFunction* Host = UBHSessionSubsystem::StaticClass()->FindFunctionByName(
+        GET_FUNCTION_NAME_CHECKED(UBHSessionSubsystem, HostFirstLightPair));
+    TestTrue(TEXT("Title can launch the pair"), IsValid(Host) && Host->HasAnyFunctionFlags(FUNC_BlueprintCallable));
+    TestNotNull(TEXT("The title owns its pair button"), UBHMainMenuWidget::StaticClass()->FindPropertyByName(TEXT("FirstLightPairButton")));
+    UPendingNetGame* Pending = NewObject<UPendingNetGame>(Fixture.GameInstance.Get());
+    Pending->NetDriver = Fixture.Driver.Get();
+    Fixture.GameInstance->GetWorldContext()->PendingNetGame = Pending;
+    AddExpectedMessagePlain(TEXT("BH_SESSION_NETWORK_FAILURE type="), ELogVerbosity::Warning);
+    AddExpectedError(TEXT("BH_SESSION_ERROR"), EAutomationExpectedErrorFlags::Contains, 1);
+    FBHSessionSubsystemTestAccess::FullSession(*Fixture.Session, Fixture.Driver.Get());
+    TestEqual(TEXT("Owned pending refusal reaches the menu"), Fixture.Session->GetSessionState(), EBHSessionState::Error);
+    TestTrue(TEXT("The rejected player can retry without an incorrect kit or loss warning"),
+        Fixture.Session->GetSessionStatusMessage().ToString().Contains(TEXT("Campaign full")) &&
+        !Fixture.Session->LostHostConnection() && !Fixture.Session->IsSessionActionPending());
+    Pending->NetDriver = nullptr;
+    Fixture.GameInstance->GetWorldContext()->PendingNetGame = nullptr;
+    Fixture.Driver->ServerConnection = NewObject<USimulatedClientNetConnection>(Fixture.Driver.Get());
+    FBHSessionSubsystemTestAccess::Complete(*Fixture.Session, Fixture.ReplaceWorld());
+    TestEqual(TEXT("A later direct connection retires the rejection"),
+        Fixture.Session->GetSessionState(), EBHSessionState::InSession);
+
+    FBHSessionSubsystemTestAccess::Arm(*Fixture.Session, Fixture.World());
+    TestFalse(TEXT("Rapid repeat cannot launch another session"), Fixture.Session->HostFirstLightPair(false));
+    TestEqual(TEXT("Prior travel stays active"), Fixture.Session->GetSessionState(), EBHSessionState::Traveling);
+    return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(

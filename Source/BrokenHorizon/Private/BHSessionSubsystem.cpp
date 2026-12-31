@@ -18,6 +18,9 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#if WITH_EDITOR
+#include "HAL/IConsoleManager.h"
+#endif
 #include "String/LexFromString.h"
 #include "UObject/UObjectArray.h"
 #endif
@@ -31,11 +34,25 @@
 #include "Kismet/GameplayStatics.h"
 #include "Online/OnlineSessionNames.h"
 #include "OnlineSubsystem.h"
+#include "OnlineSubsystemUtils.h"
 #include "UObject/UObjectGlobals.h"
 
 namespace
 {
 const FName BHCampaignSessionKeyword(TEXT("BHCampaign"));
+#if WITH_EDITOR
+// Opt into isolation for multi-window LAN tests. Off by default so separate
+// editors can still exercise the same path as players on different machines.
+TAutoConsoleVariable<int32> CVarLocalSessionTest(
+    TEXT("bh.Session.LocalPIEOnly"), 0,
+    TEXT("Restrict PIE campaign discovery to a test session hosted by this editor."));
+#endif
+
+FText SessionFullMessage()
+{
+    return NSLOCTEXT("BrokenHorizon", "SessionFull",
+        "Campaign full. Wait for a place to open, then choose JOIN CAMPAIGN.");
+}
 }
 
 void UBHSessionSubsystem::Initialize(
@@ -43,7 +60,8 @@ void UBHSessionSubsystem::Initialize(
 )
 {
     Super::Initialize(Collection);
-    ResolveSessionInterface();
+    // Resolve lazily once this instance has a world. PIE guests must not
+    // destroy their host's named session when searching or leaving.
     BindTravelDelegates();
 #if !UE_BUILD_SHIPPING
     StartSessionRecoveryTest();
@@ -147,7 +165,8 @@ void UBHSessionSubsystem::HandleNetworkFailure(UWorld* World, UNetDriver* NetDri
     }
     // Direct-map and PIE guests can be connected without a menu Join action.
     // A pending connection, another PIE world or our own Leave is not a lost host.
-    const bool bWasPlaying = SessionState == EBHSessionState::InSession || SessionState == EBHSessionState::Idle;
+    const bool bWasPlaying = SessionState == EBHSessionState::InSession ||
+        (SessionState == EBHSessionState::Idle && !bOwnedPendingDriver);
     if (bWasPlaying && (!bOwnedCurrentDriver || World == DepartingWorld.Get() || World->bIsTearingDown ||
         World->GetNetMode() != NM_Client || !NetDriver->ServerConnection))
     {
@@ -168,7 +187,14 @@ void UBHSessionSubsystem::HandleNetworkFailure(UWorld* World, UNetDriver* NetDri
 #endif
     UE_LOG(LogTemp, Warning, TEXT("BH_SESSION_NETWORK_FAILURE type=%d detail=%s"), static_cast<int32>(FailureType), *ErrorString);
     if (bWasPlaying) { DepartingWorld = World; }
-    if (FailureType == ENetworkFailure::NetGuidMismatch || FailureType == ENetworkFailure::NetChecksumMismatch ||
+    // AGameSession::ApproveLogin sends this fixed string for direct and
+    // late attempts that reach the server after the last seat filled.
+    if (!bWasPlaying && FailureType == ENetworkFailure::PendingConnectionFailure &&
+        ErrorString.Equals(TEXT("Server full."), ESearchCase::IgnoreCase))
+    {
+        FailSessionAction(SessionFullMessage());
+    }
+    else if (FailureType == ENetworkFailure::NetGuidMismatch || FailureType == ENetworkFailure::NetChecksumMismatch ||
         FailureType == ENetworkFailure::OutdatedClient || FailureType == ENetworkFailure::OutdatedServer)
     {
         FailSessionAction(NSLOCTEXT("BrokenHorizon", "SessionVersionMismatch",
@@ -201,7 +227,7 @@ bool UBHSessionSubsystem::PlaySoloCampaign(bool bContinue)
         SessionState == EBHSessionState::InSession || PendingContinueRequestID.IsValid()) { return false; }
 
     FString Package;
-    if (!Save->SelectSoloCampaign(bContinue, Package)) { return false; }
+    if (!Save->SelectFirstLightCampaign(UBHSaveSubsystem::ECampaignProfile::Solo, bContinue, Package)) { return false; }
 
     // A standalone launch never creates, advertises or joins a session.
     if (bContinue)
@@ -252,11 +278,22 @@ void UBHSessionSubsystem::HandleSoloLoadComplete(
     ReturnToMenuAfterContinueFailure();
 }
 
+bool UBHSessionSubsystem::HostFirstLightPair(bool bContinueCampaign)
+{
+    return BeginHosting(bContinueCampaign, UBHSaveSubsystem::FirstLightPlayerLimit, true, true);
+}
+
 bool UBHSessionSubsystem::HostCampaign(
     bool bContinueCampaign,
     int32 MaximumPlayers,
     bool bLANMatch
 )
+{
+    return BeginHosting(bContinueCampaign, MaximumPlayers, bLANMatch, false);
+}
+
+bool UBHSessionSubsystem::BeginHosting(
+    bool bContinueCampaign, int32 MaximumPlayers, bool bLANMatch, bool bFirstLightPair)
 {
 #if !UE_BUILD_SHIPPING
     if (bSessionRecoveryTestRequested && !bSessionRecoveryTestValid)
@@ -270,11 +307,21 @@ bool UBHSessionSubsystem::HostCampaign(
         return false;
     }
 
+    UBHSaveSubsystem* Save = GetGameInstance() ? GetGameInstance()->GetSubsystem<UBHSaveSubsystem>() : nullptr;
+    if (!IsValid(Save) || !Save->IsSharedCampaign() || PendingContinueRequestID.IsValid()) { return false; }
+    PendingTravelPackage.Reset();
+    if (bFirstLightPair && !Save->SelectFirstLightCampaign(
+        UBHSaveSubsystem::ECampaignProfile::FirstLightPair, bContinueCampaign, PendingTravelPackage))
+    {
+        FailSessionAction(NSLOCTEXT("BrokenHorizon", "PairProfileChanged",
+            "First Light could not open. Your saves are unchanged. Check the two-player slot and try again."));
+        return false;
+    }
+
     if (bContinueCampaign)
     {
-        UBHSaveSubsystem* Save = GetGameInstance() ? GetGameInstance()->GetSubsystem<UBHSaveSubsystem>() : nullptr;
         const FGuid RequestID = FGuid::NewGuid();
-        if (!IsValid(Save) || !Save->PrepareLoadProgress(RequestID,
+        if (!Save->PrepareLoadProgress(RequestID,
             FBHLoadProgressCompletion::CreateUObject(this, &UBHSessionSubsystem::HandleContinueLoadComplete)))
         {
             FailSessionAction(NSLOCTEXT("BrokenHorizon", "ContinuePrepareFailed", "Checkpoint could not be prepared. Please try again."));
@@ -487,8 +534,8 @@ bool UBHSessionSubsystem::ResolveSessionInterface()
         return true;
     }
 
-    IOnlineSubsystem* OnlineSubsystem =
-        IOnlineSubsystem::Get();
+    UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
+    IOnlineSubsystem* OnlineSubsystem = IsCurrentSessionWorld(World) ? Online::GetSubsystem(World) : nullptr;
 
     if (!OnlineSubsystem)
     {
@@ -518,6 +565,22 @@ bool UBHSessionSubsystem::ResolveSessionInterface()
 
     return true;
 }
+
+#if !UE_BUILD_SHIPPING
+FString UBHSessionSubsystem::GetSessionTestRun() const
+{
+    if (bSessionRecoveryTestValid) { return SessionRecoveryRunID; }
+#if WITH_EDITOR
+    const UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
+    if (IsValid(World) && World->WorldType == EWorldType::PIE && CVarLocalSessionTest.GetValueOnGameThread() != 0)
+    {
+        static const FString EditorRun = FGuid::NewGuid().ToString(EGuidFormats::Digits);
+        return EditorRun;
+    }
+#endif
+    return {};
+}
+#endif
 
 bool UBHSessionSubsystem::CreatePendingSession()
 {
@@ -554,9 +617,10 @@ bool UBHSessionSubsystem::CreatePendingSession()
     );
 
 #if !UE_BUILD_SHIPPING
-    if (bSessionRecoveryTestValid)
+    const FString TestRun = GetSessionTestRun();
+    if (!TestRun.IsEmpty())
     {
-        Settings.Set(FName(TEXT("BHCampaignTestRun")), SessionRecoveryRunID, EOnlineDataAdvertisementType::ViaOnlineServiceAndPing);
+        Settings.Set(FName(TEXT("BHCampaignTestRun")), TestRun, EOnlineDataAdvertisementType::ViaOnlineServiceAndPing);
     }
 #endif
 
@@ -600,15 +664,13 @@ bool UBHSessionSubsystem::TravelToCampaign()
         ? GameInstance->GetWorld()
         : nullptr;
 
-    if (!IsValid(ShellSettings) ||
-        ShellSettings->GameplayMap.IsNull() ||
-        !IsValid(World))
-    {
-        return false;
-    }
+    if (!IsValid(ShellSettings) || !IsValid(World)) { return false; }
 
-    const FString PackageName =
-        ShellSettings->GameplayMap.ToSoftObjectPath().GetLongPackageName();
+    // The pair profile supplied an explicit map before asynchronous creation.
+    // Legacy hosts still start from the configured campaign world.
+    const FString PackageName = PendingTravelPackage.IsEmpty()
+        ? ShellSettings->GameplayMap.ToSoftObjectPath().GetLongPackageName()
+        : PendingTravelPackage;
 
     if (PackageName.IsEmpty())
     {
@@ -705,6 +767,7 @@ void UBHSessionSubsystem::SetSessionState(
 )
 {
     if (NewState != EBHSessionState::Error) { bLostHostConnection = false; }
+    if (NewState == EBHSessionState::InSession) { bCreatedPairSession = false; }
     SessionState = NewState;
     SessionStatusMessage = Message;
     OnSessionStateChanged.Broadcast(NewState, Message);
@@ -715,11 +778,20 @@ void UBHSessionSubsystem::FailSessionAction(const FText& Message, bool bHostLost
     const bool bFailedContinue = PendingContinueRequestID.IsValid();
     const bool bSolo = IsOpeningSoloCampaign();
     CancelPendingContinue();
-    if (bSolo && IsValid(GetGameInstance()))
+    if (IsValid(GetGameInstance()))
     {
-        if (auto* Save = GetGameInstance()->GetSubsystem<UBHSaveSubsystem>()) { Save->EnterMainMenu(); }
+        if (auto* Save = GetGameInstance()->GetSubsystem<UBHSaveSubsystem>())
+        {
+            if (bSolo || Save->IsFirstLightPair()) { Save->EnterMainMenu(); }
+        }
     }
     ClearSessionDelegates();
+    if (bCreatedPairSession && SessionInterface.IsValid())
+    {
+        // A failed launch must not advertise an empty lobby on the title screen.
+        SessionInterface->DestroySession(NAME_GameSession);
+    }
+    bCreatedPairSession = false;
     SessionSearch.Reset();
     PendingAction = EPendingAction::None;
     bPendingContinueCampaign = false;
@@ -807,6 +879,7 @@ void UBHSessionSubsystem::HandleCreateSessionComplete(
     }
 
     PendingAction = EPendingAction::None;
+    bCreatedPairSession = !PendingTravelPackage.IsEmpty();
 
     if (!TravelToCampaign() && SessionState != EBHSessionState::Error)
     {
@@ -849,6 +922,9 @@ void UBHSessionSubsystem::HandleFindSessionsComplete(
     }
 
     const FOnlineSessionSearchResult* SelectedResult = nullptr;
+#if !UE_BUILD_SHIPPING
+    const FString TestRun = GetSessionTestRun();
+#endif
 
     for (const FOnlineSessionSearchResult& Result
         : SessionSearch->SearchResults)
@@ -859,17 +935,12 @@ void UBHSessionSubsystem::HandleFindSessionsComplete(
             bIsCampaign
         );
 
-        if (bIsCampaign)
+        if (bIsCampaign && Result.Session.NumOpenPublicConnections > 0)
         {
 #if !UE_BUILD_SHIPPING
-            if (bSessionRecoveryTestValid)
-            {
-                FString AdvertisedRunID;
-                if (!Result.Session.SessionSettings.Get(FName(TEXT("BHCampaignTestRun")), AdvertisedRunID) || AdvertisedRunID != SessionRecoveryRunID)
-                {
-                    continue; // Fixture searches never fall back to unrelated LAN campaigns.
-                }
-            }
+            FString AdvertisedRunID;
+            Result.Session.SessionSettings.Get(FName(TEXT("BHCampaignTestRun")), AdvertisedRunID);
+            if (AdvertisedRunID != TestRun) { continue; }
 #endif
             SelectedResult = &Result;
             break;
@@ -952,13 +1023,9 @@ void UBHSessionSubsystem::HandleJoinSessionComplete(
         SessionName != NAME_GameSession ||
         !SessionInterface.IsValid())
     {
-        FailSessionAction(
-            NSLOCTEXT(
-                "BrokenHorizon",
-                "SessionJoinFailed",
-                "The selected campaign could not be joined."
-            )
-        );
+        FailSessionAction(Result == EOnJoinSessionCompleteResult::SessionIsFull
+            ? SessionFullMessage()
+            : NSLOCTEXT("BrokenHorizon", "SessionJoinFailed", "The selected campaign could not be joined."));
         return;
     }
 
@@ -1130,7 +1197,8 @@ void UBHSessionSubsystem::HandlePostLoadMap(UWorld* LoadedWorld)
         // A direct connection can bypass the search and join states entirely.
         // Keep the explanation through the menu, then retire it on a new client world.
         const UNetDriver* Driver = LoadedWorld->GetNetDriver();
-        if (LostHostConnection() && LoadedWorld != DepartingWorld.Get() && !LoadedWorld->bIsTearingDown &&
+        if ((SessionState == EBHSessionState::Error || SessionState == EBHSessionState::Idle) &&
+            LoadedWorld != DepartingWorld.Get() && !LoadedWorld->bIsTearingDown &&
             IsValid(Driver) && Driver->ServerConnection && LoadedWorld->GetNetMode() == NM_Client)
         {
             DepartingWorld.Reset();

@@ -1,14 +1,17 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Brushes/SlateDynamicImageBrush.h"
+#include "Misc/App.h"
+#include "Misc/Paths.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Rendering/DrawElements.h"
 #include "Rendering/SlateRenderer.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/SLeafWidget.h"
 
-// The menu map supplies the open sky. Draw the outpost in one batch, with
-// the same 1600 x 900 reference frame as the controls and bleed on both axes.
+// Show the First Light gameplay capture behind the controls. The original
+// outpost drawing stays available if the optional frame cannot be read.
 class SBHFirstLightBackdrop final : public SLeafWidget
 {
 public:
@@ -17,6 +20,7 @@ public:
 
     void Construct(const FArguments&)
     {
+        Photo = LoadOutpostFrame();
         SetCanTick(false);
         SetVisibility(EVisibility::HitTestInvisible);
     }
@@ -35,6 +39,18 @@ public:
             LastTransform = Transform;
             BuildScene();
         }
+        if (Photo.IsValid())
+        {
+            const FVector2f Source(Photo->GetImageSize());
+            const FVector2f Fill = Source * FMath::Max(Size.X / Source.X, Size.Y / Source.Y);
+            // Keep the partner's eyes to the right of the controls as the sides crop.
+            const FVector2f Origin(FMath::Clamp(Size.X * .61f - Fill.X * .55f, Size.X - Fill.X, 0.f),
+                (Size.Y - Fill.Y) * .30f);
+            Out.PushClip(FSlateClippingZone(Geometry));
+            FSlateDrawElement::MakeBox(Out, Layer++, Geometry.ToPaintGeometry(Fill, FSlateLayoutTransform(Origin)),
+                Photo.Get(), ESlateDrawEffect::None, FLinearColor::White);
+            Out.PopClip();
+        }
         const FSlateBrush& Brush = *FCoreStyle::Get().GetBrush(TEXT("WhiteBrush"));
         const auto Handle = FSlateApplication::Get().GetRenderer()->GetResourceHandle(Brush, {1, 1}, 1.f);
         FSlateDrawElement::MakeCustomVerts(Out, Layer, Handle, Vertices, Indices, nullptr, 0, 0);
@@ -42,6 +58,23 @@ public:
     }
 
 private:
+    static TSharedPtr<FSlateDynamicImageBrush> LoadOutpostFrame()
+    {
+        // Multiple PIE windows share the upload. Release it with the last title screen.
+        static TWeakPtr<FSlateDynamicImageBrush> Cached;
+        if (auto Existing = Cached.Pin()) { return Existing; }
+        if (!FApp::CanEverRender() || !FSlateApplication::IsInitialized() || !IsInGameThread()) { return {}; }
+        const FString Path = FPaths::ProjectContentDir() / TEXT("Slate/FirstLight/Korona.png");
+        if (!FPaths::FileExists(Path)) { return {}; }
+        const FName Resource(*Path);
+        const FIntPoint Size = FSlateApplication::Get().GetRenderer()->GenerateDynamicImageResource(Resource);
+        if (Size.X <= 0 || Size.Y <= 0) { return {}; }
+        TSharedPtr<FSlateDynamicImageBrush> Frame = MakeShared<FSlateDynamicImageBrush>(Resource, FVector2f(Size));
+        Cached = Frame;
+        return Frame;
+    }
+
+    TSharedPtr<FSlateDynamicImageBrush> Photo;
     using V = FVector2f;
     mutable V LastSize = V::ZeroVector;
     mutable FSlateRenderTransform LastTransform;
@@ -69,6 +102,16 @@ private:
             Point({X, Y}, Start); Point({EndX, Y}, Horizontal ? End : Start); Point({EndX, EndY}, End);
             Point({X, Y}, Start); Point({EndX, EndY}, End); Point({X, EndY}, Horizontal ? Start : End);
         };
+        if (Photo.IsValid())
+        {
+            // Maintain local contrast over sunlit surfaces without changing the capture.
+            Blend(L, T, R, B, {9, 20, 22, 22}, {9, 20, 22, 10});
+            Blend(L, 392, R, 664, {6, 16, 19, 0}, {6, 16, 19, 226});
+            Blend(L, 664, R, B, {6, 16, 19, 226}, {6, 16, 19, 251});
+            Blend(L, T, 383, B, {5, 14, 17, 251}, {5, 14, 17, 232}, true);
+            Blend(383, T, 794, B, {5, 14, 17, 232}, {5, 14, 17, 0}, true);
+            return;
+        }
         const auto Line = [&](V A, V D, float Width, FColor C)
         {
             const V Offset = V(A.Y - D.Y, D.X - A.X).GetSafeNormal() * Width * .5f;

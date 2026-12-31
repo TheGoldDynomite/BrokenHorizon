@@ -25,6 +25,22 @@ The [placement list](../../Content/Python/first_light_scenery.py) uses the origi
 
 [Equipment setup](../../Content/Python/first_light_rifle.py) connects EmKay's and Karnaval's supplied textures to Unreal materials. [Rifle presentation](../../Source/BrokenHorizon/Private/BHFirstLightRifleView.cpp) samples the existing magazine, bolt and trigger tracks during an action. The original sockets still determine gameplay. [Partner presentation](../../Source/BrokenHorizon/Private/BHSquadmatePresentation.cpp) follows the existing body pose and hides the wearer's own coat. The dedicated server skips the extra player models.
 
+## Title and partner grip
+
+[The title](FirstLight/60-First-Light-LAN.png) uses an unedited game
+capture from the dressed level. The camera and figures were positioned
+in PIE. [Korona.png](../../Content/Slate/FirstLight/Korona.png) matches
+the source frame byte for byte at 3434 × 1402. It contains the rendered
+scene only. Contrast and cropping come from the Slate widget.
+
+The second player's display rifle and optic now follow the grip on the
+alternate body. First-person offsets and the source weapon stayed the
+same. In a 61-frame sample during a short walk, shot and reload, the
+trigger and right index joint stayed within 1.2 cm. Both views showed
+the bolt and magazine move and return to rest. The extra models still
+had no collision. This check does not measure every finger or prove
+hand contact through a complete reload.
+
 ## The return to Comms
 
 After taking Korona, the pair can face a counterattack. [The attackers](FirstLight/45-Comms-Reinforcements.png)

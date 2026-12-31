@@ -49,6 +49,9 @@ public:
     virtual void Deinitialize() override;
 
     bool PlaySoloCampaign(bool bContinue);
+
+    UFUNCTION(BlueprintCallable, Category = "Broken Horizon|Multiplayer")
+    bool HostFirstLightPair(bool bContinueCampaign);
     bool IsOpeningSoloCampaign() const;
     bool LostHostConnection() const { return SessionState == EBHSessionState::Error && bLostHostConnection; }
     bool IsSoloCampaignStatus() const
@@ -107,6 +110,7 @@ private:
     };
 
     bool ResolveSessionInterface();
+    bool BeginHosting(bool bContinueCampaign, int32 MaximumPlayers, bool bLANMatch, bool bFirstLightPair);
     bool CreatePendingSession();
     bool BeginPendingSearch();
     bool TravelToCampaign();
@@ -148,6 +152,7 @@ private:
     bool bContinueFailureMenuTravelPending = false;
 
 #if !UE_BUILD_SHIPPING
+    FString GetSessionTestRun() const;
     void StartSessionRecoveryTest();
     bool TickSessionRecoveryTest(float DeltaTime);
     void LogSessionRecoveryTest(const TCHAR* Phase, const TCHAR* Result, const FString& Detail = FString()) const;
@@ -211,6 +216,7 @@ private:
     EBHSessionState SessionState = EBHSessionState::Idle;
     EPendingAction PendingAction = EPendingAction::None;
     bool bPendingContinueCampaign = false;
+    bool bCreatedPairSession = false;
     bool bLoadContinueAfterListenTravel = false;
     bool bPendingLANMatch = true;
     int32 PendingMaximumPlayers = 4;

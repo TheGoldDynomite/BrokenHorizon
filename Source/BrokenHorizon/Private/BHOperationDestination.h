@@ -37,6 +37,7 @@ namespace BHOperationRoute
     inline constexpr float SquadInsertionDistance = 1000.0f;
     inline const FName FirstLightExtractionID(TEXT("FirstLightExtraction"));
     bool HasFirstLightVictory(const UWorld* World);
+    bool HasKoronaDefenseVictory(const UWorld* World);
     // Attack A takes over these placed soldiers in preference to spawning a wave.
     TArray<ABHEnemySoldier*> FindAssaultGarrison(const UWorld* World);
 
