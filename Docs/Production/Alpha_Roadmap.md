@@ -41,13 +41,22 @@ before budgeting a packaged server run. Select a hostile raid site, a friendly
 short-haul receiver, final corridor transport and measurable hardware budgets.
 These dependencies can extend the forecast.
 
-**Starting point.** The [local visual pass](FirstLight_Fab.md) is saved and
-reloaded. Both local multiplayer modes loaded the dressed level. The
-[progress record](Alpha_Progress.md) separates these checks from earlier
-scripted runs, including aid, restart, return and turn-two agreement. The
-new presentation still needs natural two-person testing. Earlier package
-captures missed provisional budgets. Watch memory, navigation, HUD state
-and the intermittent second-load crash.
+**Starting point.** Both local multiplayer modes loaded the
+[dressed level](FirstLight_Fab.md). The [progress record](Alpha_Progress.md)
+covers aid, recovery and the return to staging. Once the host finishes
+reading, either player can request the counterattack. The server charges
+10 supplies once. Check that early requests wait for a fresh press.
+
+Track these risks in Playtests before signing off G2. Two people still
+need to navigate both lanes, recover, complete the return and swap jobs.
+Log the first missed cue, repeated load failures and any frame or memory
+spike. Earlier package captures missed provisional budgets. A listen
+observer briefly saw the launch 1.24 m behind the server in editor testing.
+
+**River scope.** The [launch](Alpha_Progress.md#the-north-lane-and-the-river)
+is optional in First Light. The two scripted crossings left the 15 supplies
+on board. G3 needs a friendly receiving point, a receipt and a saved stock
+change. G4 still needs the four-road delivery.
 
 ### Test the cost of resistance at G3
 
@@ -57,9 +66,9 @@ people and stock, then reload and have each player explain what changed.
 Try a supply delivery and an aid order with limited stock. A report must
 account for the actual debit, route and availability of the next order.
 
-[The art register](FirstLight_Fab.md) covers 32 local listings, the fitted
-player weapon, uniforms and both staged rescue checks. Use scanned or
-artist-made assets with documented sources. Exclude generated media.
+[The art register](FirstLight_Fab.md) covers 45 free listings for the local
+level, including the rifle, uniforms, stores and riverbank. Use documented
+scans or artist-made content. Exclude AI-generated media.
 Recheck the sight, moving limbs and apparent cover at play distance.
 Keep a GPU warning or a misleading cover edge open until reproduced and fixed.
 

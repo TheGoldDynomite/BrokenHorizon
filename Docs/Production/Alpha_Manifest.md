@@ -3,7 +3,7 @@
 **Updated 31 December 2026. A0 remains open.** [D-025 and D-027](../DECISIONS.md)
 set the two-player priority, 20-hour week and realistic guerrilla campaign.
 The [GDD](../Broken_Horizon_Alpha_GDD_v3.md) defines the first pair's route.
-The [source register](FirstLight_Fab.md) covers 32 free Fab listings for the
+The [source register](FirstLight_Fab.md) covers 45 free Fab listings for the
 saved local pass. Campaign sites, earlier asset provenance, server delivery,
 controls and performance still need acceptance.
 

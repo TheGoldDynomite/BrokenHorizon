@@ -1,12 +1,12 @@
 # Broken Horizon game design for the two-player alpha
 
-**Version 3.2, 31 December 2026.** First Light and the six-sector resistance campaign. Pre-alpha on Unreal Engine 5.9 for Windows. The [design modules](GDD_Modules/Broken_Horizon_Modular_GDD_Index.docx) hold the wider scope.
+**Version 3.3, 31 December 2026.** First Light and the six-sector resistance campaign. Pre-alpha on Unreal Engine 5.9 for Windows. The [design modules](GDD_Modules/Broken_Horizon_Modular_GDD_Index.docx) hold the wider scope.
 
 ## A foothold at Korona
 
-Two local fighters have taken a communications post. One is bleeding. The other has the last dressing. A truck is waiting outside, the road home is exposed, and someone still has to hold the post. Saving a partner now could leave the next patrol short of medicine.
+One fighter is bleeding behind the Comms desk. The second has the last dressing. The road home is exposed, and the occupation has a vehicle covering the crossing. Do they spend their last medical supplies to hold Korona, or withdraw while both can still walk?
 
-Broken Horizon is a first-person guerrilla warfare simulation. The pair works for a small resistance in an occupied mountain region. Territory matters because it connects people, supplies and intelligence. The campaign should remember what a victory cost.
+Broken Horizon is a first-person guerrilla warfare simulation. Two local fighters belong to a small resistance in an occupied mountain region. They depend on civilian trust, captured stores and roads they can keep open. A raid can succeed even when the pair leaves the enemy in control of the site.
 
 ![Two players approach Admin in the running First Light level. The guest sees the partner in a muted red beret.](Production/FirstLight/28-Partner.png)
 
@@ -20,20 +20,20 @@ Aim for **15–25 minutes from staging to the first report** with a new pair. Ti
 
 ## First Light, from the shelter to Rally
 
-Give the pair one shared objective and two useful jobs. The closest player can interact while the other watches an exposed angle, checks a route or brings aid. Swap as the fight changes.
+One objective, two useful jobs. One fighter can check a route, watch an exposed angle or bring aid while the other works a lock or reloads. Switch jobs as conditions change. Controls below use the default bindings.
 
 | Landmark | Player taking the lead | Partner and shared result |
 | --- | --- | --- |
 | 01 Admin | Look down by the divider. Take the red card from the wooden crate with F. | Cover the entrance. Both players see Security become the next objective. |
 | 02 Security | The other player opens the door with F. Step aside so the pair can pass. | Try the lock early on a repeat run. Refusal leaves the card available and the route recoverable. |
-| 03 Comms | Clear three opening guards. Call a reload before breaking cover. | Watch the second angle, treat a wound and account for each threat. Rally becomes active once. |
+| 03 Comms | Clear the three guards. Check the helmet, plate and medical supplies. Decide who needs the 30 rounds by the switchboards. | Watch the other approach. Account for each threat and call the reload. Both players draw from one cache. |
 | 04 Rally | Turn toward Security. Take either outside lane around the wall. | Watch the vehicle and regroup in the marked zone. Compare the first report before continuing. |
 
-The end wall is solid. Take an outside lane. Rally waits for a downed partner to stand or be replaced. If both players leave to give aid, return to the zone to finish.
+The end wall is solid. Use a lane beyond Security. Rally waits for a downed partner to stand or be replaced. If both leave to give aid, return to finish.
 
 ### The second trip changes the stakes
 
-Use **Enter** as host and **M** as guest at the report. The host selects Route A for **Defend Korona Crossroads**. Restart the checkpoint with the guest connected. Check for a single 10-supply charge and compare health, ammunition and medical stock.
+At the report the host can use **Enter** to continue. **M** opens Command by default. Once the host finishes reading, either fighter can request **Defend Korona Crossroads** on Route A. The host saves. Restart together. Compare both kits and check for one 10-supply charge.
 
 Have the guest enter Comms first. Repel two waves of two attackers. Hold for eight seconds and escort survivors through Security. Both screens must show **1/2** until the second player reaches the shelter. Compare merit and the next order on turn two. If a deadline passed in the field, account for the extra turn.
 
@@ -41,7 +41,7 @@ Have the guest enter Comms first. Repel two waves of two attackers. Hold for eig
 
 ## Combat, recovery and limited equipment
 
-Check the assault kit at spawn and after Continue. Start with 30 rounds loaded, 90 in reserve, three dressings, two medkits, two fragmentation grenades and one smoke grenade. Look down at a tin for ammunition or a pouch for medicine. Only the player who takes it gets the supplies.
+Check each assault kit at spawn and after Continue. Start with 30 rounds loaded, 90 spare, three dressings, two medkits, two fragmentation grenades and one smoke grenade. A tin holds rounds. A pouch holds medicine. Only the player who takes a supply gains it.
 
 | Situation | Decision and feedback |
 | --- | --- |
@@ -71,7 +71,7 @@ At the map, the pair should be able to explain what the occupation controls, how
 
 ### A working example for the three-sector test
 
-Dovren needs aid. North Pass is neutral. Korona is under pressure. The pair has enough stock to make one commitment before the next shipment. One player reads the map and the last report. The other checks the vehicle, medical kit and available support. Either can argue for a different plan. Only the host commits the order.
+Dovren needs aid. North Pass is neutral. Korona is under pressure. There is stock for one commitment before the next shipment. One player reads the report. The other checks the vehicle, medicines and support. Both can propose a choice. The server accepts one valid order and the host saves it.
 
 | Choice | Immediate trade | Evidence on the next turn |
 | --- | --- | --- |
@@ -86,7 +86,7 @@ The [war subsystem](../Source/BrokenHorizon/Private/BHWarSubsystem.cpp) tracks l
 
 ### What still needs proof
 
-Start two runs from the same test state and change one decision. After Continue, have each player name a service, route or order that changed and explain why. Record before and after values. An unexplained number or a different sentence with identical options fails the test.
+Run the same raid twice from one save. Leave quietly in one run and trigger an alarm in the other. After Continue, ask both players what changed in local trust, patrol pressure and available orders. Each should be able to name a decision they would now make differently and explain why.
 
 ## Growing from one compound to six sectors
 
@@ -122,7 +122,7 @@ Prepare at a friendly site, choose an order and route, travel together, fight or
 | Raid | Choose a hostile depot site, approach quietly, sabotage once and escape under alert. Confirm the site before assigning it to Korona. | Credit sabotage once. Early withdrawal and a completed raid produce distinct reports and rewards. |
 | Resupply | Prove a short run to an eligible friendly receiver in the triangle, then a longer trip after securing access to the east. | Debit the sender once, account for any lost cargo and credit the receiver once. The next order reflects available stock. |
 
-**The long delivery uses four roads.** Western FOB to Dovren, then Korona, South Bridge and Eastern Depot. The pair must have a way to recover a broken link. A boat remains a candidate until boarding, unique route identifiers, a working receiver and saved delivery all pass.
+**The long delivery uses four roads.** Go from Western FOB through Dovren, Korona and South Bridge to Eastern Depot. Recover a broken link. The optional launch beyond Rally carries 15 supplies. Use F to board, W/S to move, A/D to steer and E to leave at a clear bank. A receiving station and a delivery that survives reload are still due.
 
 ### Winning, losing and recovering
 
@@ -132,11 +132,11 @@ A lost bridge or an empty store is a setback while the force still holds headqua
 
 ## What the player must see and hear
 
-At a cold mountain dawn, the pair should recognize the occupation’s wired compound and their own improvised stores. Use the tower, warm entrance lights and numbered signs to point the way. Keep distant slopes quiet enough to see a moving head. Players should recognize their partner by clothing and stance even without color.
+At first light the occupied compound should look like a place people worked in yesterday. Use wired fencing, numbered doors, a radio desk and weathered stores. The tower and warm entrance lights guide the return. A moving head must stand out against the slope. Clothing and posture should identify a partner at a glance.
 
-![Weathered pavement, covered freight and sandbags frame the entrance to Admin.](Production/FirstLight/25-Final-Approach.png)
+![A cargo launch at the edge of the compound, facing the opposite quay. Captured in First Light.](Production/FirstLight/74-Riverbank.png)
 
-**Realism standard.** Use documented scans, artist-made models and recorded or authored sound. Exclude AI-generated assets. The [32 free Fab listings](Production/FirstLight_Fab.md) supply terrain, clothing, rifle, sight and field equipment. Check hand placement, aim and footing. Test apparent cover with actual fire.
+**Realism standard.** The [45 free Fab listings](Production/FirstLight_Fab.md) cover terrain, stores, uniforms, rifle, sight and the river crossing. Use documented scans, artist-made models and recorded or authored sound. Exclude AI-generated assets. Verify grip, sight alignment, footing, scale and cover under fire.
 
 **Readability.** Test at 1280 × 720 with the HUD at 100% and 150%. Check that the unlock notice clears the objective list, the vehicle label leaves space for Rally and the final report line stays reachable with the wheel or Page Up and Page Down. Keep Continue visible. Repeat with the supported controller layout.
 
@@ -150,7 +150,7 @@ In the first usability session, observe when the players call out a threat, anno
 
 ## When to invite a second pair
 
-The [current evidence](PROJECT_STATE.md) includes scripted runs, a saved visual pass and staged revives in both local hosting modes. Two people still need to complete the route with their own controls. A fresh pair should be able to begin, recover from a mistake and reach the next decision using the game’s cues.
+[Scripted checks](PROJECT_STATE.md) cover local co-op, recovery, the first order, contested ammunition and the river. Two people still need to complete the route with their own controls. A fresh pair must be able to recover from a mistake and reach the next decision using the game’s cues.
 
 | Checkpoint | Forecast at 20 hours per week | Evidence required |
 | --- | --- | --- |
