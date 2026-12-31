@@ -3,6 +3,32 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## North approach and river crossing on 2026-12-31
+
+**Verified in UE 5.9 on one PC.** First Light reopened with 125 original
+actors and 631 additions. The [local dressing](Production/FirstLight_Fab.md#fit-the-riverbank)
+uses 45 Fab listings. The original map still has its serialized duplicates.
+At runtime there is one water volume beyond Rally, one shared 30-round
+cache and an upright launch moored at the west bank. A clean source
+checkout uses fallback shapes for the licensed models.
+
+[Two scripted crews](Production/Alpha_Progress.md#the-north-lane-and-the-river)
+tested the cache, driver, banks and cargo with both PIE hosting modes.
+The driver now follows server movement on a remote client. The seated
+character stays in the hull until a safe exit. The boat is optional.
+An authored receiver, a saved transfer and a live two-person run still
+need proof.
+
+`Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed.
+`AutomationReport-20261231-090457` recorded 194 clean, six warning-only
+and no failures across 200 tests. These include the two landing tests
+and `BrokenHorizon.Multiplayer.FieldTransport.DriverMovement`.
+The staged source compiled with the original map and no Fab imports.
+`AutomationReport-20261231-091553` in the isolated project recorded the
+same totals. A listen host and guest saw one cache, one water volume,
+an upright launch with 15 supplies and the corrected store prompts.
+The original map and the two pre-existing test saves kept their hashes.
+
 ## Comms, stores and cache on 2026-12-31
 
 **Verified in UE 5.9.** The [local level](Production/FirstLight_Fab.md#the-stores-at-comms)
@@ -22,8 +48,8 @@ the staged source returned the same totals in `AutomationReport-20261231-081253`
 In two listen windows the original graybox retained its simple meshes and
 showed **Replace Helmet** and **Restock Medical Supplies** on both peers.
 
-Next inspect the transport standing in the north lane and the two
-salvage objects occupying one point near Comms.
+The [river check](#north-approach-and-river-crossing-on-2026-12-31)
+above addresses the misplaced launch and the coincident pickups.
 
 ## Report controls and guest requests on 2026-12-31
 

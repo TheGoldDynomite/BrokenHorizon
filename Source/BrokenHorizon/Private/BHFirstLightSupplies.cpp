@@ -39,6 +39,44 @@ const UBHSquadmateAppearanceComponent* FindEquipment(UWorld& World)
 }
 }
 
+bool BHFirstLight::FitBoat(UStaticMeshComponent& Hull, UStaticMeshComponent& Crate,
+    UStaticMeshComponent& Case)
+{
+    UWorld* World = Hull.GetWorld();
+    if (!IsValid(World) || World->bIsTearingDown || !FApp::CanEverRender() ||
+        World->GetNetMode() == NM_DedicatedServer) { return false; }
+    const auto* Kit = FindEquipment(*World);
+    if (!IsValid(Kit)) { return false; }
+    for (const auto* Mesh : {Kit->CargoBoat.Get(), Kit->SupplyCase.Get(), Kit->RustedCase.Get()})
+    {
+        if (!IsValid(Mesh) || !Mesh->GetBoundingBox().IsValid ||
+            Mesh->GetBoundingBox().GetSize().GetMin() < 0.1 || !IsValid(Mesh->GetMaterial(0))) { return false; }
+    }
+
+    // Reuse the three collision-free boat parts so the same transform and
+    // cargo state drive every view. The source scan's bow points along +Y.
+    if (!Case.AttachToComponent(Hull.GetAttachParent(), FAttachmentTransformRules::KeepRelativeTransform))
+    {
+        return false;
+    }
+    const auto Fit = [](UStaticMeshComponent& Part, UStaticMesh* Mesh, FVector Size, FVector Center, double Yaw)
+    {
+        const FRotator Rotation(0, Yaw, 0);
+        const FBox Bounds = Mesh->GetBoundingBox();
+        const FVector Scale = Size / Bounds.GetSize();
+        Part.SetCanEverAffectNavigation(false);
+        Part.SetGenerateOverlapEvents(false);
+        Part.EmptyOverrideMaterials();
+        Part.SetStaticMesh(Mesh);
+        Part.SetRelativeTransform(FTransform(Rotation,
+            Center - Rotation.RotateVector(Bounds.GetCenter() * Scale), Scale));
+    };
+    Fit(Hull, Kit->CargoBoat, {130, 438, 52}, {0, 0, 26}, -90);
+    Fit(Crate, Kit->SupplyCase, {61, 57, 24}, {63, -1, 16}, -3);
+    Fit(Case, Kit->RustedCase, {39, 12, 20}, {59, 7, 38}, 7);
+    return true;
+}
+
 bool BHFirstLight::FitStore(UStaticMeshComponent& Target, FName ID)
 {
     UWorld* World = Target.GetWorld();
@@ -66,6 +104,12 @@ bool BHFirstLight::FitStore(UStaticMeshComponent& Target, FName ID)
         Parts.Add({Kit->SupplyCase.Get(), {0, 0, 75.5}, {50, 45, 13}});
         Parts.Add({Kit->AmmunitionTin.Get(), {0, 0, Height}, {25, 18, 18}, {0, 90, 0}});
         Parts.Add({Kit->RustedCase.Get(), {16, 0, Height - 1}, {35, 9, 17}, {0, 90, 0}});
+    }
+    else if (ID == TEXT("FirstLightSalvageCache01"))
+    {
+        Parts.Add({Kit->CoveredCrate.Get(), {0, 0, 37}, {64, 55, 74}, {0, 177, 0}});
+        Parts.Add({Kit->AmmunitionTin.Get(), {-6, 0, Height}, {29, 20, 19}, {0, 90, 0}});
+        Parts.Add({Kit->RustedCase.Get(), {11, 1, Height - 1}, {34, 10, 17}, {0, -88, 0}});
     }
     else if (ID == TEXT("FirstLightMedicalSupply"))
     {

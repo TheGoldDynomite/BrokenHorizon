@@ -31,6 +31,8 @@ public:
     FVector GetSurfaceExtents() const;
 
 protected:
+    virtual void BeginPlay() override;
+
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Water")
     TObjectPtr<UBoxComponent> WaterVolume;
 

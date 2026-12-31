@@ -50,6 +50,9 @@ public:
     TObjectPtr<UStaticMesh> FieldRadio;
 
     UPROPERTY(EditInstanceOnly, Category = "Equipment")
+    TObjectPtr<UStaticMesh> CargoBoat;
+
+    UPROPERTY(EditInstanceOnly, Category = "Equipment")
     TObjectPtr<UAnimSequence> FireMotion;
 
     UPROPERTY(EditInstanceOnly, Category = "Equipment")

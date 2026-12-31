@@ -492,6 +492,27 @@ void ABHCharacter::GetLifetimeReplicatedProps(
     );
 }
 
+void ABHCharacter::OnRep_AttachmentReplication()
+{
+    Super::OnRep_AttachmentReplication();
+
+    // A hidden driver's capsule must not block the hull. The server
+    // replicates MOVE_None while seated and the exit mode on return.
+    if (Cast<ABHFieldTransport>(GetAttachParentActor()))
+    {
+        if (GetActorEnableCollision())
+        {
+            SetActorEnableCollision(false);
+            bRestoreDriverCollision = true;
+        }
+    }
+    else if (bRestoreDriverCollision)
+    {
+        SetActorEnableCollision(true);
+        bRestoreDriverCollision = false;
+    }
+}
+
 void ABHCharacter::BeginPlay()
 {
     Super::BeginPlay();
@@ -6328,6 +6349,9 @@ void ABHCharacter::UpdateTransportWaypointHUD(float DeltaTime)
 
             if (!IsValid(Candidate) ||
                 Candidate->IsImmobilized() ||
+                // The launch is optional. A distant truck marker through the
+                // Comms walls competes with the current objective.
+                (Candidate->IsWaterborne() && Candidate->ActorHasTag(TEXT("BH_Auto_FirstLight_Water"))) ||
                 (IsValid(OpenWorldOperationDirector) &&
                     !OpenWorldOperationDirector->ContainsSitePosition(Candidate->GetActorLocation())) ||
                 (IsValid(Candidate->GetOccupant()) &&
@@ -18153,7 +18177,11 @@ void ABHCharacter::NotifyArmoredThreatContact(
     bool bActive
 )
 {
-    if (!IsLocallyControlled() || !IsValid(ThreatActor))
+    if (!IsValid(ThreatActor)) { return; }
+    const auto* Transport = Cast<ABHFieldTransport>(GetAttachParentActor());
+    // A former local pawn must still clear its contact after possession changes.
+    if (bActive && !IsLocallyControlled() &&
+        !(IsValid(Transport) && Transport->GetOccupant() == this && Transport->IsLocallyControlled()))
     {
         return;
     }

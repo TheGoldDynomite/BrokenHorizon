@@ -1,5 +1,28 @@
 # Broken Horizon - Test Matrix
 
+## North lane and river
+
+- Run `.\Tools\Validate.ps1 -RequireTests`. The two
+  `BrokenHorizon.FirstLight.Landing` tests cover both upright legacy poses,
+  unchanged valid saves, channel extents, three dry points and hull corners
+  at four headings. Keep `PersistentWar.Logistics.FieldTransportTransfer`
+  green for the shared delivery rules. `Multiplayer.FieldTransport.DriverMovement`
+  checks movement, speed, occupant and cargo replication conditions.
+  While aboard, inspect the driver on each peer where it is relevant.
+  Its seat is 55 cm aft of the hull origin and 55 cm above it. A client
+  must not simulate a fall. Verify walking and capsule collision on exit.
+- In two-player PIE, open the Output Log Python field. Before collecting
+  anything use `import first_light_landing as landing` and
+  `print(landing.validate_play())`. Repeat after both players try the cache
+  with `print(landing.validate_play(collected=True))`. For the stock graybox
+  add `dressed=False` to each call. Run these at the original berth.
+  Once aboard, stop in midstream and run `print(landing.validate_helm())`.
+  Confirm agreement on position, control, movement mode and cargo.
+- Follow the [bank test](EDITOR_HANDOFF.md#check-the-north-lane-and-the-boat).
+  Check both humans under fire, a late join, a full inventory, partial
+  collection and a cold resume separately. A tested crossing alone cannot
+  close the saved delivery gate.
+
 ## Fixed stores at Comms
 
 `Tools/Validate.ps1 -RequireTests` runs

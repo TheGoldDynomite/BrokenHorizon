@@ -1,6 +1,7 @@
 #include "BHSalvagePickup.h"
 
 #include "BHCharacter.h"
+#include "BHFirstLightLayout.h"
 #include "BHWeaponComponent.h"
 #include "BHSaveSubsystem.h"
 #include "Components/StaticMeshComponent.h"
@@ -252,19 +253,42 @@ void ABHSalvagePickup::BeginPlay()
         );
     }
 
-    if (PersistenceID.IsNone())
+    if (PersistenceID.IsNone()) { return; }
+
+    // Only the server owns consumption. An old checkpoint on a joining
+    // machine must never remove a pickup from another campaign.
+    if (HasAuthority())
     {
-        return;
+        UGameInstance* Instance = GetGameInstance();
+        const auto* Saves = IsValid(Instance) ? Instance->GetSubsystem<UBHSaveSubsystem>() : nullptr;
+        if (IsValid(Saves) && Saves->IsWorldItemConsumed(PersistenceID))
+        {
+            Destroy();
+            return;
+        }
     }
 
-    UGameInstance* GameInstance = GetGameInstance();
-    UBHSaveSubsystem* SaveSubsystem = IsValid(GameInstance)
-        ? GameInstance->GetSubsystem<UBHSaveSubsystem>()
-        : nullptr;
-    if (IsValid(SaveSubsystem) &&
-        SaveSubsystem->IsWorldItemConsumed(PersistenceID))
+    static const FName CacheTag(TEXT("BH_Auto_FirstLight_Salvage"));
+    if (PersistenceID != TEXT("FirstLightSalvageCache01") || !ActorHasTag(CacheTag) ||
+        SalvageType != EBHSalvagePickupType::Ammunition) { return; }
+
+    // Two identical placed actors share one save ID in the original level.
+    // Choose the same actor on each machine, independent of BeginPlay order.
+    for (TActorIterator<ABHSalvagePickup> It(GetWorld()); It; ++It)
     {
-        Destroy();
+        if (IsValid(*It) && It->GetFName().LexicalLess(GetFName()) && It->ActorHasTag(CacheTag) &&
+            It->PersistenceID == PersistenceID && It->SalvageType == SalvageType &&
+            It->GetActorTransform().Equals(GetActorTransform(), 0.01))
+        {
+            SetActorHiddenInGame(true);
+            SetActorEnableCollision(false);
+            if (HasAuthority()) { Destroy(); }
+            return;
+        }
+    }
+    if (IsValid(PickupMesh) && BHFirstLight::FitStore(*PickupMesh, PersistenceID) && IsValid(PickupLabel))
+    {
+        PickupLabel->SetHiddenInGame(true);
     }
 }
 
@@ -320,7 +344,7 @@ void ABHSalvagePickup::GetLifetimeReplicatedProps(
 void ABHSalvagePickup::Interact_Implementation(AActor* InteractingActor)
 {
     ABHCharacter* Character = Cast<ABHCharacter>(InteractingActor);
-    if (!IsValid(Character) || !HasAuthority())
+    if (!IsValid(Character) || !HasAuthority() || IsActorBeingDestroyed() || Quantity <= 0)
     {
         return;
     }

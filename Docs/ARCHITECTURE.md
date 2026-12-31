@@ -1,5 +1,42 @@
 # Broken Horizon - Architecture
 
+## The north lane and the launch
+
+`ABHWaterSurface::BeginPlay` recognizes the tagged First Light footprint.
+The visible copy wins, with actor names breaking ties. Only the authority
+destroys extra runtime copies. `ContainsWorldLocation` rejects them while
+clients wait for replication. This leaves dry footsteps and full movement
+speed on the ground up to the bank at X 8700.
+
+`ABHSalvagePickup` orders coincident, tagged ammo pickups by actor name.
+The server grants ammunition and records the shared persistence ID when
+empty. The local save of a joining player cannot remove the host’s cache.
+`BHFirstLight::FitStore` keeps the interaction cube and supplies three
+optional models. The authority owns inventory even without a renderer.
+
+`ABHFieldTransport` calls `BHFirstLight::Landing::RepairLegacyPose` on
+startup and restore. The one upright launch starts at (8925, 300, 0).
+An existing in-channel transform passes through. Movement constrains
+rotated hull corners before the normal sweep. An exit needs a supported
+deck and a clear character capsule. The tagged Western FOB to Eastern Depot
+shipment stays pinned when the HUD refreshes. Other loads use the regular
+destination policy.
+
+The controller owns the first-person view. `ABHArmoredThreat` follows
+the driver when its target is a transport. `UBHCombatStatusWidget`
+recomputes bearing and range from live contacts.
+
+All field transport uses server movement. The driver sends input and
+receives the same built-in movement field as observers. The native pawn
+implementation skips the autonomous proxy, so the transport applies that
+server transform to unattached, non-physics drivers in
+`OnRep_ReplicatedMovement`. The normal path handles other roles.
+The server sets the seated character to `MOVE_None`. Repossessing the
+character restores the default movement mode. On clients the attachment
+callback `ABHCharacter::OnRep_AttachmentReplication` suspends capsule
+collision and restores it on detach.
+Speed stays owner-only. The save format is unchanged.
+
 ## Fixed stores and the card cache
 
 [The dressing script](../Content/Python/first_light_comms.py) hides four

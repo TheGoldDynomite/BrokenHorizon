@@ -102,8 +102,9 @@ def scan_copy(source, model, material):
     require(not any(LIB.does_asset_exist(p) for p in (material, model)), "Preserving " + model)
     base = LIB.load_asset(source)
     parent = base.get_material(0)
-    require(parent.get_base_material().get_path_name().split(".")[0] ==
-            "/Game/Fab/Materials/Standard/M_MS_Base", "Check Fab shader")
+    require(parent.get_base_material().get_path_name().split(".")[0] in
+            ("/Game/Fab/Materials/Standard/M_MS_Base", "/Game/Fab/Materials/Standard/M_MS_Base_Fuzz"),
+            "Check Fab shader")
     mat = LIB.duplicate_asset(parent.get_path_name().split(".")[0], material)
     require(mat, "Check material copy " + material)
     usage = ue.MaterialUsage.MATUSAGE_NANITE

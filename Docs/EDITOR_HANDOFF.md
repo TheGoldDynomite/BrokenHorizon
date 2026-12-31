@@ -4,6 +4,30 @@ These items remain pending because C++ build and NullRHI automation cannot
 prove Blueprint assignments, binary asset wiring, rendered layout, navigation,
 interaction feel, or client/server presentation.
 
+## Check the north lane and the boat
+
+1. In UE 5.9 open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`.
+   Choose two players and **New Editor Window (PIE)**. Use an isolated
+   test profile. Repeat in **Play As Listen Server** and **Play As Client**.
+2. Walk the outside lane beside Comms. Turn towards the ammunition beside
+   the switchboards. Try to collect it with both players. Check the
+   combined reserve rises by 30, the tin disappears and a retry gives
+   neither player more rounds.
+3. Go past Rally to the west bank. Aim low at the stern and press
+   **Interact** (default **F**). Watch for 15 supplies with Eastern Depot
+   as the destination. Use **W** to move, **A/D** to steer and **Space**
+   to brake. Stop midstream. **E** should leave the driver aboard.
+4. Approach the quay between the posts. Stop and press **E** to step
+   onto the deck. Look down at the bow to board again. Reverse with
+   **S** towards Rally. Stop and exit on the west bank. Check fuel,
+   personal kit and the destination on both screens.
+5. Stop Play and restore the previous multiplayer settings. The saved local
+   version has the [fitted launch](Production/FirstLight_Fab.md#fit-the-riverbank).
+   A clean branch uses the original geometry. No Blueprint wiring, compile or
+   asset save is required to play the public version.
+
+This check does not award a sector or complete a resupply mission.
+
 ## Check the stores at Comms
 
 Open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`. Use two players

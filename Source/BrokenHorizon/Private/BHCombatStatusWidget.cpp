@@ -13,6 +13,7 @@
 #include "Components/PanelWidget.h"
 #include "Components/ProgressBar.h"
 #include "Components/TextBlock.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Engine/GameInstance.h"
 #include "Fonts/FontMeasure.h"
@@ -1976,9 +1977,19 @@ void UBHCombatStatusWidget::NativeTick(
         ThreatIndex >= 0;
         --ThreatIndex)
     {
-        if (!ArmoredThreats[ThreatIndex].SourceActor.IsValid())
+        FArmoredThreatState& Threat = ArmoredThreats[ThreatIndex];
+        const AActor* Source = Threat.SourceActor.Get();
+        if (!IsValid(Source))
         {
             ArmoredThreats.RemoveAtSwap(ThreatIndex);
+        }
+        else if (const APawn* Viewer = GetOwningPlayerPawn())
+        {
+            // Contact is event-driven. Its range and bearing change while
+            // the player walks, turns, or takes control of a vehicle.
+            const FVector ToSource = Source->GetActorLocation() - Viewer->GetActorLocation();
+            Threat.DistanceCentimeters = ToSource.Size();
+            Threat.DirectionAngleRadians = ResolveRelativeDirectionAngle(ToSource);
         }
     }
 

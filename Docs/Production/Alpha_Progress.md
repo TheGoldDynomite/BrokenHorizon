@@ -1,5 +1,55 @@
 # Alpha progress
 
+## The north lane and the river
+
+**31 December 2026.** The outside lane looked dry but six water volumes
+covered the same ground. At 52.5 m along the route the server capped a
+walking player at 221.8 cm/s. A boat stood on its stern nearby. Two
+ammo pickups shared one location and persistence ID.
+
+The [new bank](FirstLight/74-Riverbank.png) starts beyond Rally. At
+38.5 and 52.5 m the server recorded 369.6 cm/s for both players, with
+no water overlap. Walking directly down either lane from 38.5 m met
+the original Security walls. We then started after Security at 43.5 m
+and held the forward action in both lanes. The pair reached 72.2 m
+and 64.1 m. The player carrying the extra ammunition had a slightly
+lower speed cap. These isolated starts bypassed the locked door.
+
+The [salvage tin](FirstLight/73-Salvage.png) beside
+Comms now supplies 30 rounds in total. With both players reaching for
+it in the listen session, the host went from 90 to 120 in reserve. In
+the dedicated session the guest took it. The partner stayed at 90 in
+each case. Both tried the empty space again without gaining ammunition.
+
+The [driver’s view](FirstLight/75-Helm.png) follows the launch across
+the channel. Previously the guest saw the boat stay still while the
+server moved it. A second check caught a hidden character falling below
+the hull. We checked the seat relative to the boat on every peer where
+the character was present.
+
+| Test in PIE | Result |
+| --- | --- |
+| Listen host driving with guest watching | Both saw the launch leave the west bank and reach the [east quay](FirstLight/76-Quay.png). |
+| Guest driving on a dedicated PIE server | Both clients and the server agreed at rest. The pilot could stop, leave the deck and board again. |
+| Both runs | Midstream exit failed safely. At each bank the player regained walking and collision. The return left 15 supplies aboard for Eastern Depot. |
+
+Across 151 dedicated samples and 100 listen samples the camera kept
+its 85 cm setback. The observer differed from the server by up to
+12.7 cm in the dedicated run and 124.4 cm in one listen sample.
+Both settled to the same position. Check frame time and the observer's
+view on a separate PC before accepting movement quality.
+
+In a separate listen test we left the armored threat active. The
+distance read 10 m at the bank, 18 m underway and 24 m at the stop.
+The driver took damage and the hull dropped to 92.8%. The readout
+tracked the new position after possession changed.
+
+The two round trips used staged starts, disabled enemies and injected actions.
+The original collision checks still passed in each world, including
+31 impacts, 21 body sweeps, four boundaries, ten paths and both routes
+around Comms. An actual recipient, credit after reload, two machines and
+a full human run under fire are still open.
+
 ## Restocking at Comms
 
 **31 December 2026.** The [Comms turn](FirstLight/70-Comms.png) now has
@@ -854,6 +904,10 @@ A0 and all candidate decisions remain unaccepted.
   not establish that the earlier crash is unrelated or resolved.
 
 ## Remaining Q5 corridor findings
+
+**Historical startup sample.** The [December river test](#the-north-lane-and-the-river)
+updates the runtime counts, boat orientation and crossing. The original
+map data remains available for comparison. A receiving station is still due.
 
 The inventory is now complete within its recorded schema. Six overlapping water
 actors share the same WaterID due to generator name/label mismatch. The real boat's

@@ -1,6 +1,7 @@
 #include "BHArmoredThreat.h"
 
 #include "BHCharacter.h"
+#include "BHFieldTransport.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
@@ -371,9 +372,10 @@ void ABHArmoredThreat::OnRep_CurrentTarget()
 
 void ABHArmoredThreat::UpdateLocalContactPresentation()
 {
-    ABHCharacter* NewTarget = bHasPlayerContact
-        ? Cast<ABHCharacter>(CurrentTarget)
-        : nullptr;
+    const auto* Transport = bHasPlayerContact ? Cast<ABHFieldTransport>(CurrentTarget) : nullptr;
+    ABHCharacter* NewTarget = IsValid(Transport)
+        ? Transport->GetOccupant()
+        : (bHasPlayerContact ? Cast<ABHCharacter>(CurrentTarget) : nullptr);
     const bool bTargetChanged =
         LastPresentedTarget.Get() != NewTarget;
 
@@ -391,7 +393,7 @@ void ABHArmoredThreat::UpdateLocalContactPresentation()
         LastPresentedTarget.Reset();
     }
 
-    if (!IsValid(NewTarget) || !NewTarget->IsLocallyControlled())
+    if (!IsValid(NewTarget) || !(IsValid(Transport) ? Transport->IsLocallyControlled() : NewTarget->IsLocallyControlled()))
     {
         return;
     }

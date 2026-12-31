@@ -194,15 +194,18 @@ def overcast(loaded):
 
 
 def find_route():
-    # Earlier setup passes left coincident route volumes. Keep every overlap,
-    # persistence ID and transport query. Draw only one coincident surface.
+    # Preserve the original map's records. During play BHWaterSurface uses
+    # one river east of the dry approach. A fresh setup already has that shape.
     route = [a for a in actors() if a.get_class().get_name() == "BHWaterSurface"
              and str(a.get_editor_property("water_id")) == "FirstLightWaterRoute01"]
     check(route, "The First Light water route is missing")
     for actor in route:
+        location = actor.get_actor_location()
+        extents = actor.get_editor_property("surface_extents")
         check(actor.actor_has_tag("BH_Auto_FirstLight_Water")
-              and (actor.get_actor_location() - unreal.Vector(8500, 300, 0)).length() < .1
-              and (actor.get_editor_property("surface_extents") - unreal.Vector(4200, 900, 120)).length() < .1
+              and any((location - unreal.Vector(x, 300, 0)).length() < .1 and
+                      (extents - unreal.Vector(half, 900, 120)).length() < .1
+                      for x, half in ((8500, 4200), (10700, 2000)))
               and actor.get_editor_property("surface_height") == 0
               and actor.get_actor_rotation().is_near_equal(unreal.Rotator(), .1)
               and (actor.get_actor_scale3d() - unreal.Vector(1, 1, 1)).length() < .001,
@@ -331,6 +334,16 @@ def inspect(folder, *, legacy_cover=False, legacy_comms=False):
     for label, actor in target_actors().items():
         check(actor.static_mesh_component.get_material(0) == loaded[MATERIALS[label]], "Finish mismatch " + label)
     placed = {a.get_actor_label(): a for a in actors() if a.actor_has_tag(TAG)}
+    # The optional river pass is applied after the equipment and cover checks.
+    import first_light_landing as landing
+    bank_scans = landing.banks()
+    if any("FL_Fab_" + key in placed for key in bank_scans):
+        props = {**props, **bank_scans, **landing.foreshore()}
+        for path in {spec[0] for spec in bank_scans.values()}:
+            loaded[path] = unreal.load_asset(path)
+            check(loaded[path], "Missing shoreline mesh " + path)
+    else:
+        bank_scans = {}
     check(len(placed) == len(props) + len(PRACTICALS) + 3 and len(actors()) == len(baseline) + len(placed),
           "Dressing count mismatch")
     if not legacy_cover:
@@ -402,6 +415,7 @@ def inspect(folder, *, legacy_cover=False, legacy_comms=False):
               and (actor.get_actor_scale3d() - unreal.Vector(*scale)).length() < .001
               and actor.get_actor_rotation().quaternion().angular_distance(expected.quaternion()) < .002, "Unexpected transform for " + name)
     return {"original": len(current), "finishes": len(MATERIALS), "decorations": len(placed),
+            "bank_scans": len(bank_scans),
             "text_materials": len(labels), "lights": 1 + len(PRACTICALS), "water_volumes": routes,
             "retuned_lights": 2, "clouds": 1, "partner_outfit": 1, "player_rifle": 1,
             "cover_skins": len(COVERS) + len(GATE) + (0 if legacy_comms else len(comms.GROUPS)),

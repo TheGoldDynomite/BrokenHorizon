@@ -15,10 +15,10 @@ LOCATION = unreal.Vector(6250.0, 420.0, 90.0)
 
 
 def _find_existing(world):
-    for actor in unreal.EditorLevelLibrary.get_all_level_actors():
-        if actor.get_name().startswith("FirstLightSalvageCache01"):
-            return actor
-    return None
+    actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()
+    matches = [a for a in actors if isinstance(a, unreal.BHSalvagePickup)
+               and a.get_world() == world and str(a.get_persistence_id()) == PICKUP_ID]
+    return min(matches, key=lambda a: a.get_name(), default=None)
 
 
 def main():
@@ -54,4 +54,5 @@ def main():
     return True
 
 
-main()
+if __name__ == "__main__":
+    main()

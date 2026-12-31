@@ -8,6 +8,7 @@ class UStaticMeshComponent;
 namespace BHFirstLight
 {
 bool FitStore(UStaticMeshComponent& Target, FName ID);
+bool FitBoat(UStaticMeshComponent& Hull, UStaticMeshComponent& Crate, UStaticMeshComponent& Case);
 
 enum ESurface : uint8 { Concrete, Road, Steel, Blue, Olive, Rust, Plaster, Yellow, River, Count };
 

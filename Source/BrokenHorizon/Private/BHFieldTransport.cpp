@@ -2,13 +2,17 @@
 
 #include "BHCharacter.h"
 #include "BHBattlefieldConditions.h"
+#include "BHFirstLightLanding.h"
+#include "BHFirstLightLayout.h"
 #include "BHMissionData.h"
 #include "BHSaveSubsystem.h"
 #include "BHSectorResupplyStation.h"
+#include "BHUserSettingsSubsystem.h"
 #include "BHWarSubsystem.h"
 #include "BHWarGameState.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/CollisionProfile.h"
@@ -17,6 +21,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Engine/DamageEvents.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -551,6 +556,9 @@ void ABHFieldTransport::GetLifetimeReplicatedProps(
 ) const
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    // Reuse the server transform for the owner too. Preserve the native
+    // push model, quantization and movement replication enable switch.
+    RESET_REPLIFETIME_CONDITION_FAST(AActor, ReplicatedMovement, COND_None);
     DOREPLIFETIME(ABHFieldTransport, Occupant);
     DOREPLIFETIME_CONDITION(
         ABHFieldTransport,
@@ -566,6 +574,60 @@ void ABHFieldTransport::GetLifetimeReplicatedProps(
         CargoDestinationSectorID
     );
     DOREPLIFETIME(ABHFieldTransport, CargoType);
+}
+
+void ABHFieldTransport::OnRep_ReplicatedMovement()
+{
+    Super::OnRep_ReplicatedMovement();
+
+    // APawn applies non-physics movement only on simulated proxies. Our
+    // driver sends controls to the server and never predicts a transform.
+    if (GetLocalRole() == ROLE_AutonomousProxy && IsReplicatingMovement() &&
+        !GetReplicatedMovement().bRepPhysics && IsValid(VehicleCollision) &&
+        !VehicleCollision->GetAttachParent() && !VehicleCollision->IsSimulatingPhysics())
+    {
+        AActor::PostNetReceiveLocationAndRotation();
+    }
+}
+
+bool ABHFieldTransport::IsFirstLightBoat() const
+{
+    return bWaterborneTransport && PersistenceID == TEXT("FirstLightWatercraft01") &&
+        ActorHasTag(TEXT("BH_Auto_FirstLight_Water"));
+}
+
+void ABHFieldTransport::PrepareFirstLightBoat()
+{
+    FTransform Pose = GetActorTransform();
+    if (BHFirstLight::Landing::RepairLegacyPose(Pose))
+    {
+        SetActorTransform(Pose, false, nullptr, ETeleportType::TeleportPhysics);
+    }
+    // Keep the interaction and movement envelope the same with or without
+    // local art. The road vehicle is wider than the launch.
+    VehicleCollision->SetBoxExtent({220, 66, 52});
+    // Retain the condition and payload multipliers after capping the truck
+    // defaults. A full launch cruises at about 3.1 m/s on calm water.
+    MaximumForwardSpeed = FMath::Min(MaximumForwardSpeed, 480.0f);
+    MaximumReverseSpeed = FMath::Min(MaximumReverseSpeed, 290.0f);
+    BoostForwardSpeed = FMath::Min(BoostForwardSpeed, 660.0f);
+    MaximumSafeExitSpeed = FMath::Min(MaximumSafeExitSpeed, 60.0f);
+    SetNetUpdateFrequency(30.0f);
+
+    CameraBoom->bUsePawnControlRotation = false;
+    CameraBoom->bEnableCameraLag = false;
+    CameraBoom->TargetArmLength = 0.0f;
+    CameraBoom->SetRelativeLocationAndRotation({-85, 0, 116}, FRotator(-9, 0, 0));
+    for (auto* Part : {ChassisMesh.Get(), CabMesh.Get(), HoodMesh.Get()})
+    {
+        if (IsValid(Part)) { Part->SetVisibility(false); }
+    }
+    for (const auto& Wheel : WheelMeshes)
+    {
+        if (IsValid(Wheel)) { Wheel->SetVisibility(false); }
+    }
+    bFittedCargo = BHFirstLight::FitBoat(*WatercraftHullMesh, *WatercraftDeckMesh, *WatercraftConsoleMesh);
+    if (IsValid(TransportLabel)) { TransportLabel->SetHiddenInGame(true); }
 }
 
 void ABHFieldTransport::BeginPlay()
@@ -586,6 +648,7 @@ void ABHFieldTransport::BeginPlay()
     }
     if (bWaterborneTransport)
     {
+        if (IsFirstLightBoat()) { PrepareFirstLightBoat(); }
         UE_LOG(
             LogTemp,
             Display,
@@ -1062,6 +1125,14 @@ FName ABHFieldTransport::RefreshMilitaryCargoDestination()
         return CargoDestinationSectorID;
     }
 
+    // First Light's launch cannot use the land-route fallback. Reading the
+    // HUD while the depot is hostile or full must not rewrite its manifest.
+    if (IsFirstLightBoat() && CargoSourceSectorID == TEXT("WesternFOB") &&
+        CargoDestinationSectorID == TEXT("EasternDepot"))
+    {
+        return CargoDestinationSectorID;
+    }
+
     const bool bPinnedDestinationCanReceive =
         !CargoDestinationSectorID.IsNone() &&
         CargoDestinationSectorID != CargoSourceSectorID &&
@@ -1287,8 +1358,10 @@ void ABHFieldTransport::RestorePersistentState(
         return;
     }
 
+    FTransform Pose = SavedTransform;
+    if (IsFirstLightBoat()) { BHFirstLight::Landing::RepairLegacyPose(Pose); }
     SetActorTransform(
-        SavedTransform,
+        Pose,
         false,
         nullptr,
         ETeleportType::TeleportPhysics
@@ -1422,6 +1495,12 @@ void ABHFieldTransport::EnterVehicle(
     ForceNetUpdate();
     bExitInputArmed = false;
     DriverInputStaleSeconds = 0.0f;
+    // Disabling collision alone leaves a simulated driver falling through
+    // the seat. Replicate MOVE_None until possession restarts the character.
+    if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
+    {
+        Movement->DisableMovement();
+    }
     Character->SetActorEnableCollision(false);
     Character->SetActorHiddenInGame(true);
     Character->AttachToActor(
@@ -1500,12 +1579,9 @@ void ABHFieldTransport::ExitVehicle()
             ExitRotation))
     {
         Character->SetActorEnableCollision(false);
-        NotifyDriver(
-            TEXT(
-                "EXIT BLOCKED // MOVE THE VEHICLE CLEAR "
-                "OF OBSTRUCTIONS"
-            )
-        );
+        NotifyDriver(IsFirstLightBoat()
+            ? TEXT("NO SAFE LANDING // PULL ALONGSIDE A CLEAR BANK")
+            : TEXT("EXIT BLOCKED // MOVE THE VEHICLE CLEAR OF OBSTRUCTIONS"));
         return;
     }
 
@@ -1567,6 +1643,32 @@ bool ABHFieldTransport::FindSafeExitLocation(
     for (const FVector& Offset : ExitOffsets)
     {
         FVector CandidateLocation = Origin + Offset;
+
+        if (IsFirstLightBoat())
+        {
+            // FindTeleportSpot alone accepts an empty capsule over open water.
+            // Trace the floor and check the whole capsule before leaving the boat.
+            const UCapsuleComponent* Capsule = Character->GetCapsuleComponent();
+            if (!IsValid(Capsule)) { return false; }
+            FCollisionQueryParams Query(SCENE_QUERY_STAT(BHFirstLightLanding), false, Character);
+            Query.AddIgnoredActor(this);
+            FHitResult Floor;
+            if (!World->LineTraceSingleByChannel(Floor, CandidateLocation + FVector(0, 0, 150),
+                    CandidateLocation - FVector(0, 0, 110), ECC_Visibility, Query) ||
+                Floor.ImpactNormal.Z < 0.9) { continue; }
+            const FVector Point = Floor.ImpactPoint;
+            const double Radius = Capsule->GetScaledCapsuleRadius();
+            const bool bWest = Point.X <= 8700 - Radius && FMath::Abs(Point.Z) < 10;
+            const bool bEast = Point.X >= 12350 + Radius && Point.X <= 13050 - Radius &&
+                FMath::Abs(Point.Y - 300) <= 500 - Radius && FMath::Abs(Point.Z - 120) < 2;
+            if (!bWest && !bEast) { continue; }
+            CandidateLocation = Point + FVector(0, 0, Capsule->GetScaledCapsuleHalfHeight() + 2);
+            if (World->OverlapBlockingTestByChannel(CandidateLocation, FQuat::Identity, ECC_Pawn,
+                Capsule->GetCollisionShape(), Query)) { continue; }
+            OutExitLocation = CandidateLocation;
+            OutExitRotation = CandidateRotation;
+            return true;
+        }
 
         if (World->FindTeleportSpot(
                 Character,
@@ -1640,6 +1742,25 @@ void ABHFieldTransport::UpdateDriverInput(float DeltaTime)
         PlayerController->IsLookInputIgnored())
     {
         return;
+    }
+
+    if (IsFirstLightBoat())
+    {
+        float MouseX = 0, MouseY = 0;
+        PlayerController->GetInputMouseDelta(MouseX, MouseY);
+        if (MouseX != 0 || MouseY != 0)
+        {
+            const auto* Settings = GetGameInstance() ?
+                GetGameInstance()->GetSubsystem<UBHUserSettingsSubsystem>() : nullptr;
+            const FVector2D Look = UBHUserSettingsSubsystem::CalculateLookInput(
+                {MouseX, MouseY}, Settings ? Settings->GetHorizontalLookSensitivity() : 1.0f,
+                Settings ? Settings->GetVerticalLookSensitivity() : 1.0f, 1.0f, false,
+                Settings && Settings->IsVerticalLookInverted());
+            const FRotator View = CameraBoom->GetRelativeRotation();
+            CameraBoom->SetRelativeRotation(FRotator(
+                FMath::Clamp(View.Pitch + Look.Y, -69.0, 65.0),
+                FMath::Clamp(View.Yaw + Look.X, -154.0, 154.0), 0));
+        }
     }
 
     ThrottleInput +=
@@ -1779,6 +1900,7 @@ void ABHFieldTransport::ClientActivateDriverControls_Implementation()
     PlayerController->SetInputMode(FInputModeGameOnly());
     PlayerController->bShowMouseCursor = false;
     PlayerController->FlushPressedKeys();
+    if (IsFirstLightBoat()) { CameraBoom->SetRelativeRotation(FRotator(-9, 0, 0)); }
 
     UE_LOG(
         LogTemp,
@@ -2468,11 +2590,19 @@ void ABHFieldTransport::UpdateMovement(float DeltaTime)
 
     const FVector PreviousLocation = GetActorLocation();
     const float CollisionImpactSpeed = FMath::Abs(CurrentSpeed);
-    const FVector DesiredLocation =
+    FVector DesiredLocation =
         PreviousLocation +
         GetActorForwardVector() * CurrentSpeed * DeltaTime;
     const FVector CollisionExtent =
         VehicleCollision->GetScaledBoxExtent();
+    bool bAtBank = false;
+    if (IsFirstLightBoat())
+    {
+        const FVector OnWater = BHFirstLight::Landing::ConstrainToChannel(
+            DesiredLocation, GetActorQuat(), CollisionExtent);
+        bAtBank = !OnWater.Equals(DesiredLocation, 0.01);
+        DesiredLocation = OnWater;
+    }
     const float TravelDirection =
         CurrentSpeed >= 0.0f ? 1.0f : -1.0f;
     const FVector LeadingEdgeOffset =
@@ -2526,6 +2656,7 @@ void ABHFieldTransport::UpdateMovement(float DeltaTime)
         );
     }
 
+    if (bAtBank) { CurrentSpeed = 0.0f; }
     const float DistanceKilometers =
         FVector::Dist2D(PreviousLocation, GetActorLocation()) /
         100000.0f;
@@ -2697,6 +2828,16 @@ void ABHFieldTransport::UpdateWaterPosition(float DeltaTime)
 
 void ABHFieldTransport::UpdateTransportLabel()
 {
+    if (bFittedCargo)
+    {
+        const bool bLoaded = CurrentCargoSupply > KINDA_SMALL_NUMBER;
+        if (WatercraftDeckMesh->IsVisible() != bLoaded)
+        {
+            WatercraftDeckMesh->SetVisibility(bLoaded);
+            WatercraftConsoleMesh->SetVisibility(bLoaded);
+        }
+        return;
+    }
     if (!IsValid(TransportLabel))
     {
         return;

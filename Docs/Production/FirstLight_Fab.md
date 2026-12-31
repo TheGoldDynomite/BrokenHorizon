@@ -13,13 +13,13 @@
 | [Sight](FirstLight/29-Sight.png) | Aim, fire, interrupt a reload, finish another and release aim. Confirm one reticle and no loose magazine. |
 | [Guard](FirstLight/30-Guards.png) | Distinguish the armed sentry from the red-beret partner. Confirm a hit follows the body, including on a moving target. |
 | [Return](FirstLight/26-Final-Return.png) | From Comms, read the return sign above Security and follow each outside lane to Rally. |
-| [River](FirstLight/27-River.png) | Check reflections, both banks and the landing. Boarding and a saved delivery need a separate gameplay test. |
+| [River](FirstLight/74-Riverbank.png) | Follow the bank beyond Rally. The boat carries 15 supply for Eastern Depot. Check the timber posts, cargo and shoreline. |
 
 These are Unreal game views with staged positions. The pictures omit the HUD. Use both clients with the HUD enabled for acceptance.
 
 ## What the saved map contains
 
-The [level check](../../Content/Python/dress_first_light_fab.py) compared the saved pass against the original 125 actors by GUID, transform, tags and recorded collision settings. The editor reloaded 708 actors. The 583 tagged additions comprise 573 mesh placements, eight lights, a cloud layer and a grading volume. In **World Outliner > First Light > Local Fab**, inspect the `BH_Fab_FirstLight_01` actors. The [cover check](#solid-cover) lists the exceptions to the default of cosmetic placement. All additions have overlap events disabled on the placed meshes. The level uses 43 finish assignments, two corrected sign materials, fourteen fitted covers and adjustments to the sun and skylight. The previous custom scenery meshes are unused.
+The [level check](../../Content/Python/dress_first_light_fab.py) compared the saved pass against the original 125 actors by GUID, transform, tags and recorded collision settings. The editor reloaded 756 actors. The 631 tagged additions comprise 621 mesh placements, eight lights, a cloud layer and a grading volume. In **World Outliner > First Light > Local Fab**, inspect the `BH_Fab_FirstLight_01` actors. The [cover check](#solid-cover) lists the exceptions to the default of cosmetic placement. All additions have overlap events disabled on the placed meshes. The level uses 43 finish assignments, two corrected sign materials, fourteen fitted covers and adjustments to the sun and skylight. The previous custom scenery meshes are unused.
 
 The [placement list](../../Content/Python/first_light_scenery.py) uses the original Fab content. UE supplies the sky, cloud and water materials. The [uniform setup](../../Content/Python/first_light_uniforms.py) fits Janxo3D's Skin2 on three opening guards and the five Attack A garrison actors. The existing character mesh owns animation and hit tests. `FL_PlayerStart` holds the alternate Skin3 partner, rifle, optic and the existing Infima Games fire and reload references. A level without this equipment uses the original player presentation.
 
@@ -73,6 +73,20 @@ helmet durability. A vest uses the plate. The [fixed stores](../../Source/Broken
 keep the original interaction targets and disappear on use. Each rendering
 world has 18 visual parts across those four pickups and the red card cache.
 
+## The north lane and the landing
+
+On the dry side of Comms, [the pair can recover 30 rounds](FirstLight/73-Salvage.png)
+from a tin on a tarped crate. Both players compete for the same stock.
+There is a separate ammo supply inside the yard. At Rally, keep the post
+and report as the primary objectives. The river is optional.
+
+The [landing helper](../../Content/Python/first_light_landing.py) binds a
+Quixel boat on `FL_PlayerStart`, places 48 cosmetic pieces and faces eleven
+existing background scans towards the water. The deck and the original
+collision remain. The boat carries the two existing cases while loaded.
+The same channel and collision work on the public graybox. See
+[the test procedure](../EDITOR_HANDOFF.md#check-the-north-lane-and-the-boat).
+
 ## Source register
 
 The linked Fab listings showed **Free** and **Generated with AI** set to **No** at review. These are publisher declarations. Retain the acquisition record for each download. Use the approved [Fab Standard License](https://www.fab.com/eula) and only a zero-cost offer. Stop if the license, provenance or price differs. No generated concept images, meshes, texture maps, animations or audio are part of this pass. Earlier assets elsewhere in the project still require their own audit.
@@ -118,6 +132,12 @@ The linked Fab listings showed **Free** and **Generated with AI** set to **No** 
 | 37 | [Industrial Railway Station Electrical Metal Medium 03](https://www.fab.com/listings/93ad5994-d255-4864-849d-a772c247b31b) | Quixel Megascans | UE medium | Relay switchboards |
 | 38 | [Rusty Metal Cabinet](https://www.fab.com/listings/67e3eb7c-ea67-47a9-9b61-84faad191d24) | Quixel Megascans | UE medium | Steel lockers at the ends of each bank |
 | 39 | [Industrial Railway Station Electrical Metal Medium 01](https://www.fab.com/listings/a530bbd7-3271-4ec3-9186-fe36256e7a27) | Quixel Megascans | UE medium | Electrical isolators |
+| 40 | [Wooden Boat](https://www.fab.com/listings/44ddaeb1-fe4c-4db5-bdec-fa58d5e82622) | Quixel Megascans | UE medium | Working launch at Rally |
+| 41 | [Tundra Mossy Boulder](https://www.fab.com/listings/23cfedaf-dbfd-4402-a64d-095021355728) | Quixel Megascans | UE medium | Riverbank outcrops |
+| 42 | [Mossy Forest Boulder](https://www.fab.com/listings/8cf6b5fa-fc74-4e00-aa37-8cb239bf9782) | Quixel Megascans | UE medium | Stones along the waterline |
+| 43 | [Industrial Abandoned Factory Wall Set Concrete Modular 01](https://www.fab.com/listings/5c4c9e0e-c0c2-4fc3-887d-b5a71813c838) | Quixel Megascans | UE medium | Four front and six side quay panels |
+| 44 | [Wooden Post](https://www.fab.com/listings/f4d4e657-f1ea-4081-9279-7c857ebe59ee) | Quixel Megascans | UE medium | Timber fenders |
+| 45 | [Industrial Dock Mooring Bollard Metal Painted 03](https://www.fab.com/listings/63db28c7-b761-4e30-896a-3dea76932c46) | Quixel Megascans | UE medium | Two mooring bollards |
 
 ## Set up a fresh checkout
 
@@ -153,9 +173,10 @@ print(dress.inspect(info["backup"]))
 5. Confirm 125 original actors, 583 additions, 43 finishes, 14 fitted covers, six store references, two sign materials, eight uniforms, one partner outfit and one rifle setup, 21 ground props and ten pieces that block sight without changing navigation. Check the route in the viewport. Only First Light should be dirty. If the inspection fails, preserve the backup and investigate before saving. Never rerun the import into a partial destination.
 6. Run `print(dress.save_preview(info["backup"]))`. Reopen First Light from disk. Run `import dress_first_light_fab as dress` and `print(dress.inspect(r"FULL_BACKUP_DIRECTORY"))` with the recorded path. With no pending edits, run `import validate_first_light_graybox as route` then `print(route.validate())`. Expect a First Light route PASS and three opening guards. Reopen First Light if the validator switched levels.
 7. Add entries 31 and 32 at medium quality to the default `/Game/Fab/Megascans` folder. Run `import first_light_drops as drops`, then `print(drops.prepare_materials())`. This enables Nanite use on just the two local material instances where needed. Run `gear = drops.preview()` on the clean dressed map, then `print(gear)`. It creates a verified backup. Only the two blank equipment fields on FL_PlayerStart should change. Run `print(drops.save_preview(gear["folder"]))`. Reopen the saved map and run `print(drops.inspect())`. An already fitted map needs only `inspect()`. [Supply check](../../Content/Python/first_light_drops.py).
-8. Select **Play > Multiplayer Options > Number of Players = 2**, **Play As Listen Server**, then **New Editor Window (PIE)**. Repeat with **Play As Client** and two clients on the editor server. Use isolated test saves. Restore the previous settings afterward. Follow the [two-player route](../Broken_Horizon_Alpha_GDD_v3.md) and the [input checks](../EDITOR_HANDOFF.md). No Blueprint compile or Save All is needed.
+8. Import 40–45 as Unreal medium Megascans. With the saved Comms pass and the two supply references present, run the [landing steps](#fit-the-riverbank) once.
+9. Select **Play > Multiplayer Options > Number of Players = 2**, **Play As Listen Server**, then **New Editor Window (PIE)**. Repeat with **Play As Client** and two clients on the editor server. Use isolated test saves. Restore the previous settings afterward. Follow the [two-player route](../Broken_Horizon_Alpha_GDD_v3.md) and the [input checks](../EDITOR_HANDOFF.md). No Blueprint compile or Save All is needed.
 
-Keep all 39 imports, the helmet paths specified in `.gitignore`, `Content/Fab/`, `Content/Modern_Insurgent_7/`, `Content/PN_interactiveSpruceForest/`, `Content/BrokenHorizon/Environment/FirstLightFab/`, source downloads, backups and the dressed `Content/BrokenHorizon/Maps/L_FirstLight_Graybox.umap` local. The map is tracked. Inspect every staged path. This machine was upgraded in stages. The full sequence on a second fresh checkout remains untested.
+Keep all 45 imports, the helmet paths specified in `.gitignore`, `Content/Fab/`, `Content/Modern_Insurgent_7/`, `Content/PN_interactiveSpruceForest/`, `Content/BrokenHorizon/Environment/FirstLightFab/`, source downloads, backups and the dressed `Content/BrokenHorizon/Maps/L_FirstLight_Graybox.umap` local. The map is tracked. Inspect every staged path. This machine was upgraded in stages. The full sequence on a second fresh checkout remains untested.
 
 ## Solid cover
 
@@ -216,6 +237,32 @@ Expect 125 original actors, 583 additions and six fixed equipment references.
 The local backup is `Saved/FirstLightFab/20261231T154252481938Z/`. The new
 map hash is `b3fc923edf44c3daafb1ab78cc0c1bf0a6d7058e61f57b9915a297710c5aaba0`.
 
+## Fit the riverbank
+
+For a fresh setup or the saved 708-actor version, import the six scans
+above. Stop Play and finish pending edits. In the Output Log Python field,
+run each of the following steps separately. Supply the directory containing
+the **original 125-actor** `before.json` from the first dressing pass.
+
+```python
+import first_light_landing as landing
+print(landing.prepare())
+shore = landing.preview(r"FULL_ORIGINAL_BACKUP_DIRECTORY")
+print(shore)
+```
+
+Inspect the preview. Expect 48 additional scans, 756 actors and one new
+reference on the existing PlayerStart component. Check the hull, cargo,
+river and quay in Play. Stop, keep the new backup and run
+`print(landing.save_preview(shore["folder"]))`. Reopen the map. No Blueprint
+connections, compilation or Save All are required.
+
+The local backup before this change is `Saved/FirstLightFab/20261231T162833809185Z/`.
+The saved SHA-256 is `70a6479ec2a46ad4f276a3fb12fa7952ffb89ca6154c8065f27c0483a155ce07`.
+The source review is in `Saved/AlphaPlan-20261231/Fab45.json`. The boat
+importer warned about its LOD naming pattern. Its one imported LOD loaded
+in Play. Check the selected dependencies before distributing any build.
+
 ## Evidence and remaining limits
 
 - Local proof lives in `Saved/FirstLightFab/Review-0811/Summary.json`. Keep `Saved/FirstLightFab/20261231T034314012156Z/` for the original backup. The inspected map SHA-256 was `f717d8a3acca3c6be4a58722acd29e55dc6a4651c6208ee75294eca142560c0a`. The editor was clean after restart.
@@ -223,6 +270,6 @@ map hash is `b3fc923edf44c3daafb1ab78cc0c1bf0a6d7058e61f57b9915a297710c5aaba0`.
 - In both hosting modes, the rendering worlds each had two pawns, one shelter, matching 68-bone partner poses, a collision-free rifle and optic per player and correct owner visibility. With staged positions and server-applied damage, the guest used F twice. Stabilization left 1 HP and stopped bleeding. The partner rose at 35 HP. Server and guest agreed on two dressings and one medkit remaining.
 - In the solo check the idle sight differed from the camera axis by 0.068 degrees. Firing, interrupting a reload with a second shot and completing another reload changed 30/90 to 29/90, 28/90 and 30/88. The display parts returned to rest and their update stopped.
 - The RTX 5060 Ti reported 8,151 MiB. The ultrawide host plus a second 1280-wide editor view displayed a 237.43 MB over-budget warning. A separate two-client sample used 7,325 MiB across the whole GPU. The [Epic shadow preset](../../Config/DefaultScalability.ini) uses a directional bias of −0.65 on all maps. Earlier virtual shadow page overflow did not recur in the final samples. Measure frame times, draw cost and peak memory separately in an approved build.
-- The original level contains six volumes with the same water ID. One renders the surface. The [water helper](../../Content/Python/add_first_light_water_route.py) now identifies existing instances by ID. No volumes were deleted. Review duplicate gameplay volumes before accepting water travel.
+- Six placed water actors and two placed salvage records remain available for editor inspection. In Play each has one active instance. The [water helper](../../Content/Python/add_first_light_water_route.py) and [salvage helper](../../Content/Python/add_first_light_salvage.py) now find the existing IDs. Boarding is separate from a completed, saved resupply operation.
 - The [small red card](FirstLight/33-Admin-Card.png) now sits on the lid of the existing Quixel crate inside Admin. This runtime change adds no licensed source files. Check its floor fallback on a clean public checkout.
 - The character pack references legacy Humanoid rig metadata. Some unused winter forest examples reference unavailable Pivot Painter content. The sight import warned about a duplicate packed map. Check the selected dependencies during cook. The proxy armored vehicle, support characters and transport still need detail work. Check movement at south cover, both HUD scales, audio and a full run with two people.

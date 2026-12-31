@@ -15,9 +15,12 @@ passed in two local windows. [The cover checks](Production/Alpha_Progress.md#che
 passed in both local multiplayer modes. The [report and Command](Production/Alpha_Progress.md#choosing-the-next-order)
 passed a scripted listen pair with different bindings. Either player can
 request Defend Korona once the host has finished reading. The host saves.
-[Comms stores](Production/Alpha_Progress.md#restocking-at-comms) passed
-in both hosting modes. Next clear the misplaced watercraft and the
-overlapping salvage pickups, then repeat the north approach.
+[Comms stores](Production/Alpha_Progress.md#restocking-at-comms) and
+[the river](Production/Alpha_Progress.md#the-north-lane-and-the-river)
+passed both local hosting modes. Next make the armored threat at Rally
+recognizable from both approaches. Check the actual line of fire and
+the driver's contact display. Keep the optional delivery out of the
+First Light win condition.
 Retest controls and reload sounds with two people on separate PCs.
 
 ## 1. Fix the starting HUD and agree on the test setup

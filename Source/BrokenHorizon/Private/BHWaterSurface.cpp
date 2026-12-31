@@ -1,10 +1,12 @@
 #include "BHWaterSurface.h"
 
+#include "BHFirstLightLanding.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
+#include "EngineUtils.h"
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -55,6 +57,44 @@ void ABHWaterSurface::PostRegisterAllComponents()
     SynchronizeGeometry();
 }
 
+void ABHWaterSurface::BeginPlay()
+{
+    Super::BeginPlay();
+
+    // Never modify the source level. Resolve only tagged copies of the
+    // original route. The actor with the fitted river material stays visible.
+    using namespace BHFirstLight::Landing;
+    const auto IsPlacedRoute = [](const ABHWaterSurface& Surface)
+    {
+        return Surface.WaterID == TEXT("FirstLightWaterRoute01") &&
+            Surface.ActorHasTag(TEXT("BH_Auto_FirstLight_Water")) &&
+            Surface.GetActorRotation().IsNearlyZero() &&
+            Surface.GetActorScale3D().Equals(FVector::OneVector, 0.001) &&
+            Surface.GetSurfaceHeight() == 0.0f &&
+            IsRoute(Surface.GetActorLocation(), Surface.GetSurfaceExtents());
+    };
+    if (!IsPlacedRoute(*this)) { return; }
+
+    for (TActorIterator<ABHWaterSurface> It(GetWorld()); It; ++It)
+    {
+        if (!IsValid(*It) || *It == this || !IsPlacedRoute(**It)) { continue; }
+        const bool bVisible = !WaterMesh->bHiddenInGame;
+        const bool bOtherVisible = !It->WaterMesh->bHiddenInGame;
+        if (bOtherVisible != bVisible ? bOtherVisible : It->GetFName().LexicalLess(GetFName()))
+        {
+            SetActorHiddenInGame(true);
+            SetActorEnableCollision(false);
+            if (HasAuthority()) { Destroy(); }
+            return;
+        }
+    }
+
+    SetActorLocation(RouteCenter, false, nullptr, ETeleportType::TeleportPhysics);
+    SurfaceExtents = RouteHalf;
+    SynchronizeGeometry();
+    WaterLabel->SetHiddenInGame(true);
+}
+
 void ABHWaterSurface::SynchronizeGeometry()
 {
     const FVector Extents = GetSurfaceExtents();
@@ -84,7 +124,7 @@ void ABHWaterSurface::SynchronizeGeometry()
 
 bool ABHWaterSurface::ContainsWorldLocation(FVector WorldLocation) const
 {
-    return IsValid(WaterVolume) &&
+    return GetActorEnableCollision() && IsValid(WaterVolume) &&
         WaterVolume->Bounds.GetBox().IsInside(WorldLocation);
 }
 

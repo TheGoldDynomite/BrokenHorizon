@@ -1,7 +1,7 @@
-"""Idempotently author the first water-route volume in First Light.
+"""Add a missing First Light river or launch without replacing authored data.
 
-This adds only the reusable native water actor to the existing map. Final
-terrain, materials, shoreline art, and route review remain content gates.
+The original shipped footprint is repaired in game by BHWaterSurface and
+BHFieldTransport. Existing actors, including their cargo, remain untouched.
 """
 
 import unreal
@@ -13,10 +13,8 @@ TRANSPORT_CLASS = "/Script/BrokenHorizon.BHFieldTransport"
 WATER_ID = "FirstLightWaterRoute01"
 TRANSPORT_ID = "FirstLightWatercraft01"
 TAG = "BH_Auto_FirstLight_Water"
-LOCATION = unreal.Vector(8500.0, 300.0, 0.0)
-# Stage the boat near the west edge of the authored route so the existing
-# First Light deployment can reach the crossing without a long dead transit.
-TRANSPORT_LOCATION = unreal.Vector(5000.0, 300.0, 110.0)
+LOCATION = unreal.Vector(10700.0, 300.0, 0.0)
+TRANSPORT_LOCATION = unreal.Vector(8925.0, 300.0, 0.0)
 TRANSPORT_CARGO_SUPPLY = 15.0
 TRANSPORT_CARGO_SOURCE = unreal.Name("WesternFOB")
 TRANSPORT_CARGO_DESTINATION = unreal.Name("EasternDepot")
@@ -32,44 +30,17 @@ def _find_existing():
 
 
 def _find_transport():
-    matches = []
-    for actor in unreal.EditorLevelLibrary.get_all_level_actors():
-        if actor.get_actor_label() == "FirstLight Waterborne Cargo Transport":
-            matches.append(actor)
-            continue
-        try:
-            if actor.get_editor_property("persistence_id") == unreal.Name(
-                TRANSPORT_ID
-            ):
-                matches.append(actor)
-        except Exception:
-            pass
-
-    if not matches:
-        return None
-
-    # Keep the first stable authored instance and remove only exact duplicate
-    # watercraft IDs left by older non-idempotent runs.
-    primary = matches[0]
-    for duplicate in matches[1:]:
-        unreal.EditorLevelLibrary.destroy_actor(duplicate)
-        unreal.log_warning(
-            "[FirstLight Water] Removed duplicate %s" % duplicate.get_name()
-        )
-    return primary
+    actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()
+    matches = [a for a in actors if isinstance(a, unreal.BHFieldTransport)
+               and str(a.get_editor_property("persistence_id")) == TRANSPORT_ID]
+    if len(matches) > 1:
+        raise RuntimeError("Check duplicate watercraft IDs before authoring")
+    return matches[0] if matches else None
 
 
 def _ensure_watercraft():
     existing = _find_transport()
     if existing:
-        existing.set_actor_location(TRANSPORT_LOCATION, False, True)
-        existing.set_actor_rotation(unreal.Rotator(0.0, 90.0, 0.0), False)
-        existing.set_editor_property("waterborne_transport", True)
-        existing.configure_authored_cargo(
-            TRANSPORT_CARGO_SUPPLY,
-            TRANSPORT_CARGO_SOURCE,
-            TRANSPORT_CARGO_DESTINATION,
-        )
         return existing
 
     transport_class = unreal.load_class(None, TRANSPORT_CLASS)
@@ -78,7 +49,7 @@ def _ensure_watercraft():
         return None
 
     transport = unreal.EditorLevelLibrary.spawn_actor_from_class(
-        transport_class, TRANSPORT_LOCATION, unreal.Rotator(0.0, 90.0, 0.0)
+        transport_class, TRANSPORT_LOCATION, unreal.Rotator(roll=0.0, pitch=0.0, yaw=0.0)
     )
     if not transport:
         unreal.log_error("[FirstLight Water] Watercraft spawn failed")
@@ -104,10 +75,10 @@ def main():
         return False
 
     existing = _find_existing()
-    if existing:
-        existing.set_editor_property("infantry_speed_multiplier", 0.60)
-        actor = existing
-    else:
+    if existing and _find_transport():
+        unreal.log("[FirstLight Water] Preserved existing route and cargo")
+        return True
+    if not existing:
         water_class = unreal.load_class(None, WATER_CLASS)
         if not water_class:
             unreal.log_error("[FirstLight Water] Native water class unavailable")
@@ -124,7 +95,7 @@ def main():
         actor.tags = list(actor.tags) + [unreal.Name(TAG)]
         actor.set_editor_property("water_id", unreal.Name(WATER_ID))
         actor.set_editor_property(
-            "surface_extents", unreal.Vector(4200.0, 900.0, 120.0)
+            "surface_extents", unreal.Vector(2000.0, 900.0, 120.0)
         )
         actor.set_editor_property("surface_height", 0.0)
         actor.set_editor_property("infantry_speed_multiplier", 0.60)
@@ -148,4 +119,5 @@ def main():
     return True
 
 
-main()
+if __name__ == "__main__":
+    main()

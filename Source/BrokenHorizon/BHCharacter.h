@@ -786,6 +786,7 @@ public:
 
 protected:
     virtual void PostInitializeComponents() override;
+    virtual void OnRep_AttachmentReplication() override;
     virtual void BeginPlay() override;
 
     virtual void EndPlay(
@@ -2733,6 +2734,7 @@ protected:
         meta = (ClampMin = "0.0", ClampMax = "1.0"))
     float WeaponBraceSupportQuality = 0.0f;
 
+    bool bRestoreDriverCollision = false;
     bool bIsHandlingDeath = false;
     bool bHasEnteredPlayerCasualtyThisLife = false;
     // The owning client receives both the reliable update and property notifications.

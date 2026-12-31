@@ -250,8 +250,13 @@ public:
 
 protected:
     virtual void BeginPlay() override;
+    virtual void OnRep_ReplicatedMovement() override;
 
 private:
+    bool IsFirstLightBoat() const;
+    void PrepareFirstLightBoat();
+    bool bFittedCargo = false;
+
     void EnterVehicle(
         ABHCharacter* Character,
         bool bBoardFieldSquad = true,
