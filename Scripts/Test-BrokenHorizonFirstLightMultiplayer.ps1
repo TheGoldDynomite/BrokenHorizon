@@ -14,7 +14,9 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $manifest = Get-Content -Raw -LiteralPath (Join-Path $projectRoot 'Config\ProjectManifest.json') | ConvertFrom-Json
 $uproject = Join-Path $projectRoot $manifest.uproject
-if ([string]::IsNullOrWhiteSpace($EngineRoot)) { $EngineRoot = $manifest.engineRoot }
+if ([string]::IsNullOrWhiteSpace($EngineRoot)) {
+    $EngineRoot = & "$PSScriptRoot\Resolve-ProjectEngine.ps1" $manifest.engineRoot
+}
 $editor = Join-Path $EngineRoot 'Engine\Binaries\Win64\UnrealEditor.exe'
 if ($Topology -eq 'Listen' -and $Runtime -ne 'Packaged') { throw 'Listen topology requires -Runtime Packaged.' }
 if ($Port -ne 0 -and $Port -lt 1024) { throw 'Port must be zero (automatic) or 1024..65535.' }

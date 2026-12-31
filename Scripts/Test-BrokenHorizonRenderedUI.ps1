@@ -15,7 +15,7 @@ $manifest = Get-Content -Raw -LiteralPath `
     (Join-Path $projectRoot "Config\ProjectManifest.json") |
     ConvertFrom-Json
 if (-not $EngineRoot) {
-    $EngineRoot = $manifest.engineRoot
+    $EngineRoot = & "$PSScriptRoot\Resolve-ProjectEngine.ps1" $manifest.engineRoot
 }
 
 $editor = Join-Path $EngineRoot "Engine\Binaries\Win64\UnrealEditor.exe"

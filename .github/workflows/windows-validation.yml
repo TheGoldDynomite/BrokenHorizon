@@ -19,7 +19,7 @@ jobs:
     runs-on:
       - self-hosted
       - Windows
-      - unreal-5.8
+      - unreal-5.9
     timeout-minutes: 45
     steps:
       - name: Check out repository
@@ -28,14 +28,16 @@ jobs:
           lfs: true
 
       - name: Build and test
-        shell: cmd
+        shell: powershell
+        env:
+          UE_ENGINE_ROOT: ${{ vars.UE_5_9_ROOT }}
         run: >
-          Validate-BrokenHorizon.cmd
+          .\Scripts\Validate-BrokenHorizon.ps1
           -Build
           -Tests
           -Smoke
           -FirstLight
-          -EngineRoot "${{ vars.UE_5_8_ROOT }}"
+          -EngineRoot "$env:UE_ENGINE_ROOT"
           -LogPrefix "CI-${{ github.run_id }}"
 
       - name: Upload validation logs

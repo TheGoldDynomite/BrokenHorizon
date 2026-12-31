@@ -3,6 +3,44 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Windows engine migration and live audit on 2026-12-30
+
+`BrokenHorizon.uproject`, both `Source/*.Target.cs` files and
+`Config/ProjectManifest.json` now target UE 5.9. Project Doctor found
+5.9.0 (CL 61469031) in the user's Epic Games folder without an override.
+The checkout remains under OneDrive. `Tools/BH.Common.ps1` now checks
+the user profile. `Scripts/Resolve-ProjectEngine.ps1` uses the same lookup
+when the manifest's default install is missing. Windows CI calls the
+PowerShell validator directly so it receives the engine path and test flags.
+The self-hosted runner configuration has not been verified remotely.
+
+Both Win64 Development targets built with V8 settings and 5.9 include
+order. `Tools/Validate.ps1 -RequireTests` passed, including change review.
+`Saved/Logs/Codex/AutomationReport-20261230-183500/index.json` records
+170 clean passes and nine passes with warnings, no failures or skipped
+tests. The same tests warned in the preceding 174904 report. Validation
+included existing uncommitted work in the checkout. No cook or package ran.
+
+In single-player PIE on the original 5.9 override, Western FOB movement
+and Strategic Command worked. On the title screen the Start Solo handler
+opened First Light. The player collected the red card, died, resumed at
+Admin and unlocked Security using the restored card. The HUD clipped
+Local AO over the transport readout at Western FOB. Three First Light
+guards temporarily blocked near the south cover at Comms and recovered.
+
+After rebuilding, the local AI Game Developer launcher reconnected MCP.
+Direct First Light PIE reproduced the smoke HUD discrepancy. At 1280 × 722
+the HUD showed zero while `ABHCharacter::SmokeGrenadeCount` was one.
+K spawned `ABHSmokeGrenade` and reduced inventory to zero. Next check
+initial synchronization in `Private/BHCharacterHUD.cpp` against
+`ABHCharacter::RefreshSmokeGrenadeHUD` and verify fresh spawn, throw
+and checkpoint recovery. First Light Map Check also flagged missing
+Nanite usage on `/Game/BrokenHorizon/Environment/WorldKit/Materials/M_BH_Keycard`.
+No assets were resaved. The original world and camera were restored,
+PIE stopped and all four campaign slots were empty again. Screenshots,
+runtime samples and event excerpts are local under
+`Saved/Audits/Live-20261231-0221/` (UTC). Co-op acceptance remains open.
+
 ## Returning from the compound on 2026-12-30
 
 `Tools/TestFirstLightCoop.ps1 -Topology Listen -FinishDefense` passed

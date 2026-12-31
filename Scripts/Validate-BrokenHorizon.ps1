@@ -35,7 +35,7 @@ $manifestPath = Join-Path $projectRoot "Config\ProjectManifest.json"
 $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
 
 if (-not $EngineRoot) {
-    $EngineRoot = $manifest.engineRoot
+    $EngineRoot = & "$PSScriptRoot\Resolve-ProjectEngine.ps1" $manifest.engineRoot
 }
 
 $uproject = Join-Path $projectRoot $manifest.uproject

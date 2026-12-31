@@ -230,7 +230,9 @@ function Write-BHDefenseControl {
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $manifest = Get-Content -LiteralPath (Join-Path $projectRoot 'Config\ProjectManifest.json') -Raw | ConvertFrom-Json
 $uproject = Join-Path $projectRoot $manifest.uproject
-if ([string]::IsNullOrWhiteSpace($EngineRoot)) { $EngineRoot = $manifest.engineRoot }
+if ([string]::IsNullOrWhiteSpace($EngineRoot)) {
+    $EngineRoot = & "$PSScriptRoot\Resolve-ProjectEngine.ps1" $manifest.engineRoot
+}
 $editor = Join-Path $EngineRoot 'Engine\Binaries\Win64\UnrealEditor.exe'
 if (-not (Test-Path -LiteralPath $editor -PathType Leaf)) { throw "Editor not found: $editor" }
 if ($Port -gt 0 -and $Port -lt 1024) { throw 'Port must be zero or 1024..65535.' }

@@ -14,7 +14,10 @@ if ($Runtime -eq 'Packaged') {
     if ([string]::IsNullOrWhiteSpace($PackageRoot)) { throw 'Packaged runtime requires an explicit Windows archive PackageRoot.' }
     $resolvedPackageRoot = if ([IO.Path]::IsPathRooted($PackageRoot)) { [IO.Path]::GetFullPath($PackageRoot) } else { [IO.Path]::GetFullPath((Join-Path $projectRoot $PackageRoot)) }
     $executable = Join-Path $resolvedPackageRoot 'BrokenHorizon\Binaries\Win64\BrokenHorizon.exe'
-} else { $executable = Join-Path $manifest.engineRoot 'Engine\Binaries\Win64\UnrealEditor.exe' }
+} else {
+    $engineRoot = & "$PSScriptRoot\Resolve-ProjectEngine.ps1" $manifest.engineRoot
+    $executable = Join-Path $engineRoot 'Engine\Binaries\Win64\UnrealEditor.exe'
+}
 if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) { throw "Missing runtime: $executable" }
 $runId = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0,8)
 $runDirectory = Join-Path $projectRoot "Saved\Automation\SessionRecovery\$runId"

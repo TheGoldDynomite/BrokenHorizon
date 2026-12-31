@@ -104,6 +104,9 @@ function Resolve-BHEngineRoot {
         if (-not [string]::IsNullOrWhiteSpace($programFilesX86)) {
             $candidates += (Join-Path $programFilesX86 ("Epic Games\UE_" + $association))
         }
+        if (-not [string]::IsNullOrWhiteSpace($env:USERPROFILE)) {
+            $candidates += (Join-Path $env:USERPROFILE ("Epic Games\UE_" + $association))
+        }
     }
 
     try {
@@ -204,7 +207,7 @@ function Resolve-BHEngineRoot {
         }
     }
 
-    throw "Could not locate the Unreal Engine installation for '$($UProject.Name)' (EngineAssociation '$association'). Pass -EngineRoot explicitly, for example -EngineRoot 'C:\Program Files\Epic Games\UE_5.8'."
+    throw "Could not locate the Unreal Engine installation for '$($UProject.Name)' (EngineAssociation '$association'). Pass -EngineRoot explicitly or set UE_ENGINE_ROOT to the engine installation directory."
 }
 
 function Get-BHEngineVersion {

@@ -37,7 +37,7 @@ $manifest = Get-Content -Raw -LiteralPath `
     ConvertFrom-Json
 $uproject = Join-Path $projectRoot $manifest.uproject
 $editor = Join-Path `
-    $manifest.engineRoot `
+    (& "$PSScriptRoot\Resolve-ProjectEngine.ps1" $manifest.engineRoot) `
     "Engine\Binaries\Win64\UnrealEditor.exe"
 $gpuMemoryCapacityMB = 0.0
 try {

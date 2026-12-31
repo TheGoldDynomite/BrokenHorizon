@@ -156,7 +156,7 @@ function Wait-BHReconnectHost {
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $manifest = Get-Content -Raw -LiteralPath (Join-Path $projectRoot 'Config\ProjectManifest.json') | ConvertFrom-Json
 $uproject = Join-Path $projectRoot $manifest.uproject
-$editor = Join-Path $manifest.engineRoot 'Engine\Binaries\Win64\UnrealEditor.exe'
+$editor = Join-Path (& "$PSScriptRoot\Resolve-ProjectEngine.ps1" $manifest.engineRoot) 'Engine\Binaries\Win64\UnrealEditor.exe'
 if (-not (Test-Path -LiteralPath $editor -PathType Leaf)) { throw "Editor not found: $editor" }
 if ($Port -gt 0 -and $Port -lt 1024) { throw 'Port must be zero (automatic) or 1024..65535.' }
 

@@ -6,13 +6,13 @@ a new one.
 
 ## D-001 - Engine and platform
 
-- **Status:** Accepted and verified 2026-08-14.
-- **Decision:** Target Unreal Engine 5.8.0 on Windows.
-- **Evidence:** BrokenHorizon.uproject EngineAssociation=5.8,
-  Unreal5_8 target include order, Project Doctor, and the successful
-  BrokenHorizonEditor Win64 Development build.
-- **Consequence:** Build and tooling scripts resolve the project-associated
-  UE 5.8 installation. The historical UE 5.6 wording is no longer current.
+- **Accepted 2026-12-30** on the owner's request. The Windows project now
+  targets Unreal Engine 5.9. The previous 5.8 baseline from 2026-08-14 is
+  superseded. Recent playtests were already using a 5.9 override.
+- `BrokenHorizon.uproject` and `Config/ProjectManifest.json` specify 5.9.
+  Both targets use `BuildSettingsVersion.V8` and `EngineIncludeOrderVersion.Unreal5_9`.
+  Use a Windows runner labelled `unreal-5.9` and set `UE_5_9_ROOT` for a custom CI install.
+- The change does not require resaving assets or changing plugin versions.
 
 ## D-002 - C++ and Blueprint split
 

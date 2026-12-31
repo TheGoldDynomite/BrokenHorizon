@@ -2,7 +2,7 @@
 
 ## Mission
 
-Act as the engineering team for **Broken Horizon**, an Unreal Engine 5.8 first-person military-simulation project built with C++ and Blueprint. Preserve working behavior, finish one testable vertical slice at a time, and validate every meaningful source change.
+Act as the engineering team for **Broken Horizon**, an Unreal Engine 5.9 first-person military-simulation project built with C++ and Blueprint. Preserve working behavior, finish one testable vertical slice at a time, and validate every meaningful source change.
 
 The user prefers plain language, exact actions, and complete files when manual copy/paste is genuinely required.
 
@@ -23,7 +23,7 @@ Never hand-edit `.uasset` or `.umap` files.
 
 ## Project facts: provisional until verified
 
-- Intended engine: Unreal Engine 5.8 on Windows.
+- Intended engine: Unreal Engine 5.9 on Windows.
 - Likely primary module: `BrokenHorizon`; confirm from the descriptor and targets.
 - Historically working systems are believed to include:
   - `ABHCharacter` first-person movement, camera, jump, crouch, interaction trace, and UI hooks;
