@@ -79,6 +79,13 @@ void ABHFragGrenade::BeginPlay()
         CollisionRoot->IgnoreActorWhenMoving(GetInstigator(), true);
     }
 
+    // Replicas receive the server's physics and destruction. A second fuse
+    // here would replay blast impulses and warnings on each rendering client.
+    if (!HasAuthority() || GetNetMode() == NM_Client)
+    {
+        return;
+    }
+
     GetWorldTimerManager().SetTimer(
         FuseTimerHandle,
         this,
@@ -102,7 +109,7 @@ void ABHFragGrenade::Throw(
     float CookDuration
 )
 {
-    if (!IsValid(CollisionRoot))
+    if (!HasAuthority() || GetNetMode() == NM_Client || !IsValid(CollisionRoot))
     {
         return;
     }
@@ -245,7 +252,7 @@ void ABHFragGrenade::UpdateThreatWarnings()
 
 void ABHFragGrenade::Explode()
 {
-    if (bHasExploded || !IsValid(GetWorld()))
+    if (!HasAuthority() || bHasExploded || !IsValid(GetWorld()))
     {
         return;
     }

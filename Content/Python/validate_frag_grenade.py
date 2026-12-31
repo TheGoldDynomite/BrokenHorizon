@@ -1,6 +1,7 @@
 """Validate the Broken Horizon functional frag-grenade combat loop."""
 
 import os
+import re
 
 import unreal
 
@@ -94,8 +95,12 @@ def _validate_reflection():
         raise RuntimeError("Frag throw speed is too low.")
     if resupply_target != maximum_inventory:
         raise RuntimeError("Sector resupply does not refill frag inventory.")
-    if int(save_data.get_editor_property("schema_version")) != 34:
-        raise RuntimeError("Frag persistence requires save schema 34.")
+    schema = re.search(
+        r"\bCurrentSchemaVersion\s*=\s*(\d+)\s*;",
+        _read("Source/BrokenHorizon/Public/BHSaveGame.h"),
+    )
+    if not schema or int(schema[1]) < 34 or int(save_data.get_editor_property("schema_version")) != int(schema[1]):
+        raise RuntimeError("Reflected save schema must match the source and support frag persistence.")
 
     _log(
         "PASS reflected defaults: fuse %.1fs, %.0fcm radius, "
@@ -147,9 +152,18 @@ def _validate_source_contract():
     _require_fragments(
         "Source/BrokenHorizon/BHCharacter.cpp",
         (
-            "EKeys::G",
-            "&ABHCharacter::ThrowFragGrenade",
-            "FragGrenadeCount = FMath::Max(",
+            "&ABHCharacter::BeginFragGrenadeCook",
+            "&ABHCharacter::ReleaseFragGrenade",
+            "&ABHCharacter::ThrowSmokeGrenade",
+            "ServerBeginFragGrenadeCook_Implementation()",
+            "ServerReleaseFragGrenade_Implementation(bool bCancel)",
+            "ServerThrowSmokeGrenade_Implementation()",
+            "LaunchPlayerGrenade(false, CookDuration)",
+            "LaunchPlayerGrenade(true, 0.0f)",
+            "ABHCharacter, FragGrenadeCount, COND_OwnerOnly",
+            "ABHCharacter, SmokeGrenadeCount, COND_OwnerOnly",
+            "OnRep_FragInventory()",
+            "OnRep_SmokeGrenadeInventory()",
             "SaveSubsystem->SavePlayerResources()",
             "BH_FRAG_THROWN",
             "void ABHCharacter::NotifyGrenadeThreat(",
@@ -159,7 +173,6 @@ def _validate_source_contract():
     _require_fragments(
         "Source/BrokenHorizon/Public/BHSaveGame.h",
         (
-            "CurrentSchemaVersion = 34;",
             "int32 SavedFragGrenadeCount = -1;",
         ),
     )
@@ -185,7 +198,7 @@ def _validate_source_contract():
             "void UBHCombatStatusWidget::SetFragGrenadeCount(",
             "void UBHCombatStatusWidget::NotifyGrenadeThreat(",
             "GRENADE // %.0f M // %.1f S",
-            "FRAGS: %d  [G]",
+            "FRAGS: %d  [%s]  SMOKES: %d  [%s]",
         ),
     )
     _log("PASS throw, blast, HUD, persistence, and resupply contracts.")

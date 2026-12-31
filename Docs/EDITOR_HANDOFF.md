@@ -36,6 +36,19 @@ the middle and under Local AO. The label should stay clear of both panels.
 Check the sector report against the bottom ammunition block at 1280 × 720
 and 1920 × 1080. Restore your original preferences. No asset edits are needed.
 
+### Shared smoke and fragmentation
+
+In **Play As Client** with two players, use K on the guest and repeat
+while empty. Expect one cloud in both views. Check that only the thrower
+loses one smoke. Use G, then repeat on **Play As Listen Server** with the
+roles reversed. Hold G for over 2.5 seconds and release. Expect the
+server log to report `cook=2.50 fuse=1.00` with the default kit. Separate
+enemy grenade events by their `BH_AI_GRENADE_THROWN` log lines.
+
+Validate campaign slots with `UBHSaveSubsystem::HasValidSaveGame` and
+`LoadProgress`. Raw `LoadGameFromSlot` cannot read a protected BHSE
+checkpoint and can crash Unreal. Keep test profiles separate from player saves.
+
 ## Task: Verify the player Blueprint contract
 
 **Why Editor work is required:**

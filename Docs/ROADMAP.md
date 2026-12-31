@@ -11,9 +11,10 @@ defines the gates after this run.
 
 The initial smoke count now matches the kit. A standalone checkpoint kept
 the spent grenade. The [HUD checks](EDITOR_HANDOFF.md) cover the Western FOB
-transport marker and sector report. On a dedicated server the guest still
-spent K and G only on its own screen. Verify server stock and shared effects
-before repeating Restart Checkpoint and Continue with both roles.
+transport marker and sector report. Both local network modes now show
+shared grenade effects with separate stock. Repeat Restart Checkpoint
+and Continue with both roles. Test personal kits across the connected
+defense restart separately from reconnecting.
 
 Use 100% and 150% HUD scale at 1280 × 720. Record both views, each player's
 kit, test saves, device and settings. Identify who will join the hosted run and

@@ -844,11 +844,12 @@ protected:
 
     void RefreshWeaponFireModeHUD(EBHFireMode NewFireMode);
     void ToggleFireMode();
-    void ThrowFragGrenade();
+    bool CanUseGrenade() const;
+    void PrepareGrenadeThrow();
     void BeginFragGrenadeCook();
     void ReleaseFragGrenade();
-    void ThrowFragGrenade(float CookDuration);
     void ThrowSmokeGrenade();
+    void LaunchPlayerGrenade(bool bSmoke, float CookDuration);
     void BeginControlledBreathing();
     void EndControlledBreathing();
     void ToggleTacticalFlashlight();
@@ -931,6 +932,18 @@ protected:
 
     UFUNCTION(Server, Reliable)
     void ServerUseMedkit();
+
+    UFUNCTION(Server, Reliable)
+    void ServerBeginFragGrenadeCook();
+
+    UFUNCTION(Server, Reliable)
+    void ServerReleaseFragGrenade(bool bCancel);
+
+    UFUNCTION(Server, Reliable)
+    void ServerThrowSmokeGrenade();
+
+    UFUNCTION(Client, Unreliable)
+    void ClientNotifyGrenadeThreat(AActor* GrenadeActor, float TimeUntilDetonation);
 
     UFUNCTION(Server, Reliable)
     void ServerSetTacticalFlashlightOn(bool bEnabled);

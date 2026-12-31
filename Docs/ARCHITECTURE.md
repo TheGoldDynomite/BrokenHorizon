@@ -239,6 +239,19 @@ without writing to `MagazineAmmo`. `OnRep_Ammo` accepts the server count.
 Releasing fire or stopping actions discards any outstanding prediction
 so a rejected last shot cannot leave the owner one round short.
 
+ABHCharacter sends frag press, release or cancellation and smoke requests
+through its owning connection. The server rechecks possession, health,
+action locks and stock. It times the frag hold, computes the viewpoint,
+spawns the projectile and spends one item on success. A client can interrupt
+the local weapon action immediately. Only the server changes the kit.
+The existing owner-only inventory notifications update both HUD and pack.
+
+ABHFragGrenade replicates movement. Only the authority starts the fuse,
+checks for nearby threats, applies the blast or spawns the smoke zone.
+ClientNotifyGrenadeThreat sends the nearby player's warning without giving
+each client a second fuse. SavePlayerResources still follows the campaign
+slot and connected defense rules below.
+
 `ABHEnemySoldier::BeginPlay` keeps the five Attack A defenders inactive
 until deployment. The three First Light guards remain separate. In network
 play the server keeps these eight placed pawns relevant even when hidden

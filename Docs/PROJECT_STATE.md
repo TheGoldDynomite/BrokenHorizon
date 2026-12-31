@@ -3,6 +3,32 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## Two-player grenade handling on 2026-12-31
+
+**Verified in UE 5.9 PIE.** Previously a guest could spend a grenade
+without the server seeing either the throw or its cost. The server now
+owns both projectiles and each player's stock. The [other player's
+view](Production/FirstLight/32-Shared-Smoke.png) shows the guest's smoke
+at Admin and the observer's unspent smoke. Two dedicated clients saw the
+same zone and moving frag, and the server recorded only the thrower's cost.
+An empty K and a downed G produced no new projectile.
+
+The listen host and guest traded jobs. A 1.50 s held frag left 2.00 s on
+the fuse. In the clean repeat a long hold stopped at 2.50 s and left
+1.00 s. The host retained one smoke and one frag. The guest retained no
+smoke and two frags. A separate standalone restore of the earlier host
+checkpoint showed zero smoke and one frag. This does not prove reconnects.
+
+The first automated layout probe asserted before a net driver existed.
+It now checks reflected callbacks, with delivery verified in live PIE.
+A separate diagnostic call to the engine's generic slot reader crashed
+the editor on a BHSE checkpoint. Both files passed integrity checks,
+the map hash was unchanged and `UBHSaveSubsystem::LoadProgress` succeeded
+after reopening. See [safe slot checks](EDITOR_HANDOFF.md).
+The editor build, `Validate.ps1 -RequireTests` and
+`Content/Python/validate_frag_grenade.py` passed. The final report
+`AutomationReport-20261231-005727` recorded 181 passes, nine with warnings.
+
 ## Starting kit and Western FOB on 2026-12-31
 
 The starting widget and a late possession use the same inventory refresh.

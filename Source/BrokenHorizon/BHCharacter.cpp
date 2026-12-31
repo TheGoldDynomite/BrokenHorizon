@@ -3314,33 +3314,48 @@ void ABHCharacter::ToggleFireMode()
     );
 }
 
-void ABHCharacter::BeginFragGrenadeCook()
+bool ABHCharacter::CanUseGrenade() const
 {
-    if (bIsHandlingDeath ||
-        bIsHandlingMissionComplete ||
-        bPauseMenuOpen ||
-        bWarMapOpen ||
-        bIsTraversing ||
-        bWaitingForInitialWorldStreaming ||
-        bFragGrenadeCooking ||
-        FragGrenadeCount <= 0 ||
-        !FragGrenadeClass ||
-        !IsValid(FirstPersonCamera) ||
-        !IsValid(GetWorld()) ||
-        (IsValid(InjuryComponent) &&
-            InjuryComponent->IsMedkitTreatmentActive()))
-    {
-        return;
-    }
+    return IsPlayerControlled() && IsValid(GetController()) && GetController()->GetPawn() == this &&
+        !bIsHandlingDeath && !bPlayerIncapacitated && !bIsHandlingMissionComplete &&
+        !bPauseMenuOpen && !bWarMapOpen && !bIsTraversing && !bWaitingForInitialWorldStreaming &&
+        IsValid(GetWorld()) && IsValid(FirstPersonCamera) &&
+        IsValid(HealthComponent) && !HealthComponent->IsDead() &&
+        (!IsValid(InjuryComponent) || !InjuryComponent->IsMedkitTreatmentActive());
+}
 
+void ABHCharacter::PrepareGrenadeThrow()
+{
     if (IsValid(WeaponComponent))
     {
         WeaponComponent->StopAllActions();
     }
-
     StopSprint();
+}
+
+void ABHCharacter::BeginFragGrenadeCook()
+{
+    if (bFragGrenadeCooking || FragGrenadeCount <= 0 || !FragGrenadeClass || !CanUseGrenade())
+    {
+        return;
+    }
+
+    PrepareGrenadeThrow();
     bFragGrenadeCooking = true;
-    FragGrenadeCookStartedTime = GetWorld()->GetTimeSeconds();
+    if (HasAuthority())
+    {
+        FragGrenadeCookStartedTime = GetWorld()->GetTimeSeconds();
+    }
+    else
+    {
+        // Predict the interruption only. Neither the fuse nor the kit comes from the client.
+        ServerBeginFragGrenadeCook();
+    }
+}
+
+void ABHCharacter::ServerBeginFragGrenadeCook_Implementation()
+{
+    BeginFragGrenadeCook();
 }
 
 void ABHCharacter::ReleaseFragGrenade()
@@ -3350,13 +3365,36 @@ void ABHCharacter::ReleaseFragGrenade()
         return;
     }
 
+    bFragGrenadeCooking = false;
+    const bool bCancel = !CanUseGrenade() || FragGrenadeCount <= 0 || !FragGrenadeClass;
+    if (!HasAuthority())
+    {
+        ServerReleaseFragGrenade(bCancel);
+        return;
+    }
+    if (bCancel)
+    {
+        return;
+    }
+
     const float CookDuration = FMath::Clamp(
         GetWorld()->GetTimeSeconds() - FragGrenadeCookStartedTime,
         0.0f,
         FMath::Max(0.0f, MaxFragGrenadeCookDuration)
     );
-    bFragGrenadeCooking = false;
-    ThrowFragGrenade(CookDuration);
+    PrepareGrenadeThrow();
+    LaunchPlayerGrenade(false, CookDuration);
+}
+
+void ABHCharacter::ServerReleaseFragGrenade_Implementation(bool bCancel)
+{
+    if (bCancel)
+    {
+        bFragGrenadeCooking = false;
+        return;
+    }
+    // Recheck the authoritative press, health, stock and action locks on release.
+    ReleaseFragGrenade();
 }
 
 void ABHCharacter::BeginControlledBreathing()
@@ -3369,163 +3407,83 @@ void ABHCharacter::EndControlledBreathing()
     SetControlledBreathingRequested(false);
 }
 
-void ABHCharacter::ThrowFragGrenade()
-{
-    ThrowFragGrenade(0.0f);
-}
-
-void ABHCharacter::ThrowFragGrenade(float CookDuration)
-{
-    if (bIsHandlingDeath ||
-        bIsHandlingMissionComplete ||
-        bPauseMenuOpen ||
-        bWarMapOpen ||
-        bIsTraversing ||
-        bWaitingForInitialWorldStreaming ||
-        FragGrenadeCount <= 0 ||
-        !FragGrenadeClass ||
-        !IsValid(FirstPersonCamera) ||
-        !IsValid(GetWorld()) ||
-        (IsValid(InjuryComponent) &&
-            InjuryComponent->IsMedkitTreatmentActive()))
-    {
-        return;
-    }
-
-    if (IsValid(WeaponComponent))
-    {
-        WeaponComponent->StopAllActions();
-    }
-
-    StopSprint();
-
-    const FVector Forward = FirstPersonCamera->GetForwardVector();
-    const FVector Right = FirstPersonCamera->GetRightVector();
-    const FVector SpawnLocation =
-        FirstPersonCamera->GetComponentLocation() +
-        Forward * 70.0f +
-        Right * 20.0f -
-        FVector::UpVector * 10.0f;
-
-    FActorSpawnParameters SpawnParameters;
-    SpawnParameters.Owner = this;
-    SpawnParameters.Instigator = this;
-    SpawnParameters.SpawnCollisionHandlingOverride =
-        ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-
-    ABHFragGrenade* Grenade =
-        GetWorld()->SpawnActor<ABHFragGrenade>(
-            FragGrenadeClass,
-            SpawnLocation,
-            FirstPersonCamera->GetComponentRotation(),
-            SpawnParameters
-        );
-
-    if (!IsValid(Grenade))
-    {
-        return;
-    }
-
-    FragGrenadeCount = FMath::Max(0, FragGrenadeCount - 1);
-    Grenade->Throw(
-        Forward * FMath::Max(0.0f, FragGrenadeThrowSpeed) +
-        FVector::UpVector * 200.0f +
-        GetVelocity()
-    );
-    RefreshFragGrenadeHUD();
-
-    if (UBHSaveSubsystem* SaveSubsystem =
-        GetGameInstance()
-            ? GetGameInstance()->GetSubsystem<UBHSaveSubsystem>()
-            : nullptr)
-    {
-        SaveSubsystem->SavePlayerResources();
-    }
-
-    UE_LOG(
-        LogTemp,
-        Display,
-        TEXT("BH_FRAG_THROWN remaining=%d"),
-        FragGrenadeCount
-    );
-}
-
 void ABHCharacter::ThrowSmokeGrenade()
 {
-    if (bIsHandlingDeath ||
-        bIsHandlingMissionComplete ||
-        bPauseMenuOpen ||
-        bWarMapOpen ||
-        bIsTraversing ||
-        bWaitingForInitialWorldStreaming ||
-        SmokeGrenadeCount <= 0 ||
-        !SmokeGrenadeClass ||
-        !IsValid(FirstPersonCamera) ||
-        !IsValid(GetWorld()) ||
-        (IsValid(InjuryComponent) &&
-            InjuryComponent->IsMedkitTreatmentActive()))
+    if (bFragGrenadeCooking || SmokeGrenadeCount <= 0 || !SmokeGrenadeClass || !CanUseGrenade())
     {
         return;
     }
 
-    if (IsValid(WeaponComponent))
+    PrepareGrenadeThrow();
+    if (!HasAuthority())
     {
-        WeaponComponent->StopAllActions();
+        ServerThrowSmokeGrenade();
+        return;
+    }
+    LaunchPlayerGrenade(true, 0.0f);
+}
+
+void ABHCharacter::ServerThrowSmokeGrenade_Implementation()
+{
+    ThrowSmokeGrenade();
+}
+
+void ABHCharacter::LaunchPlayerGrenade(bool bSmoke, float CookDuration)
+{
+    if (!HasAuthority() || !CanUseGrenade())
+    {
+        return;
     }
 
-    StopSprint();
+    UClass* ProjectileClass = bSmoke ? SmokeGrenadeClass.Get() : FragGrenadeClass.Get();
+    int32& Stock = bSmoke ? SmokeGrenadeCount : FragGrenadeCount;
+    if (!IsValid(ProjectileClass) || Stock <= 0)
+    {
+        return;
+    }
 
-    const FVector Forward = FirstPersonCamera->GetForwardVector();
-    const FVector Right = FirstPersonCamera->GetRightVector();
-    const FVector SpawnLocation =
-        FirstPersonCamera->GetComponentLocation() +
-        Forward * 70.0f +
-        Right * 20.0f -
-        FVector::UpVector * 10.0f;
+    // A remote pawn's camera is not driven by a local viewport on the server.
+    const bool bLocal = IsLocallyControlled();
+    const FRotator Aim = bLocal ? FirstPersonCamera->GetComponentRotation() : GetBaseAimRotation();
+    const FVector Eye = bLocal ? FirstPersonCamera->GetComponentLocation() : GetPawnViewLocation();
+    const FVector Forward = Aim.Vector();
+    const FVector Right = FRotationMatrix(Aim).GetUnitAxis(EAxis::Y);
+    const FVector SpawnLocation = Eye + Forward * 70.0f + Right * 20.0f - FVector::UpVector * 10.0f;
 
     FActorSpawnParameters SpawnParameters;
     SpawnParameters.Owner = this;
     SpawnParameters.Instigator = this;
-    SpawnParameters.SpawnCollisionHandlingOverride =
-        ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-
-    ABHSmokeGrenade* Grenade =
-        GetWorld()->SpawnActor<ABHSmokeGrenade>(
-            SmokeGrenadeClass,
-            SpawnLocation,
-            FirstPersonCamera->GetComponentRotation(),
-            SpawnParameters
-        );
-
+    SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    ABHFragGrenade* Grenade = GetWorld()->SpawnActor<ABHFragGrenade>(
+        ProjectileClass, SpawnLocation, Aim, SpawnParameters);
     if (!IsValid(Grenade))
     {
         return;
     }
 
-    SmokeGrenadeCount = FMath::Max(0, SmokeGrenadeCount - 1);
     Grenade->Throw(
-        Forward * FMath::Max(0.0f, FragGrenadeThrowSpeed) +
-        FVector::UpVector * 200.0f +
-        GetVelocity(),
-        0.0f
+        Forward * FMath::Max(0.0f, FragGrenadeThrowSpeed) + FVector::UpVector * 200.0f + GetVelocity(),
+        CookDuration
     );
-    RefreshSmokeGrenadeHUD();
-    UpdateCarryLoadHUD();
+    --Stock;
+    if (bSmoke)
+    {
+        OnRep_SmokeGrenadeInventory();
+        UE_LOG(LogTemp, Display, TEXT("BH_SMOKE_THROWN remaining=%d"), Stock);
+    }
+    else
+    {
+        OnRep_FragInventory();
+        UE_LOG(LogTemp, Display, TEXT("BH_FRAG_THROWN remaining=%d cook=%.2f fuse=%.2f"),
+            Stock, CookDuration, Grenade->GetFuseDurationAfterCook(CookDuration));
+    }
+    ForceNetUpdate();
 
-    if (UBHSaveSubsystem* SaveSubsystem =
-        GetGameInstance()
-            ? GetGameInstance()->GetSubsystem<UBHSaveSubsystem>()
-            : nullptr)
+    if (UBHSaveSubsystem* SaveSubsystem = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UBHSaveSubsystem>() : nullptr)
     {
         SaveSubsystem->SavePlayerResources();
     }
-
-    UE_LOG(
-        LogTemp,
-        Display,
-        TEXT("BH_SMOKE_THROWN remaining=%d"),
-        SmokeGrenadeCount
-    );
 }
 
 bool ABHCharacter::IsTacticalFlashlightOn() const
@@ -16775,6 +16733,7 @@ void ABHCharacter::EnterMissionCompleteState(
         );
     }
 
+    bFragGrenadeCooking = false;
     bIsHandlingMissionComplete = true;
     RefreshMissionPresentationVisibility();
     if (IsValid(ObjectiveNotificationWidget))
@@ -17300,6 +17259,7 @@ void ABHCharacter::CompletePlayerRevive(ABHCharacter* Reviver)
 
 void ABHCharacter::HandleDeath(AActor* DamageCauser)
 {
+    bFragGrenadeCooking = false;
     if (HasAuthority() && !bIsHandlingMissionComplete)
     {
         ABHFieldTransport* Transport = Cast<ABHFieldTransport>(GetAttachParentActor());
@@ -17650,6 +17610,7 @@ void ABHCharacter::ClientSetPlayerCasualtyPresentation_Implementation(
     static const FName CasualtySource(TEXT("PlayerCasualty"));
     if (bIncapacitated)
     {
+        bFragGrenadeCooking = false;
         bIsHandlingDeath = true;
         if (!IsValid(PlayerController)) { return; }
         // IgnoreMoveInput is a counter. Stabilizing, or receiving another
@@ -18024,12 +17985,27 @@ void ABHCharacter::ClientNotifyCombatDamage_Implementation(
     );
 }
 
+void ABHCharacter::ClientNotifyGrenadeThreat_Implementation(AActor* GrenadeActor, float TimeUntilDetonation)
+{
+    if (IsValid(GrenadeActor) && IsLocallyControlled())
+    {
+        NotifyGrenadeThreat(GrenadeActor, GrenadeActor->GetActorLocation(), TimeUntilDetonation);
+    }
+}
+
 void ABHCharacter::NotifyGrenadeThreat(
     AActor* GrenadeActor,
     const FVector& GrenadeLocation,
     float TimeUntilDetonation
 )
 {
+    // The overlap and fuse live on the server. Only the threatened owner needs this cue.
+    if (HasAuthority() && !IsLocallyControlled() && GetNetOwningPlayer())
+    {
+        ClientNotifyGrenadeThreat(GrenadeActor, TimeUntilDetonation);
+        return;
+    }
+
     if (!IsValid(GrenadeActor) ||
         !IsValid(CombatStatusWidget) ||
         bIsHandlingDeath ||
