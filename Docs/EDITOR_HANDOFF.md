@@ -4,6 +4,20 @@ These items remain pending because C++ build and NullRHI automation cannot
 prove Blueprint assignments, binary asset wiring, rendered layout, navigation,
 interaction feel, or client/server presentation.
 
+## Walk the First Light perimeter
+
+In **Play As Client** with two players on `L_FirstLight_Graybox`, wait
+for both characters to spawn. Open **Output Log > Python** and run
+`import validate_first_light_perimeter as rim`, then `print(rim.validate())`.
+Expect four foot boundaries in each of three worlds. Repeat after a
+connected restart. In **Play As Listen Server** expect two worlds.
+
+Walk and jump toward the cliff on both outside lanes. Keep moving along
+each lane to Rally. Look across the rim through the sight. Foot movement
+must stop at the ground, with no snag along the lane. Check the ferry
+to the east landing as a separate travel test. Stop PIE. No asset edits
+or Blueprint compilation are required.
+
 ## Check a casualty at Rally
 
 1. Open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`. Set Play to

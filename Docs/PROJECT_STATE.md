@@ -3,6 +3,23 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## First Light walking limits on 2026-12-31
+
+**Verified in UE 5.9.** The main yard now stops pawns at all four edges
+on the server and clients. During the previous listen-host counterattack,
+a wounded soldier ran off the south side and kept the first wave open
+while falling. The new transient shapes leave the outside lanes open and
+ignore camera, weapon and ferry channels. No level asset changed.
+
+`Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed
+with 179 clean and six warning results in `AutomationReport-20261231-021734`.
+All 12 real capsule sweeps stopped inside the floor. Three PIE worlds
+had exactly four edges before and after travel. Both cover paths passed.
+
+[Restart observations](Production/Alpha_Progress.md) distinguish this
+movement repair from a dedicated load that reset both kits and spawned
+enemies beyond the west edge. The latter still needs a separate fix.
+
 ## Rally, death and medical treatment on 2026-12-31
 
 **Verified in controlled UE 5.9 PIE on a dedicated server.** A player

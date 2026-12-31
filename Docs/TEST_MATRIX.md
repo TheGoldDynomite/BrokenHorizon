@@ -1,5 +1,15 @@
 # Broken Horizon - Test Matrix
 
+## First Light perimeter
+
+`BrokenHorizon.FirstLight.Perimeter.OutsideLanes` covers all four edges
+with physics sweeps, a jump, both outer lanes, the ferry, visibility,
+camera, duplicate setup and an unrelated pad. Run the
+[PIE check](EDITOR_HANDOFF.md) to verify the saved deck still matches
+the expected footprint. Include a retreat near the south edge at
+X 5000, Y −1500. Record any actor that spawns outside the playable
+area separately from one that crosses an edge during play.
+
 ## Rally waits for a living team
 
 Run the [casualty steps](EDITOR_HANDOFF.md) with a partner before

@@ -1,5 +1,31 @@
 # Alpha progress
 
+## The outside lanes and checkpoint travel on 2026-12-31
+
+**Listen host.** With `net.AllowPIESeamlessTravel 1`, both players
+kept the same operation and positions across ten consecutive restarts.
+The host kept 100 HP, two medkits and zero smoke. The guest kept
+87 HP, one medkit and one smoke. Only one supply charge appeared.
+The setup used scripted damage and input with screen percentage at 55.
+An attacker then ran off the south edge at low health. Its fall left
+wave one active. See `Saved/AlphaPlan-20261231/ListenSeamlessTen.json`.
+
+**Movement repair.** Three 34 cm radius capsules, two players and one
+guard, each stopped 35.5 cm inside the four boundaries. The server
+and two clients kept four edges and two clear Comms paths after
+the map reloaded. The physics test separately checked the ferry and
+visibility channels. A full ferry crossing remains a distinct check.
+
+**Dedicated server.** With seamless travel enabled, the same order
+survived but both players appeared at the shelter with default kits.
+Two extra enemies started three metres beyond the west edge. After
+repositioning the pair for the combat check, they repelled four
+attackers, held eight seconds, reopened Security and returned with one
+support survivor. The long run reached turn three. Exclude it from the
+turn-two gate. Evidence is in `Saved/AlphaPlan-20261231/Perimeter.json`.
+The editor's original play settings, travel switch and screen percentage
+were restored.
+
 ## Rally waits for a casualty on 2026-12-31
 
 Three staged checks used a dedicated editor server and two clients.

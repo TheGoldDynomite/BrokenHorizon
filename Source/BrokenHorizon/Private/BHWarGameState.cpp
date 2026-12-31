@@ -15,6 +15,7 @@
 #include "BHKeycard.h"
 #include "BHMissionItemContainer.h"
 #include "BHFieldTransport.h"
+#include "BHFirstLightPerimeter.h"
 #include "BHFragGrenade.h"
 #include "BHHealthComponent.h"
 #include "BHInteractable.h"
@@ -270,24 +271,29 @@ void ABHWarGameState::BeginPlay()
 
     BoundWarSubsystem = ResolveWarSubsystem();
 
+    const bool bFirstLight = GetWorld()->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox"));
+    if (bFirstLight)
+    {
+        static const FName FirstLightGeometry(TEXT("BH_Auto_FirstLight"));
+        for (TActorIterator<AStaticMeshActor> It(GetWorld()); It; ++It)
+        {
+            if (!It->ActorHasTag(FirstLightGeometry) || !It->GetActorEnableCollision()) { continue; }
+            UStaticMeshComponent* Block = It->GetStaticMeshComponent();
+            if (!IsValid(Block) || Block->GetMobility() != EComponentMobility::Static ||
+                !Block->IsQueryCollisionEnabled() || Block->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Block)
+            {
+                continue;
+            }
+            BHFirstLight::ProtectWalkableEdges(*Block);
+            // Older copies omit the Comms barricades from the server's Recast mesh.
+            if (HasAuthority() && !Block->CanEverAffectNavigation()) { Block->SetCanEverAffectNavigation(true); }
+        }
+    }
+
     if (HasAuthority())
     {
-        if (GetWorld()->GetMapName().EndsWith(TEXT("L_FirstLight_Graybox")))
+        if (bFirstLight)
         {
-            // Older copies of the level exclude both Comms barricades from
-            // Recast. Only include solid map geometry, never decorative props.
-            static const FName FirstLightGeometry(TEXT("BH_Auto_FirstLight"));
-            for (TActorIterator<AStaticMeshActor> It(GetWorld()); It; ++It)
-            {
-                if (!It->ActorHasTag(FirstLightGeometry) || !It->GetActorEnableCollision()) { continue; }
-                UStaticMeshComponent* Block = It->GetStaticMeshComponent();
-                if (IsValid(Block) && !Block->CanEverAffectNavigation() &&
-                    Block->GetMobility() == EComponentMobility::Static && Block->IsQueryCollisionEnabled() &&
-                    Block->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block)
-                {
-                    Block->SetCanEverAffectNavigation(true);
-                }
-            }
             for (TActorIterator<ABHEnemySoldier> It(GetWorld()); It; ++It)
             {
                 if (It->IsFirstLightRouteGuard()) { ++FirstLightGuardCount; }
