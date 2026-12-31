@@ -1,9 +1,11 @@
 # Draft alpha content and support manifest
 
-Updated: 2026-09-06. **DRAFT — unaccepted. A0 remains open.** This is a reviewable
-candidate list, not an inclusion decision, content acceptance, or release promise.
-No new asset audit, build, or playtest was run to create it. Existing evidence is
-recorded evidence with the limits stated below.
+**Updated 30 December 2026. A0 remains open.** [D-025](../DECISIONS.md)
+sets the target of two players in First Light, then six sectors at 20
+developer hours a week. The [GDD](../Broken_Horizon_Alpha_GDD_v3.md)
+defines the play experience. The [four local Quixel assets](FirstLight_Fab.md)
+have a saved editor pass. The specific campaign sites, complete asset list,
+server distribution, controls and performance still need acceptance.
 
 [Alpha Roadmap](Alpha_Roadmap.md) owns order and gates;
 [Alpha Progress](Alpha_Progress.md) owns current proof. Detailed source records are
@@ -16,8 +18,8 @@ recorded evidence with the limits stated below.
 - **Candidate:** named for review; neither included nor deferred yet.
 - **Included:** requires a recorded alpha scope decision; acceptance proof is still separate.
 - **Deferred:** requires an explicit scope decision and destination; absence of proof is not deferral.
-- All rows below remain Candidate. No substitutes, new asset paths, named owners,
-  quantities, or licensing conclusions are invented here.
+- The squad and sector counts are planning decisions. Site, route, kit and support
+  acceptance require separate evidence. Historical results retain their original scope.
 - Attack, Defense, Raid, and Resupply are required alpha families. Their candidate
   sites/variants require selection and actual-player acceptance; no family may
   silently disappear when site scope changes.
@@ -30,7 +32,7 @@ recorded evidence with the limits stated below.
 The architect verified six default sectors in
 [BHWarSubsystem.cpp](../../Source/BrokenHorizon/Private/BHWarSubsystem.cpp)
 (lines 477-593). The reciprocal strategic graph is connected and has six edges.
-These are current defaults, not a locked alpha sector count or a traversal pass.
+Use these six sectors for planning. The reciprocal links still need traversal proof.
 
 | Strategic candidate | Default control / type | Reciprocal neighbors |
 | --- | --- | --- |
@@ -97,9 +99,9 @@ the entire 1.0 roster. Resolve actual assets and provenance before including a r
 
 | ID / proposed support | Decision | Existing evidence or current gap | Acceptance required |
 | --- | --- | --- | --- |
-| S01 2-4 players | Candidate planning default; cap/settings not locked. | Existing scoped two-client fixtures do not accept every proposed count. | Name supported counts/settings, then execute each promised configuration. |
+| S01 Two players | Agreed alpha size. Larger groups fall outside this estimate. | Two-client fixtures and local PIE loading exist. | Two humans complete the route in each supported configuration. Record controls, settings and both reports. |
 | S02 Listen hosting | Candidate implementation/distribution plan; functional path required by G2. | Fully packaged listen direct-loopback matrix passed: four objectives/two completed, exact rejoin GUIDs, selected local Host actual HUD; no selected remote OnRep claim. NullRHI only; support promise remains unaccepted. | Actual remote/impairment and player controls for promised settings/counts. Session-menu/debrief and wider support acceptance remain separate. |
-| S03 Dedicated hosting | Candidate distribution plan; functional path required by G2. | Hybrid Editor dedicated plus two packaged remotes passed direct-loopback objectives/loot/ammo/rejoin and selected remote ID256 OnRep/actual HUD. Installed UE 5.8 supports Editor/Game only; architect verified Server target rejection. Packaged dedicated executable requires an approved server-capable source/custom engine installation. No Server build or metadata workaround was attempted. | Retain hybrid evidence limits; resolve the explicit external engine requirement, then package/validate the promised dedicated executable and deployment. Candidate remains unaccepted. |
+| S03 Dedicated hosting | Functional path required at G2. Server delivery remains open. | Two packaged clients previously ran on an editor server. Both UE 5.9 PIE clients loaded the dressed map. The installed Win64 x64 configuration lists Game and Editor, and the project has no Server target. | Agree the server build path. Validate the approved executable and remote join, travel, recovery and completion with both clients. |
 | S04 Late join / reconnect | Candidate scenario matrix. | Prior same-process reconnect passed its fixture; current default/hybrid/listen direct-loopback matrix passed fresh remote rejoin with exact six-spawned/one-consumed/five-remaining GUID convergence. Wider support remains unaccepted. | Every promised topology/count, objective/world/loot/ammo convergence and actual connection paths. |
 | S05 Host recovery / travel | Candidate scenario matrix. | Prior continuity/travel evidence is scoped. Editor recovery fixture passed actual bound button events, rejected travel, real host loss and same-client direct Join retry without hidden Leave; build/six targeted tests/59 parser cases/review pass. Fresh package and packaged recovery pass; SameProcessReconnect unchanged retry passed 18 assertions, but the first retained-client second-load crash remains an open intermittent reload-reliability finding. Bounded recovery is Verified; final 132-test Validate/build and review close its scoped gate with no supported blocker in the unchanged four files. The crash cannot be declared unrelated or resolved; intermittent map-reload reliability remains open. No supported cause, hardware attribution, or full support acceptance claimed. | Bounded Continue restoration is Verified: request-acceptance compatibility retained, session success waits for actual apply, pending/failed saves reject writes, and successful apply or explicit successful New Game reset releases protection. Editor and fresh packaged 13-phase recovery preserve primary/backup bytes; 5 Persistence.Load and 7 Session tests, 74 parser checks, regressions, review, and final 138-test Validate pass. This is pre-apply failure recovery, not partial rollback or natural pickup/removal. Exact reports are in Alpha Progress; new delivery is tracked by scoped branch history. Resolve the earlier unexplained intermittent reload crash; ordinary Continue through physical input and restored presentation, internet operation, and wider recovery acceptance remain open. Define and validate full campaign recovery without save loss or stale state. |
 | S06 Actual controls / settings | Candidate input/settings matrix. | Q2 HUD is verified; Computer Use failed before game input with host ACL error. | Real controls, combat feel, menu/scrolling, supported settings/scales, accessibility and navigation review. |
@@ -116,7 +118,7 @@ acceptance. Optional inventory-transfer/weapon-role modes were not rerun.
 
 | Proposal or broader obligation | Current decision | Next scope action |
 | --- | --- | --- |
-| 6-8 sectors / 4-6-hour first campaign | Candidate planning proposals only. | Name included connected region and measure natural campaign duration; do not infer sites from counts. |
+| Six sectors and a four-to-six-hour campaign | Region size agreed. Duration remains a pacing proposal. | Verify the 12 directed trips and time two full campaigns. |
 | Four required operation families | Required outcome; candidate sites/variants unaccepted. | Select at least functional coverage for Attack, Defense, Raid and Resupply, then accept actual routes. |
 | Full 1.0 arsenal / final content quantities | Neither automatically included nor conclusively deferred. | Decide included roles/assets; retain broader obligations in the 1.0 records. |
 | All eight A/B variants | Neither automatically included nor conclusively deferred. | Select alpha variants explicitly; all eight authored/manual rows remain in progress in the 1.0 matrix. |
@@ -131,7 +133,6 @@ acceptance. Optional inventory-transfer/weapon-role modes were not rerun.
 - [ ] Attach technical and actual-player/content acceptance separately; temporary art must have explicit nonblocking limits.
 - [ ] Preserve all four required families and the complete prepare-to-next-operation campaign loop.
 
-No row is accepted by this draft. A0, G2 functional acceptance, actual controls,
-Q1 map approval, performance and complete alpha remain open. Accepted manifest and
-G2/template proof precede multiplying campaign content; independent bounded work
-may continue under existing authorization.
+The [first playable milestone](../ROADMAP.md) comes before regional production.
+A0, G2, actual controls, visual review, performance and full alpha acceptance
+remain open. Reuse verified checks when their dependencies are unchanged.

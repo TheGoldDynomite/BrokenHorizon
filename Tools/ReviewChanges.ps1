@@ -120,7 +120,7 @@ function Invoke-UntrackedTextCheck {
 if (-not $StagedOnly) {
     foreach ($untrackedPath in @($changedPaths | Where-Object {
         $_ -notmatch $generatedPattern -and
-        $_ -notmatch '(?i)\.(uasset|umap|png|jpe?g|bmp|tga|wav|mp3|ogg|flac|fbx|glb|gltf|bin|dll|exe|zip|7z|pak)$'
+        $_ -notmatch '(?i)\.(uasset|umap|png|jpe?g|bmp|tga|wav|mp3|ogg|flac|fbx|glb|gltf|bin|dll|exe|zip|7z|pak|docx|xlsx)$'
     })) {
         Invoke-UntrackedTextCheck -Path $untrackedPath
     }

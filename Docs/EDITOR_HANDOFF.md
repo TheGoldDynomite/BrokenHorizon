@@ -4,6 +4,16 @@ These items remain pending because C++ build and NullRHI automation cannot
 prove Blueprint assignments, binary asset wiring, rendered layout, navigation,
 interaction feel, or client/server presentation.
 
+## First Light visuals on UE 5.9
+
+The [local Fab setup and review](Production/FirstLight_Fab.md) records
+the saved map, backup, exact scripts, material settings and PIE results.
+On the authoring machine open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`
+and press Play. A fresh public checkout needs the local setup for this look.
+Use the interaction route below through the turn-two return and compare
+both perspectives at 100% and 150% HUD scale. No Blueprint edits are needed.
+Record the run in [Playtests](Production/outputs/01a2c9e4-a366-75c1-bb80-f716339aee5e/Broken_Horizon_Alpha_Timeline.xlsx).
+
 ## Task: Verify the player Blueprint contract
 
 **Why Editor work is required:**

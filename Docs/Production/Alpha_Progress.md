@@ -1,5 +1,19 @@
 # Alpha progress
 
+## Saved First Light visuals on 2026-12-30
+
+The [art handoff](FirstLight_Fab.md) records the four Quixel imports,
+125 preserved actors, additions, screenshots and the two local hosting
+previews. The keycard Nanite usage fix survived an editor restart.
+The [current project state](../PROJECT_STATE.md) records the final
+179-test run, its nine warning passes and the remaining defects.
+
+The [two-player roadmap](Alpha_Roadmap.md) now budgets 20 hours per
+week. Start with the smoke counter, then the Western FOB readout.
+Two people still need to complete First Light, the defense and the
+return on this presentation. The prior scripted results below remain
+separate from that test.
+
 ## First Light campaign evidence on 2026-12-30
 
 **Pre-alpha.** The [Alpha Roadmap](Alpha_Roadmap.md) sets the order

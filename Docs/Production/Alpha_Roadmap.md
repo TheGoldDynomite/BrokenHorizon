@@ -1,22 +1,53 @@
-# Alpha roadmap
+# Road to the two-player alpha
 
-Updated 2026-12-30. **Pre-alpha.** The target is **G5 Alpha**, a complete
-playable limited-region resistance campaign (M6). A0 scope agreement
-and A1 First Light acceptance remain open. Q2 health and stamina passed
-at 150% HUD scale. The report also passed with the in-game slider at
-150% and separately with application scale at 150%.
-Two players completed scripted First Light in the
-Editor and in Win64 Development. Both packaged players ran on a
-player host and again on a separate Editor server. Both hosting modes
-passed the extended Editor check with field aid, a replacement at the
-shelter and a wait through the previous strategic deadline. The listen
-host also deployed both players to the captured compound and restarted
-the checkpoint with their original kits. In the Editor and a private
-Windows build, both players held Comms, led the survivors home through
-Security and received the same result and new order on turn 2. See
-[Alpha Progress](Alpha_Progress.md) for evidence and limits.
-The lighting map edit remains blocked. All three earlier package captures
-missed at least one provisional performance budget. G2 is still open.
+**Pre-alpha, 30 December 2026.** First deliver a repeatable First Light session
+for two people, including the counterattack and return to staging. Then build
+the six-sector campaign. G5 requires a fresh pair to complete that campaign
+with the supported builds and controls. A0 and G2 are still open.
+
+Read the [alpha GDD](../Broken_Horizon_Alpha_GDD_v3.md) or [Word edition](../Broken_Horizon_Alpha_GDD_v3.docx).
+Use the [editable timeline and playtest register](outputs/01a2c9e4-a366-75c1-bb80-f716339aee5e/Broken_Horizon_Alpha_Timeline.xlsx)
+to adjust the schedule. [The next four tasks](../ROADMAP.md) lead to the first run.
+
+## Baseline at 20 hours per week
+
+The dates below assume one developer starting Monday 4 January 2027 and five
+equal working days each week. They are internal forecasts. A second tester must
+be available. The plan includes the developer's test time and assumes no holiday
+or approval delays. It gives 283 hours to implementation and preparation,
+165 to testing and 112 to fixes and retests. Total effort is 560 hours.
+
+| Phase | Weeks | 2027 forecast | Hours | Exit decision |
+| --- | --- | --- | ---: | --- |
+| A0 | 1 | 4–8 Jan | 20 | Agree on the test matrix and first content choices. Resolve the smoke count and Western FOB HUD overlap. |
+| A1a | 2–4 | 11–29 Jan | 60 | Two humans complete the opening and defense, trade responsibilities and agree on the turn-two result. |
+| A1b, G2 | 5–8 | 1–26 Feb | 80 | Check both hosting modes, actual controls, reconnect, audio, visuals and performance in an approved build. |
+| A2, G3 | 9–13 | 1 Mar–2 Apr | 100 | Dovren, North Pass and Korona support Attack, Defense, Raid and a short eligible Resupply run. Save and restore a changed order. |
+| A3, G4 | 14–19 | 5 Apr–14 May | 120 | Add Western FOB, South Bridge and Eastern Depot. Prove 12 directed trips, a four-road delivery and recovery from interrupted travel. |
+| A4 | 20–23 | 17 May–11 Jun | 80 | Reach all-friendly victory and loss of headquarters. Recover from a nonterminal shortage. Measure two campaign paths. |
+| A5 | 24–27 | 14 Jun–9 Jul | 80 | On an approved private build, check clean install, two remote setups, impairment, reconnect, a two-hour soak and targeted regressions. |
+| A6, G5 | 28 | 12–16 Jul | 20 | A fresh pair follows the guide on the exact candidate. Record issues, versions, save compatibility and the decision to share privately. |
+
+**Reforecast after tasks 01–04.** Record actual hours in Work, compare
+the results with the estimate, then revise remaining work and reserve.
+Timeline calculates dates sequentially. A blocked task keeps its place
+until its dependency is resolved. If the first 80 hours run long, move
+the following milestones. Keep operations, recovery and retests in scope.
+
+**Decisions that can move the dates.** Tasks 07 and 24 need package approval.
+The current installed UE 5.9 configuration lists Game and Editor for Win64 x64.
+The project has no Server target. Confirm the dedicated-server delivery path
+before budgeting a packaged server run. Select a hostile raid site, a friendly
+short-haul receiver, final corridor transport and measurable hardware budgets.
+These dependencies can extend the forecast.
+
+**Starting point.** The [local visual pass](FirstLight_Fab.md) is saved and
+reloaded. Both local multiplayer modes loaded the dressed level. The
+[progress record](Alpha_Progress.md) separates these checks from earlier
+scripted runs, including aid, restart, return and turn-two agreement. The
+new presentation still needs natural two-person testing. Earlier package
+captures missed provisional budgets. Watch memory, navigation, HUD state
+and the intermittent second-load crash.
 
 ## Document ownership and gate names
 
@@ -31,10 +62,10 @@ Use the canonical [GDD-12 Production Roadmap](../GDD_Modules/GDD-12_Production_R
 G0 foundations, G1 networked First Light, G2 vertical slice, G3 three-sector
 prototype, G4 content production, G5 Alpha, G6 Beta, G7 release candidate.
 The [legacy GDD](../Broken_Horizon_GDD_v2.md) uses G4 as release-candidate shorthand;
-that conflicting shorthand is not used here. Older files remain unchanged.
+use the GDD-12 gate names above for current decisions.
 A0-A6 below are work packages toward G5, not replacements for canonical gates.
 
-## Starting evidence
+## Evidence from earlier builds
 
 - Delivered checkpoints: `4a77387` combat HUD readability, `7de8bf3` Defense A,
   and `9b4cd86` same-process reconnect. Reuse their working systems and scoped proof.
@@ -83,29 +114,29 @@ automatic alpha prerequisites. Their obligations remain in the
 [1.0 Roadmap](Broken_Horizon_1.0_Roadmap.md) and inventories. Include them in alpha
 only through an explicit manifest decision; retain all four required families.
 
-## Proposed working scope to lock before content multiplication
+## Agreed scope and remaining A0 decisions
 
-These are sourced planning defaults, **not already locked user decisions**. A0
-records the accepted alpha manifest and supported configurations; any deviation
-must state its effect on the complete player loop.
+The squad size, region size and weekly capacity follow [D-025](../DECISIONS.md).
+A0 must still select playable sites, content and supported configurations.
 
 | Item | Proposed working target | Lock and acceptance record |
 | --- | --- | --- |
-| Region | 6-8 connected sectors | A0 names included sectors/routes; do not invent extra sites to satisfy a count. |
+| Region | Six connected sectors | Use the six strategic defaults. Confirm the physical sites and all six reciprocal links. |
 | First campaign | 4-6 hours | A0 states pacing assumptions; A4 measures an actual fresh campaign. |
-| Squad | 2-4 players | A0 names promised player counts and settings; A5 proves each promised configuration. |
+| Squad | Two players | Host and guest or two clients on a separate server. Larger groups are outside the estimate. |
 | Hosting | Listen and dedicated paths are required by G2 | A0 explicitly names the supported alpha topologies, recovery behavior, and travel settings; unresolved scope is a gate, not an implicit omission. |
 | Performance | Hardware, resolution, preset, frame-time and memory budgets | Lock measured targets at A1; repeat representative worst-case measurements at A5. No FPS promise is inferred here. |
 | Network endurance | Real remote runs, impairment cases, and two-hour soak | A0 defines scenarios; A5 records results. These are existing gate obligations, not current passes. |
 
 The [Module Implementation Plan](ModuleImplementationPlan.md) and canonical
 [GDD-12](../GDD_Modules/GDD-12_Production_Roadmap.docx) provide the planning context.
-Do not publish a date or completion percentage until measured throughput supports it.
+Keep the forecast separate from any public release commitment.
 
 ## Ordered milestones
 
-Milestone gates remain open; A1 has an active bounded source slice. Existing scoped proof may
-satisfy individual checks; writing the roadmap does not complete a gate.
+Milestone gates remain open. A1a and A1b divide the existing A1 work into
+a playable session and a quality review. Reuse prior results when the
+tested content and assumptions still match.
 
 | ID | Dependency and status | Concrete deliverable | Exit proof |
 | --- | --- | --- | --- |
@@ -123,6 +154,11 @@ Module Implementation Plan prerequisite. Integrate independent manifest rows in 
 A3 closes regional coverage rather than postponing all art/content until the end.
 Do not require a full repository audit or repeat all previously green tests before
 starting the next bounded task; rerun proof when changed dependencies warrant it.
+
+## Prior recovery, logistics and performance evidence
+
+These notes retain the scope of their original checks. For current UE 5.9
+settings and unresolved defects, use [Project State](../PROJECT_STATE.md).
 
 Recovery delivery `71dd1ac875eac6015a47d4aa59cf03a598982180` is pushed and remote-SHA verified.
 The bounded A1 session-recovery slice is Verified with Editor and packaged evidence: rejected travel,
@@ -171,25 +207,26 @@ authored corridor acceptance test. Full Q5 and G5 Alpha remain open, as does the
 unexplained First Light reload crash. Do not infer a content repair authorization.
 Performance checkpoint `ae20a5238db84418836419dff2aa06a3776be118` is pushed and
 remote-SHA verified; its three valid captures still fail provisional budgets.
-Installed UE 5.8 lacks Server distribution support; packaged dedicated delivery
+The earlier UE 5.8 installation lacked Server distribution support. Packaged dedicated delivery
 requires an approved server-capable source/custom engine installation, not a metadata
 workaround. No Server build was attempted. A0/Q1/actual-control gates remain open.
 
 ## Active A1 task queue
 
-No item below starts from this document alone. Priority and readiness are separate:
-Q1 lighting is high priority but approval-blocked; Q2 is verified. Unlocked scope budgets do not block contained
-existing-map/HUD repairs. A0 scope lock and G2 acceptance precede multiplying
-content; the following bounded tasks provide the nearest player-facing proof.
+The local Q1 pass is available for Q3. The historical Q2 vitals fix remains
+verified within its tested settings. Smoke count and Western FOB overlap
+need separate regression checks. A0 and G2 precede regional production.
 
 | ID | Scope and dependency | Done when |
 | --- | --- | --- |
-| Q1 First Light lighting | Review the prepared narrow repair for black sky/overbright world. Map remains unchanged; automatic approval review rejected the normal escalated map-save launch again after A1 resumed, before any process started. Explicit map-edit approval has been requested; the script remains unexecuted. Author only once applicable approval is resolved. | Approved in-Editor authoring preserves gameplay actors/IDs; before/after rendered comparison accepts sky, surfaces, enemies, and HUD at the recorded settings. |
+| Q1 First Light presentation | Local art and return light saved in UE 5.9. The earlier standalone lighting repair was not used. See [local setup](FirstLight_Fab.md). | Compare the route in both views. Accept threat visibility, cover edges, route cues, scaled HUD and performance with actual players. |
 | Q2 HUD scale edge | Verified bounded delivery: final source/rendered/package evidence confirms four actual vitals bindings grouped, 150% edge overflow fixed, 80% safe bounds initialized before Slate, and strategic/field/transport text clear of vitals. Long field context wraps with its background. Independent of Q1 approval. | Actual bars remain within the safe area at supported scales/resolutions; existing medical/ammo readability remains intact. |
 | Q3 Actual First Light controls | Open. Two offscreen players completed the shared card, door, combat, reload, extraction and report on loopback. Both Editor hosting modes added field aid and respawn to that route. The opening remained on turn zero past 120 seconds. A player host and new guest recovered both report checkpoints in separate runs. | Two people complete the route through Strategic Command and return to the field. Check combat prompts and medical treatment, compare reports and record any control, sound or visual issues in the [Editor handoff](../EDITOR_HANDOFF.md). |
 | Q4 Natural Attack A | FirstLightAttackA has five guards and eight cover points. The strategic North Pass and physical marker are distinct concepts; inspect the actual deployment route. | Players deploy, navigate, fight naturally, secure, and debrief with correct world-state consequence; the older deterministic completion hook does not count as natural combat proof. |
 | Q5 Logistics corridor | Western FOB -> Eastern Depot, including FirstLightWaterRoute01 and FirstLightWatercraft01; use existing transport/logistics paths. | Boarding, crossing, delivery, casualty recovery, and subsequent save/reload work through actual play without supply/progression dead ends. |
 | Q6 Natural Raid A | Depot patrol, sabotage, and exfiltration through the authored route. | Natural patrol/combat or avoidance, sabotage result, extraction/debrief, and campaign persistence are demonstrated with readable facility/interaction cues. |
+
+## Earlier Q2 and hosting checks
 
 Computer Use initialization, retry, and clean-reset third attempt all failed before
 any game input: `windows sandbox failed: helper_unknown_error: apply deny-read ACLs`.
@@ -212,8 +249,8 @@ widget-state proof, not new pixels, physical input, session-menu/debrief flow,
 remote-internet play, or a packaged dedicated-server executable. Optional inventory
 transfer and weapon-role modes were not rerun. Q2 visual evidence remains separate.
 The manifest support rows remain candidates; unanswered A0 scope, full A1/G2,
-performance/content, actual controls, and Q1 explicit map approval remain open.
-The recorded six-sector graph does not accept physical traversal or regional scope.
+performance, content, actual controls and Q1 player review remain open.
+The recorded strategic graph still needs physical traversal checks.
 
 The topology update was delivered as `1df892b9e9c2b85929ae29cb586fdf3191790e96`
 (pushed and remote SHA verified). The completed bounded measurement slice covers Editor compatibility

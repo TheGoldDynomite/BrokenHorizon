@@ -1,64 +1,47 @@
-# Broken Horizon - Near-Term Codex Roadmap
+# First Light, the next four weeks
 
-This is a prioritized queue for repository work. It is not permission to
-implement every item at once. The production-scale direction remains in
-Docs/Production/Broken_Horizon_1.0_Roadmap.md and the module implementation
-plan.
+**Current priority, 30 December 2026.** Get two people through the opening and the
+return from Korona using ordinary controls. Budget 80 developer hours, including
+16 hours for fixes and retests. The [alpha GDD](Broken_Horizon_Alpha_GDD_v3.md)
+describes the experience. The [timeline](Production/outputs/01a2c9e4-a366-75c1-bb80-f716339aee5e/Broken_Horizon_Alpha_Timeline.xlsx)
+holds the editable estimates and the [production roadmap](Production/Alpha_Roadmap.md)
+defines the gates after this run.
 
-## 0. Verified development baseline - complete 2026-08-14
+## 1. Fix the starting HUD and agree on the test setup
 
-- Project Doctor passes with zero errors and zero warnings.
-- UE 5.8.0, runtime/editor modules, targets, Build.cs dependencies, source
-  ownership, input flow, UI ownership, interaction, door/keycard, objective,
-  weapon, and test conventions are documented from the checkout.
-- The pre-edit incremental editor build passes.
-- Tools/RunTests.ps1 now distinguishes report-backed success from a null
-  Unreal process exit code and retains a separate NoTests result.
-- Existing automation is documented by its real registrations rather than the
-  old planned-only matrix.
-- Exact editor/PIE gaps are recorded in EDITOR_HANDOFF.md.
+Start with the smoke count. The direct First Light spawn showed zero while
+`ABHCharacter::SmokeGrenadeCount` was one. Check initial widget creation in
+`Source/BrokenHorizon/Private/BHCharacterHUD.cpp` and
+`ABHCharacter::RefreshSmokeGrenadeHUD`. Compare the HUD to the actual inventory
+at spawn, after K, after Restart Checkpoint and after Continue. Repeat on both
+roles. Keep the Western FOB Local AO and transport overlap as a separate fix.
 
-## 1. First Light interaction and operation-route acceptance - next
+Use 100% and 150% HUD scale at 1280 × 720. Record both views, each player's
+kit, test saves, device and settings. Identify who will join the hosted run and
+which server setup can be packaged. Keep existing player saves separate.
 
-This is an acceptance/validation slice, not a new gameplay implementation.
+## 2. Prove both players can share access
 
-- Verify BP_BHCharacter assignments for IMC_Player, MissionData, interaction
-  prompt, objective, ammo, combat-status, pause, inventory, and notification
-  widget classes.
-- Run PIE on L_FirstLight_Graybox through the real objective order:
-  FindRedKeycard, UnlockSecurityDoor, EliminateGuard, ReachExtraction.
-- Confirm missing/wrong/correct keycard behavior, door prompts, objective
-  notifications, extraction completion, and authority behavior with one
-  player and then two clients.
-- If direct deterministic door tests remain necessary, design a small
-  reusable access-policy seam before adding production APIs. Do not use
-  reflection or a map asset as a fake unit fixture.
+On `L_FirstLight_Graybox`, reject an early attempt at Security. Have the guest
+collect the red card at Admin and the host open the door. Repeat with the roles
+reversed. Both players must pass the leaf and agree on each transition once.
+Check the [saved presentation](Production/FirstLight_Fab.md) in Play mode.
 
-Exit evidence: exact Editor/PIE result, route log markers, and any remaining
-PersistenceID/navigation/UI/audio issues recorded in EDITOR_HANDOFF.md.
+## 3. Finish the opening under fire
 
-## 2. Campaign prototype hardening
+Fight the three Comms guards, reload, treat a partner and test replacement.
+Watch south cover for navigation stalls. Take both outside lanes on separate
+runs. Compare the Rally reports, remaining kits and next defense order.
+Time a new pair from staging to the first report. Target 15–25 minutes.
 
-Use the current production focus in
-Docs/Production/ModuleImplementationPlan.md:
+## 4. Return together
 
-- validate attack/defense/raid director routing across sectors;
-- verify stable operation IDs and world PersistenceID values across travel;
-- validate transport/supply/casualty persistence through host travel,
-  reconnect, and failure/recovery;
-- close the two-hour multiplayer soak gate.
+Commit Defend Korona Crossroads once. Keep the guest connected through a
+checkpoint restart. Hold for eight seconds after two waves and return with
+surviving support. At one player in the shelter, verify 1/2 on both screens.
+Regroup and compare the turn-two result. Swap responsibilities for a second run.
+Log any coaching, missed cue, crash or differing game state in the workbook.
 
-## 3. Content and presentation readiness
-
-- Replace remaining placeholder meshes/materials and review First Light
-  authored assets, audio, navigation, and UI at runtime.
-- Validate the already-present weapon foundation with assigned meshes,
-  animation, audio, and manual fire/reload/feel review.
-- Maintain the restrained HUD/audio baseline and record couch-distance,
-  controller, safe-frame, and accessibility review results.
-
-## Roadmap rule
-
-Complete and validate one vertical slice before promoting the next. Builds and
-automation prove source and contract behavior; they do not close visual,
-interaction-feel, navigation, or multiplayer soak gates.
+Only advance to the First Light quality review with both reports and both
+perspectives. Licensed source assets and the locally dressed map stay out of
+the public branch. Keep regional production behind G2.

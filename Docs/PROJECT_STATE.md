@@ -3,6 +3,51 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## First Light local visual pass and two-player scope on 2026-12-30
+
+**Verified locally in UE 5.9.0 CL 61469031.** The saved
+`Content/BrokenHorizon/Maps/L_FirstLight_Graybox.umap` reloaded with
+138 actors. [The inspection script](../Content/Python/dress_first_light_fab.py)
+matched the 125 original actor identities, transforms and recorded collision
+settings against the backup. It verified 43 surface overrides, one berth
+text material and 13 additions including a return light. The project material
+`M_BH_Keycard` retained Used with Nanite after restart with zero reported
+material errors. [First Light setup](Production/FirstLight_Fab.md) records
+the 26 local packages, import steps, pictures and evidence. Public Git retains
+the original map. The locally modified map depends on the ignored packages.
+
+`Content/Python/validate_first_light_graybox.py` passed. A solo approach
+showed the red card and F prompt. Both listen and dedicated PIE previews
+loaded two pawns, the local shelter, sky, surface finish and all additions
+on both rendering worlds. Some sights were reviewed from staged positions.
+Neither preview constitutes a new two-person mission completion.
+
+`Tools/Validate.ps1 -RequireTests` passed the editor build, automation
+and change review. In `Saved/Logs/Codex/` both the post-material report
+`AutomationReport-20261230-195537/index.json` and the final report
+`AutomationReport-20261230-201714/index.json` record 170 clean passes, nine
+with warnings and zero failed, skipped or in progress. The local build
+included existing uncommitted gameplay changes. No new package ran.
+The current checkout remains under OneDrive. UBT warned about an undeclared
+ToolsetRegistry dependency in the installed Fab plugin.
+
+`Tools/ReviewChanges.ps1` now classifies DOCX and XLSX alongside other
+binary archives in its plain-text scan. The two review modes passed. The
+Office files were checked separately for package integrity, links, layout,
+weekly dates, workbook formulas and totals.
+
+Remaining issues include earlier GPU memory warnings, a Recast warning
+on level load, guard delays near south cover and the two HUD defects below.
+The editor logged an EOS friends-list permission warning. The installed
+UE 5.9 `Engine/Config/BaseEngine.ini` lists Win64 x64 Editor and Game.
+The project has Game and Editor targets only. A packaged server is unproven.
+
+**Next milestone.** [D-025](DECISIONS.md) sets two-player First Light before
+the six-sector campaign. Start with the smoke HUD discrepancy at spawn,
+throw and checkpoint recovery. [Near-term queue](ROADMAP.md),
+[GDD v3](Broken_Horizon_Alpha_GDD_v3.md) and [editable timeline](Production/outputs/01a2c9e4-a366-75c1-bb80-f716339aee5e/Broken_Horizon_Alpha_Timeline.xlsx)
+use a 20-hour development week. The first pair and G2 are still open.
+
 ## Windows engine migration and live audit on 2026-12-30
 
 `BrokenHorizon.uproject`, both `Source/*.Target.cs` files and

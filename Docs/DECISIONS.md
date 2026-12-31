@@ -301,3 +301,28 @@ Apply it only during a matching restart. A new connection, a fallback save
 or a host relaunch cannot claim that equipment. This preserves the
 existing save format. Returning after a disconnect needs separate
 player identity and inventory continuity work.
+
+## D-025 - Make First Light playable for two before expanding the region
+
+Accepted on 2026-12-30. Prioritize one pair completing First Light and
+returning from the defense of Korona. Then prove the four operation
+families in a three-sector subset before completing the six-sector campaign.
+This keeps the first playable test small enough to observe both players and
+their separate kits. The two-player target and six-sector scope are settled.
+Actual-player acceptance, the supported server build and asset selection
+remain open. See the [alpha GDD](Broken_Horizon_Alpha_GDD_v3.md).
+
+Plan for 20 developer hours per week. The start date, four-hour weekly
+reserve, 28-week estimate and proposed site assignments are planning
+assumptions. Review effort after the first four tasks and again at G2.
+No date commits a release or expands distribution rights.
+
+## D-026 - Keep the four free Fab sources local
+
+Accepted on 2026-12-30 for First Light. Use the approved Quixel asphalt,
+concrete wall, barrier and pallet in the local editor pass. The level
+references local packages. Keep both together on the working machine
+and leave the original map on the public branch. Publish the editor
+scripts, project-owned keycard usage fix, rendered examples and
+[reproduction steps](Production/FirstLight_Fab.md). Review any new
+asset or distribution separately.

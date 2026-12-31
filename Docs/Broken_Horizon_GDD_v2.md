@@ -1,8 +1,16 @@
 # Broken Horizon — Game Design Document v2
 
-**Status:** Production direction and planning baseline  
-**Date:** 2026-08-09  
-**Engine:** Unreal Engine 5.8  
+> **Historical design, August 2026.** For the two-player alpha on UE 5.9 use
+> [GDD v3](Broken_Horizon_Alpha_GDD_v3.md), the [Word edition](Broken_Horizon_Alpha_GDD_v3.docx)
+> and the [current timeline](Production/Alpha_Roadmap.md). The original scope below
+> remains available for the wider campaign.
+
+**Status:** Production direction and planning baseline
+
+**Date:** 2026-08-09
+
+**Engine:** Unreal Engine 5.8
+
 **Audience:** Design, engineering, art, audio, QA, and production
 
 ## 1. Purpose
