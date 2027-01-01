@@ -4,6 +4,27 @@ These items remain pending because C++ build and NullRHI automation cannot
 prove Blueprint assignments, binary asset wiring, rendered layout, navigation,
 interaction feel, or client/server presentation.
 
+## Check the reload at Security
+
+1. Open `/Game/BrokenHorizon/Maps/L_FirstLight_Graybox`. Set **Play >
+   Multiplayer Options** to **2 players** and **Play As Listen Server**.
+   Choose **New Editor Window (PIE)** at **1280 × 720** for both players.
+   Use separate test profiles. Repeat in **Play As Client** with two players.
+2. Fire a different number of rounds on each screen. Press **R** once.
+   Each weapon should report its own retained count beside the ammunition,
+   then revert to the normal display. Check the sight during the change.
+3. Fire away from the other player. Before collecting the red card, face
+   the lock at **02 Security**. Set **HUD scale** to **150%** and prompts
+   to **Gamepad**. Start a reload. Read the denial and the entire button
+   hint at the same time. Neither panel should cover the other.
+4. Double-tap reload on a partial magazine. Verify the exact loss and
+   that reloading an empty weapon reports no loss. At **75%** remap
+   reload to **P** and check that the hint follows it. Interrupt with
+   fire and with a hit. A hit during a reload should show the brief
+   interruption beside the ammo. Start again before it fades.
+5. Restore the original binding, prompt mode and scale, then stop PIE.
+   No Blueprint or map edits are needed.
+
 ## Listen to First Light
 
 Use the [local setup](Production/FirstLight_Fab.md#fit-the-sound-cues)

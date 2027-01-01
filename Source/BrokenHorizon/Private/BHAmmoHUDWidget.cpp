@@ -1,6 +1,11 @@
 #include "BHAmmoHUDWidget.h"
 
 #include "BHUIStyle.h"
+#include "BHUserSettingsSubsystem.h"
+#include "BHWeaponComponent.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/CanvasPanel.h"
@@ -23,6 +28,95 @@ void UBHAmmoHUDWidget::NativeConstruct()
     Super::NativeConstruct();
     ApplySafeAreaLayout();
     BHUIStyle::Apply(*this, EBHUIStyleContext::Gameplay);
+}
+
+void UBHAmmoHUDWidget::NativeDestruct()
+{
+    StopTrackingReload();
+    ClearInterruption();
+    Super::NativeDestruct();
+}
+
+bool UBHAmmoHUDWidget::CanShowReload() const
+{
+    return IsValid(AmmoText) && IsInViewport() && IsVisible();
+}
+
+bool UBHAmmoHUDWidget::ShowReloadInterrupted()
+{
+    UWorld* World = GetWorld();
+    if (!World || !CanShowReload()) { return false; }
+    StopTrackingReload();
+    World->GetTimerManager().SetTimer(InterruptionTimer, this, &UBHAmmoHUDWidget::EndInterruption, 1.25f, false);
+    RefreshAmmoText();
+    return true;
+}
+
+void UBHAmmoHUDWidget::EndInterruption()
+{
+    InterruptionTimer.Invalidate();
+    RefreshAmmoText();
+}
+
+void UBHAmmoHUDWidget::ClearInterruption()
+{
+    if (InterruptionTimer.IsValid())
+    {
+        if (UWorld* World = GetWorld()) { World->GetTimerManager().ClearTimer(InterruptionTimer); }
+        InterruptionTimer.Invalidate();
+    }
+}
+
+bool UBHAmmoHUDWidget::TrackReload(UBHWeaponComponent* Weapon, int32 StartingRounds)
+{
+    if (!IsValid(Weapon) || !CanShowReload())
+    {
+        return false;
+    }
+    ClearInterruption();
+    if (ReloadSource.Get() != Weapon)
+    {
+        StopTrackingReload();
+        ReloadSource = Weapon;
+        Weapon->OnWeaponStateChanged.AddUniqueDynamic(this, &UBHAmmoHUDWidget::HandleReloadState);
+    }
+    ReloadStartingRounds = FMath::Max(0, StartingRounds);
+    // Listen hosts may already be reloading. A double tap can change
+    // type without changing the state. The ammo debit refreshes it too.
+    RefreshAmmoText();
+    return true;
+}
+
+void UBHAmmoHUDWidget::StopTrackingReload()
+{
+    if (auto* Weapon = ReloadSource.Get())
+    {
+        Weapon->OnWeaponStateChanged.RemoveDynamic(this, &UBHAmmoHUDWidget::HandleReloadState);
+    }
+    ReloadSource.Reset();
+    ReloadStartingRounds = 0;
+}
+
+void UBHAmmoHUDWidget::HandleReloadState(EBHWeaponState State)
+{
+    if (State != EBHWeaponState::Reloading) { StopTrackingReload(); }
+    RefreshAmmoText();
+}
+
+FText UBHAmmoHUDWidget::ReloadText(bool bEmergency, int32 Rounds, const FString& Key)
+{
+    if (bEmergency)
+    {
+        return Rounds > 0
+            ? FText::Format(NSLOCTEXT("BrokenHorizon", "FastReloadAmmo", "FAST RELOAD  /  {0} DROPPED"),
+                FText::AsNumber(Rounds))
+            : NSLOCTEXT("BrokenHorizon", "EmptyReloadAmmo", "EMPTY RELOAD");
+    }
+    const FText Hint = Key.IsEmpty() || Key.Len() > 9
+        ? NSLOCTEXT("BrokenHorizon", "DropMagTwice", "Reload twice to drop mag")
+        : FText::Format(NSLOCTEXT("BrokenHorizon", "DropMagTwiceKey", "[{0}] twice drops mag"), FText::FromString(Key));
+    return FText::Format(NSLOCTEXT("BrokenHorizon", "TacticalReloadAmmo", "RELOAD  /  {0} KEPT\n{1}"),
+        FText::AsNumber(Rounds), Hint);
 }
 
 void UBHAmmoHUDWidget::ApplySafeAreaLayout()
@@ -168,65 +262,52 @@ void UBHAmmoHUDWidget::RefreshAmmoText()
         return;
     }
 
-    const FText DisplayFireMode = CachedFireModeName.IsEmpty()
-        ? NSLOCTEXT(
-            "BrokenHorizon",
-            "WeaponFireModeUnknown",
-            "--"
-        )
-        : CachedFireModeName;
+    FText Status;
+    if (const UBHWeaponComponent* Weapon = ReloadSource.Get(); Weapon && Weapon->IsReloading())
+    {
+        const bool bFast = Weapon->GetReloadType() == EBHReloadType::Emergency;
+        const auto* Settings = GetGameInstance() ? GetGameInstance()->GetSubsystem<UBHUserSettingsSubsystem>() : nullptr;
+        const FString Key = !bFast && Settings ? Settings->GetInputBindingPrompt(TEXT("Reload")) : FString();
+        Status = ReloadText(bFast, bFast ? ReloadStartingRounds : CachedMagazineAmmo, Key);
+    }
+    else if (InterruptionTimer.IsValid())
+    {
+        Status = NSLOCTEXT("BrokenHorizon", "ReloadStoppedOnHit", "RELOAD INTERRUPTED");
+    }
+    AmmoText->SetText(BuildReadout(Status));
+}
 
-    AmmoText->SetText(CachedWeaponRoleName.IsEmpty()
-        ? FText::Format(
-            NSLOCTEXT(
-                "BrokenHorizon",
-                "AmmoDisplay",
-                "{0} / {1}\nMODE {2}\n{3}"
-            ),
-            FText::AsNumber(CachedMagazineAmmo),
-            FText::AsNumber(CachedReserveAmmo),
-            DisplayFireMode,
-            bCachedWeaponBraced
-                ? NSLOCTEXT(
-                    "BrokenHorizon",
-                    "WeaponBraced",
-                    "BRACED"
-                )
-                : NSLOCTEXT(
-                    "BrokenHorizon",
-                    "WeaponUnbraced",
-                    "FREE"
-                )
-        )
-        : FText::Format(
-            NSLOCTEXT(
-                "BrokenHorizon",
-                "AmmoRoleDisplay",
-                "{0}\n{1} / {2}\nMODE {3}  HEAT {4}%  {5}\n{6}"
-            ),
-            CachedWeaponRoleName,
-            FText::AsNumber(CachedMagazineAmmo),
-            FText::AsNumber(CachedReserveAmmo),
-            DisplayFireMode,
-            FText::AsNumber(FMath::RoundToInt(CachedWeaponHeat * 100.0f)),
-            bCachedWeaponOverheated
-                ? NSLOCTEXT("BrokenHorizon", "WeaponHeatOverheated", "OVERHEATED")
-                : CachedWeaponHeat >= 0.70f
-                    ? NSLOCTEXT("BrokenHorizon", "WeaponHeatCritical", "CRITICAL")
-                    : CachedWeaponHeat >= 0.40f
-                        ? NSLOCTEXT("BrokenHorizon", "WeaponHeatHot", "HOT")
-                        : NSLOCTEXT("BrokenHorizon", "WeaponHeatStable", "STABLE")
-            ,
-            bCachedWeaponBraced
-                ? NSLOCTEXT(
-                    "BrokenHorizon",
-                    "WeaponBraced",
-                    "BRACED"
-                )
-                : NSLOCTEXT(
-                    "BrokenHorizon",
-                    "WeaponUnbraced",
-                    "FREE"
-                )
-        ));
+FText UBHAmmoHUDWidget::BuildReadout(const FText& Status) const
+{
+    const FText Mode = CachedFireModeName.IsEmpty()
+        ? NSLOCTEXT("BrokenHorizon", "WeaponFireModeUnknown", "--") : CachedFireModeName;
+    const FText Brace = bCachedWeaponBraced
+        ? NSLOCTEXT("BrokenHorizon", "WeaponBraced", "BRACED")
+        : NSLOCTEXT("BrokenHorizon", "WeaponUnbraced", "FREE");
+    const FText Magazine = FText::AsNumber(CachedMagazineAmmo);
+    const FText Reserve = FText::AsNumber(CachedReserveAmmo);
+    const FText Heat = FText::AsNumber(FMath::RoundToInt(CachedWeaponHeat * 100.0f));
+    const FText Overheated = NSLOCTEXT("BrokenHorizon", "WeaponHeatOverheated", "OVERHEATED");
+
+    // Keep the interaction prompt clear even at 150% with a gamepad binding.
+    if (!Status.IsEmpty())
+    {
+        const FText Temperature = bCachedWeaponOverheated ? Overheated
+            : FText::Format(NSLOCTEXT("BrokenHorizon", "ReloadHeat", "HEAT {0}%"), Heat);
+        const FText Role = CachedWeaponRoleName.IsEmpty() ? Mode
+            : FText::Format(NSLOCTEXT("BrokenHorizon", "ReloadRoleMode", "{0}  {1}"), CachedWeaponRoleName, Mode);
+        return FText::Format(NSLOCTEXT("BrokenHorizon", "ReloadReadout", "{0}  {1}\n{2} / {3}   {4}\n{5}"),
+            Role, Brace, Magazine, Reserve, Temperature, Status);
+    }
+    if (CachedWeaponRoleName.IsEmpty())
+    {
+        return FText::Format(NSLOCTEXT("BrokenHorizon", "AmmoDisplay", "{0} / {1}\nMODE {2}\n{3}"),
+            Magazine, Reserve, Mode, Brace);
+    }
+    const FText Condition = bCachedWeaponOverheated ? Overheated
+        : CachedWeaponHeat >= 0.70f ? NSLOCTEXT("BrokenHorizon", "WeaponHeatCritical", "CRITICAL")
+        : CachedWeaponHeat >= 0.40f ? NSLOCTEXT("BrokenHorizon", "WeaponHeatHot", "HOT")
+        : NSLOCTEXT("BrokenHorizon", "WeaponHeatStable", "STABLE");
+    return FText::Format(NSLOCTEXT("BrokenHorizon", "AmmoRoleDisplay", "{0}\n{1} / {2}\nMODE {3}  HEAT {4}%  {5}\n{6}"),
+        CachedWeaponRoleName, Magazine, Reserve, Mode, Heat, Condition, Brace);
 }

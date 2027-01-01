@@ -1,5 +1,19 @@
 # Alpha progress
 
+## The first packaged return with the new field kit
+
+**1 January 2027.** Both players returned after the rescue and defense
+in the [first 0.0.3 run](FirstLight_003.md). The initial 80 supplies
+became 70 after a single charge. The host had two dressings and one
+medkit after the restart. The guest had one dressing and no medkits.
+Both reached turn two with 191 merit. The large defense messages
+collided with the lower HUD. Keep both roles in the next check.
+
+Reloads now show the kept or dropped count by the ammunition. The
+two-player editor check showed 29 and 27 rounds retained. On the next
+double taps, each player dropped 28 rounds. Damage removed the active
+key hint. Two people still need to test timing under fire.
+
 ## Hearing the last round
 
 **31 December 2026.** A guest holding the trigger used 30 rounds but

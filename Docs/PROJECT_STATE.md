@@ -3,6 +3,27 @@
 This file records verified present-tense repository facts. It is updated from
 the actual checkout, not from the historical bootstrap assumptions.
 
+## First Light reload feedback and 0.0.3 candidate on 2027-01-01
+
+**Verified in UE 5.9 on Windows.** The ammo panel shows the live
+reload decision, control and count. A hit moves the interruption
+notice there too. [Two PIE pairs](Production/FirstLight_003.md)
+kept the sight and lock prompt clear. No Blueprint edits are required.
+
+`Tools/BuildEditor.ps1` and `Tools/Validate.ps1 -RequireTests` passed.
+`AutomationReport-20261231-184732` and the isolated
+`AutomationReport-20261231-185138` each had 201 clean passes, six
+warning-only passes, no failures and no skips. The isolated build
+uses the staged gameplay code without the pending Safehouse edits.
+
+`Tools/PackageDevelopment.ps1` built a Win64 playtest. The existing
+launcher installed the candidate from a locally supplied ZIP and
+upgraded a separate 0.0.2 test installation. The packaged listen pair
+completed the rescue, defense and return on turn two. Large defense
+messages can overlap the ammo panel. The first 1080p traversal missed
+the existing 16.67 ms frame target. Keep the candidate private for
+further checks. The launcher still serves 0.0.2.
+
 ## First Light audio and burst prediction on 2026-12-31
 
 **Verified in UE 5.9 PIE.** The local level reopened with 756 actors

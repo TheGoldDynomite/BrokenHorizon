@@ -3251,11 +3251,18 @@ void ABHCharacter::Reload()
             FMath::Max(0.15f, EmergencyReloadDoubleTapWindow);
     LastReloadInputTime = CurrentTime;
 
+    const auto ShowReloadByAmmo = [this](int32 StartingRounds)
+    {
+        return IsFirstLightPromptWorld(GetWorld()) && IsValid(AmmoHUDWidget) &&
+            AmmoHUDWidget->TrackReload(WeaponComponent, StartingRounds);
+    };
+
     if (bEmergencyDoubleTap)
     {
         const int32 DiscardedRounds = WeaponComponent->GetMagazineAmmo();
         if (WeaponComponent->StartEmergencyReload())
         {
+            if (ShowReloadByAmmo(DiscardedRounds)) { return; }
             ShowStatusNotification(FText::Format(
                 NSLOCTEXT(
                     "BrokenHorizon",
@@ -3273,6 +3280,7 @@ void ABHCharacter::Reload()
     const bool bEmptyWeapon = RetainedRounds <= 0;
     if (WeaponComponent->StartReload())
     {
+        if (ShowReloadByAmmo(RetainedRounds)) { return; }
         ShowStatusNotification(
             bEmptyWeapon
                 ? NSLOCTEXT(
@@ -17588,7 +17596,8 @@ void ABHCharacter::HandlePlayerDamaged(
     const bool bShouldInterruptReload = !HealthComponent->IsDispatchingOngoingDamage();
     const bool bReloadInterrupted = bShouldInterruptReload && IsValid(WeaponComponent) &&
         WeaponComponent->InterruptReload(FName(TEXT("damage")));
-    if (bReloadInterrupted && IsLocallyControlled())
+    if (bReloadInterrupted && IsLocallyControlled() &&
+        !(IsFirstLightPromptWorld(GetWorld()) && IsValid(AmmoHUDWidget) && AmmoHUDWidget->ShowReloadInterrupted()))
     {
         ShowStatusNotification(
             NSLOCTEXT(
@@ -18111,7 +18120,8 @@ void ABHCharacter::ClientNotifyCombatDamage_Implementation(
 )
 {
     if (bShouldInterruptReload && IsValid(WeaponComponent) &&
-        WeaponComponent->InterruptReload(FName(TEXT("damage"))))
+        WeaponComponent->InterruptReload(FName(TEXT("damage"))) &&
+        !(IsFirstLightPromptWorld(GetWorld()) && IsValid(AmmoHUDWidget) && AmmoHUDWidget->ShowReloadInterrupted()))
     {
         DisplayStatusNotificationLocally(
             NSLOCTEXT(

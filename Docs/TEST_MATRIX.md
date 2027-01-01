@@ -1,5 +1,14 @@
 # Broken Horizon - Test Matrix
 
+## Reload display
+
+Run `Tools/Validate.ps1 -RequireTests` for
+`BrokenHorizon.FirstLight.HUD.ReloadReadout`. It covers remapping, long
+bindings, a controller label, both reload types, an empty magazine,
+overheating, missing widgets and release of the weapon subscription.
+The four-line check measures line breaks. Verify the actual bounds
+with [the Security test](EDITOR_HANDOFF.md#check-the-reload-at-security).
+
 ## First Light audio and ammunition
 
 - `BrokenHorizon.FirstLight.Audio.OptionalReferences` exercises an

@@ -6,6 +6,8 @@
 
 class UTextBlock;
 class UBorder;
+class UBHWeaponComponent;
+enum class EBHWeaponState : uint8;
 
 UCLASS()
 class BROKENHORIZON_API UBHAmmoHUDWidget : public UUserWidget
@@ -28,8 +30,13 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Weapon")
     void SetWeaponBraced(bool bBraced);
 
+    // An accepted request on a client can precede the server state.
+    bool TrackReload(UBHWeaponComponent* Weapon, int32 StartingRounds);
+    bool ShowReloadInterrupted();
+
 protected:
     virtual void NativeConstruct() override;
+    virtual void NativeDestruct() override;
 
     UPROPERTY(meta = (BindWidget))
     TObjectPtr<UTextBlock> AmmoText;
@@ -37,6 +44,22 @@ protected:
 private:
     void ApplySafeAreaLayout();
     void RefreshAmmoText();
+    FText BuildReadout(const FText& Status) const;
+    bool CanShowReload() const;
+    void ClearInterruption();
+    void EndInterruption();
+
+    UFUNCTION()
+    void HandleReloadState(EBHWeaponState State);
+
+    void StopTrackingReload();
+    static FText ReloadText(bool bEmergency, int32 Rounds, const FString& Key);
+
+    friend class FBHFirstLightReloadHUDTest;
+
+    TWeakObjectPtr<UBHWeaponComponent> ReloadSource;
+    int32 ReloadStartingRounds = 0;
+    FTimerHandle InterruptionTimer;
 
     UPROPERTY(Transient)
     TObjectPtr<UBorder> AmmoBackdrop;

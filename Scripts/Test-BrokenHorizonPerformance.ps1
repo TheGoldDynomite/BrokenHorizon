@@ -204,7 +204,7 @@ $arguments = @()
 if ($Runtime -eq 'Editor') { $arguments += $uproject }
 $arguments += @(
     $map, '-game', '-unattended', '-nosound', '-NoSplash', '-DisablePython', '-DDC-ForceMemoryCache',
-    '-benchmark', '-fps=60', '-ExecCmds=t.MaxFPS 0', "-seconds=$captureSeconds",
+    '-benchmark', '-fps=60', "-seconds=$captureSeconds",
     "-csvCaptureFrames=$CaptureFrames", '-csvCompression=0', "-csvExecCmds=$csvCommands",
     "-csvMetadata=bh_run_id=$runId,bh_runtime=$Runtime", "-UserDir=$captureUserDir",
     "-BHTestSaveSlotSuffix=Performance_$($runId -replace '-', '_')", "-abslog=$runtimeLog"
@@ -220,26 +220,24 @@ if ($Rendered) {
     $requestedSettings['r.VSync'] = '0'
     if ($RenderOffscreen) { $arguments += '-RenderOffscreen' }
     if ($LowerTier) {
-        # These are requests. Effective values must be observed after project settings apply.
-        $arguments += @(
-            "-ScalabilityQuality=1",
-            "-sg.ResolutionQuality=75",
-            "-sg.ViewDistanceQuality=1",
-            "-sg.AntiAliasingQuality=1",
-            "-sg.ShadowQuality=1",
-            "-sg.GlobalIlluminationQuality=1",
-            "-sg.ReflectionQuality=1",
-            "-sg.PostProcessQuality=1",
-            "-sg.TextureQuality=1",
-            "-sg.EffectsQuality=1",
-            "-r.ScreenPercentage=75"
-        )
-    }
         foreach ($name in $settingsNames | Where-Object { $_ -like 'sg.*' -and $_ -notin @('sg.ResolutionQuality', 'sg.FoliageQuality', 'sg.ShadingQuality') }) {
-            if ($LowerTier) { $requestedSettings[$name] = '1' }
+            $requestedSettings[$name] = '1'
         }
-        if ($LowerTier) { $requestedSettings['sg.ResolutionQuality'] = '75'; $requestedSettings['r.ScreenPercentage'] = '75' }
+        $requestedSettings['sg.ResolutionQuality'] = '75'
+        $requestedSettings['r.ScreenPercentage'] = '75'
+    }
 } else { $arguments += '-nullrhi' }
+# Apply the run's overrides after the game initializes its video preferences.
+# Both CSV queries must still confirm the effective values and their stability.
+$startupCommands = @('t.MaxFPS 0')
+if ($LowerTier) {
+    foreach ($setting in $requestedSettings.GetEnumerator()) {
+        if ($setting.Key -like 'sg.*' -or $setting.Key -eq 'r.ScreenPercentage') {
+            $startupCommands += "$($setting.Key) $($setting.Value)"
+        }
+    }
+}
+$arguments += "-ExecCmds=$($startupCommands -join ',')"
 if ($WorldTraversal) {
     $arguments += "-BHTestRenderedWorldTraversal"
 } elseif ($Traversal) {

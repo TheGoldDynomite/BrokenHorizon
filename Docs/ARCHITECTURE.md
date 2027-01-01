@@ -1,5 +1,21 @@
 # Broken Horizon - Architecture
 
+## Reload feedback in First Light
+
+`ABHCharacter::Reload` hands accepted requests to the visible local
+`UBHAmmoHUDWidget`. A client request can precede the server response.
+The widget waits for `UBHWeaponComponent::IsReloading` and reads the
+replicated reload type. A second tap can discard a magazine without
+changing state. The existing ammo refresh handles that transition.
+Only the count before the discard is cached for the loss message.
+
+The widget subscribes to the weapon while waiting and reloading.
+Leaving the state or removing the widget releases the subscription.
+An interrupted reload on a hit uses a 1.25-second local timer. A new
+reload or removing the widget clears it. Other maps and a missing or
+hidden ammo display keep the existing notifications. Neither the timer
+nor the readout changes rounds, interruption rules or damage.
+
 ## First Light sound
 
 `UBHFirstLightSounds` in `Source/BrokenHorizon/Private` holds optional
